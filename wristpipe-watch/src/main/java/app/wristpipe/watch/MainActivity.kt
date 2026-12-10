@@ -276,7 +276,8 @@ class MainActivity : ComponentActivity() {
                                         Slider(value = volumePercent.toFloat(), onValueChange = { setVolumePercent(it.roundToInt()) }, valueRange = 0f..100f, enabled = playerPrepared, modifier = Modifier.weight(1f))
                                         Button(onClick = { adjustVolume(1) }, enabled = playerPrepared) { Text("+") }
                                     }
-                                    Text("Touch o corona per regolare", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)                                }
+                                    Text("Touch o corona per regolare", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                             }
                         }
 
@@ -295,7 +296,7 @@ class MainActivity : ComponentActivity() {
                                         fontWeight = FontWeight.SemiBold
                                     )
                                     Text(
-                                        "Tocca una riga per riprodurre. Tocca il nome per eliminarla.",
+                                        "Tocca un brano per ascoltarlo. Usa il menu per eliminarlo.",
                                         fontSize = 10.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -360,6 +361,10 @@ class MainActivity : ComponentActivity() {
                                                 fontSize = 13.sp
                                             )
                                         }
+                                        Button(
+                                            onClick = { selectedTrack = track; pendingDelete = track },
+                                            modifier = Modifier.padding(start = 2.dp)
+                                        ) { Text("⋮", fontSize = 14.sp) }
                                     }
                                 }
                             }
