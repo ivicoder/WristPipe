@@ -4,10 +4,15 @@ import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
+import android.media.MediaMetadataRetriever
+import android.graphics.BitmapFactory
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,9 +22,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -36,6 +45,7 @@ import androidx.compose.ui.unit.sp
 import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.Card
 import androidx.wear.compose.material3.MaterialTheme
+import androidx.wear.compose.material3.Slider
 import androidx.wear.compose.material3.Text
 import com.google.android.gms.tasks.Tasks
 import com.google.android.gms.wearable.ChannelClient
@@ -48,6 +58,7 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.security.MessageDigest
 import java.util.concurrent.Executors
+import kotlin.math.roundToInt
 
 private const val PING_PATH = "/wristpipe/connection/ping"
 private const val PONG_PATH = "/wristpipe/connection/pong"
@@ -79,6 +90,9 @@ class MainActivity : ComponentActivity() {
     private var playerPrepared by mutableStateOf(false)
     private var isPlaying by mutableStateOf(false)
     private var volumePercent by mutableStateOf(0)
+    private var artistName by mutableStateOf<String?>(null)
+    private var albumName by mutableStateOf<String?>(null)
+    private var albumArt by mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null)
     private var listenerRegistered = false
     private var channelCallbackRegistered = false
     private var focusHeld = false
@@ -140,7 +154,7 @@ class MainActivity : ComponentActivity() {
                         .fillMaxSize()
                         .focusRequester(rotaryFocusRequester)
                         .onRotaryScrollEvent { event ->
-                            if (!playerPrepared || !isPlaying) {
+                            if (!playerPrepared) {
                                 false
                             } else {
                                 val direction = if (event.verticalScrollPixels > 0f) {
@@ -171,7 +185,7 @@ class MainActivity : ComponentActivity() {
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary
                                 )
-                                Text("La tua musica", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                                Text("Music on your wrist", fontSize = 19.sp, fontWeight = FontWeight.Bold)
                                 Text(
                                     "${tracks.size} brani  ·  ${formatSize(tracks.sumOf { it.size })}",
                                     fontSize = 11.sp,
@@ -188,11 +202,25 @@ class MainActivity : ComponentActivity() {
                                     verticalArrangement = Arrangement.spacedBy(7.dp)
                                 ) {
                                     Text(
-                                        "IN RIPRODUZIONE",
+                                        "NOW PLAYING",
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.primary
                                     )
+                                    Box(
+                                        modifier = Modifier.size(112.dp).background(
+                                            Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary)),
+                                            RoundedCornerShape(22.dp)
+                                        ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        val art = albumArt
+                                        if (art != null) {
+                                            Image(bitmap = art, contentDescription = "Copertina album", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                        } else {
+                                            Text("♫", fontSize = 56.sp, color = MaterialTheme.colorScheme.onPrimary)
+                                        }
+                                    }
                                     Text(
                                         playingName ?: "Scegli un brano",
                                         fontSize = 15.sp,
@@ -231,12 +259,24 @@ class MainActivity : ComponentActivity() {
                                             enabled = playerPrepared
                                         ) { Text("⏭") }
                                     }
-                                    Text(
-                                        if (isPlaying) "Corona: volume ${volumePercent}%" else "Seleziona un brano per iniziare",
-                                        fontSize = 10.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text("VOLUME", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("${volumePercent}%", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Button(onClick = { adjustVolume(-1) }, enabled = playerPrepared) { Text("−") }
+                                        Slider(value = volumePercent.toFloat(), onValueChange = { setVolumePercent(it.roundToInt()) }, valueRange = 0f..100f, enabled = playerPrepared, modifier = Modifier.weight(1f))
+                                        Button(onClick = { adjustVolume(1) }, enabled = playerPrepared) { Text("+") }
+                                    }
+                                    Text("Touch o corona per regolare", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)                                }
                             }
                         }
 
@@ -244,7 +284,7 @@ class MainActivity : ComponentActivity() {
                             Card(onClick = { refreshLibrary() }, modifier = Modifier.fillMaxWidth()) {
                                 Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
                                     Text(
-                                        "LA TUA LIBRERIA",
+                                        "LA TUA MUSICA",
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.primary
@@ -459,6 +499,38 @@ class MainActivity : ComponentActivity() {
         volumePercent = (current * 100) / maximum
     }
 
+    private fun setVolumePercent(percent: Int) {
+        val maximum = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        val target = (maximum * percent.coerceIn(0, 100) / 100f).roundToInt().coerceIn(0, maximum)
+        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+        updateVolumeLabel()
+    }
+
+    private fun adjustVolume(delta: Int) {
+        val maximum = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        val current = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, (current + delta).coerceIn(0, maximum), 0)
+        updateVolumeLabel()
+    }
+
+    private fun loadTrackMetadata(track: MusicTrack) {
+        var retriever: MediaMetadataRetriever? = null
+        try {
+            retriever = MediaMetadataRetriever()
+            retriever.setDataSource(track.file.absolutePath)
+            artistName = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)?.takeIf { it.isNotBlank() }
+            albumName = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)?.takeIf { it.isNotBlank() }
+            val bytes = retriever.embeddedPicture
+            albumArt = if (bytes != null) BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() else null
+        } catch (_: Exception) {
+            artistName = null
+            albumName = null
+            albumArt = null
+        } finally {
+            try { retriever?.release() } catch (_: Exception) { }
+        }
+    }
+
     private fun handleAudioFocusChange(change: Int) {
         when (change) {
             AudioManager.AUDIOFOCUS_GAIN -> {
@@ -549,6 +621,10 @@ class MainActivity : ComponentActivity() {
         status = "Apertura di ${track.name}…"
         selectedTrack = track
         playingName = track.name
+        artistName = null
+        albumName = null
+        albumArt = null
+        loadTrackMetadata(track)
         playerPrepared = false
         isPlaying = false
         try {
@@ -620,6 +696,9 @@ class MainActivity : ComponentActivity() {
         resumeAfterFocusGain = false
         ducked = false
         playingName = null
+        artistName = null
+        albumName = null
+        albumArt = null
         playerPrepared = false
         isPlaying = false
     }
