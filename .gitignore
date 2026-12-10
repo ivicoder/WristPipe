@@ -1,0 +1,33 @@
+# Gradle / Android
+.gradle/
+**/build/
+local.properties
+.externalNativeBuild/
+.cxx/
+*.hprof
+
+# IDE
+.idea/
+*.iml
+*.ipr
+*.iws
+.DS_Store
+
+# Signing material and secrets — never commit these
+*.jks
+*.keystore
+*.p12
+*.pfx
+keystore.properties
+key.properties
+.env
+.env.*
+secrets.properties
+
+# Local test media / device dumps
+*.mp3
+*.mp4
+*.m4a
+*.wav
+*.flac
+*.log
