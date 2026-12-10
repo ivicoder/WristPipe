@@ -32,15 +32,15 @@ Only after this path is reliable will the project grow into a media library, MP4
 
 ## Build
 
-The project uses Gradle 9.6.0, Android Gradle Plugin 9.4.0, JDK 17, and Kotlin 2.5.0 (Compose compiler plugin). Android Gradle Plugin 9 has built-in Kotlin support.
+The project uses Android Gradle Plugin 9.4.0, Gradle 9.6.0, JDK 17, and Kotlin Compose compiler plugin 2.4.10. It compiles against Android SDK 36.
 
-From the repository root, with Android SDK installed:
+With Android SDK 36 installed:
 
 ```bash
 gradle :wristpipe-phone:assembleDebug :wristpipe-watch:assembleDebug
 ```
 
-The GitHub Actions workflow runs the same debug build and publishes both APKs as workflow artifacts. A Gradle Wrapper will be generated and committed as part of the first verified build environment setup; until then the build uses the installed Gradle command.
+GitHub Actions builds both debug APKs and publishes them as workflow artifacts. The Gradle Wrapper will be generated and committed after the first successful build.
 
 ## Security and repository visibility
 

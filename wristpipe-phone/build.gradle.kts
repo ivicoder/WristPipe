@@ -5,7 +5,7 @@ plugins {
 
 android {
     namespace = "app.wristpipe.phone"
-    compileSdk = 37
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "app.wristpipe.phone"
