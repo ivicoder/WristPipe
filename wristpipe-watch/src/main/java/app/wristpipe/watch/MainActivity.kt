@@ -152,7 +152,6 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun acceptOffer(incoming: IncomingOffer) {
-        offer = null
         status = "Invio accettazione…"
         val response = JSONObject().put("id", incoming.id).put("accepted", true)
         Wearable.getMessageClient(this).sendMessage(
