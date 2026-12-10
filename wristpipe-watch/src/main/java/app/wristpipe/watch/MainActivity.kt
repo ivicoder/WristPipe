@@ -82,6 +82,7 @@ private data class MusicTrack(val file: File) {
 
 class MainActivity : ComponentActivity() {
     private var status by mutableStateOf("Pronta: invia un MP3 dal telefono.")
+    private var currentPage by mutableStateOf(0)
     private var offer by mutableStateOf<IncomingOffer?>(null)
     private var tracks by mutableStateOf<List<MusicTrack>>(emptyList())
     private var selectedTrack by mutableStateOf<MusicTrack?>(null)
@@ -154,14 +155,8 @@ class MainActivity : ComponentActivity() {
                         .fillMaxSize()
                         .focusRequester(rotaryFocusRequester)
                         .onRotaryScrollEvent { event ->
-                            if (!playerPrepared) {
-                                false
-                            } else {
-                                val direction = if (event.verticalScrollPixels > 0f) {
-                                    AudioManager.ADJUST_RAISE
-                                } else {
-                                    AudioManager.ADJUST_LOWER
-                                }
+                            if (!playerPrepared) false else {
+                                val direction = if (event.verticalScrollPixels > 0f) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER
                                 audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, 0)
                                 updateVolumeLabel()
                                 true
@@ -169,300 +164,218 @@ class MainActivity : ComponentActivity() {
                         }
                         .focusable()
                 ) {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize().padding(horizontal = 9.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(9.dp)
+                    Column(
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 7.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("WRISTPIPE", modifier = Modifier.weight(1f), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                            Card(onClick = { currentPage = 0 }, modifier = Modifier.weight(1f)) {
+                                Box(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
+                                    Text("PLAYER", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = if (currentPage == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                            Card(onClick = { currentPage = 1; refreshLibrary() }, modifier = Modifier.weight(1f)) {
+                                Box(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
+                                    Text("BRANI  ${tracks.size}", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = if (currentPage == 1) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+
+                        if (currentPage == 0) {
                             Column(
-                                modifier = Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 3.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
+                                modifier = Modifier.fillMaxSize().padding(top = 5.dp, bottom = 3.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
                             ) {
-                                Text(
-                                    "WRISTPIPE",
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Text("Music on your wrist", fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                                Text(
-                                    "${tracks.size} brani  ·  ${formatSize(tracks.sumOf { it.size })}",
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-
-                        item {
-                            Card(modifier = Modifier.fillMaxWidth()) {
-                                Column(
-                                    modifier = Modifier.fillMaxWidth().padding(13.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                                Box(
+                                    modifier = Modifier.size(88.dp).background(
+                                        Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary)),
+                                        RoundedCornerShape(22.dp)
+                                    ),
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    Text(
-                                        "NOW PLAYING",
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                    Box(
-                                        modifier = Modifier.size(112.dp).background(
-                                            Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary)),
-                                            RoundedCornerShape(22.dp)
-                                        ),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        val art = albumArt
-                                        if (art != null) {
-                                            Image(bitmap = art, contentDescription = "Copertina album", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                                        } else {
-                                            Text("♫", fontSize = 56.sp, color = MaterialTheme.colorScheme.onPrimary)
-                                        }
+                                    val art = albumArt
+                                    if (art != null) {
+                                        Image(bitmap = art, contentDescription = "Copertina album", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                    } else {
+                                        Text("♫", fontSize = 45.sp, color = MaterialTheme.colorScheme.onPrimary)
                                     }
-                                    Text(
-                                        playingName ?: "Scegli un brano",
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        artistName ?: if (playerPrepared) "Artista non indicato" else "La tua musica, sempre con te",
-                                        fontSize = 11.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    if (!albumName.isNullOrBlank()) {
-                                        Text(albumName!!, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    }
-                                    Text(
-                                        when {
-                                            isPlaying -> "In riproduzione"
-                                            playerPrepared -> "In pausa"
-                                            playingName != null -> "Caricamento…"
-                                            else -> "La tua musica, sempre con te"
-                                        },
-                                        fontSize = 11.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Button(
-                                            onClick = ::playPrevious,
-                                            modifier = Modifier.weight(1f),
-                                            enabled = playerPrepared
-                                        ) { Text("⏮") }
-                                        Button(
-                                            onClick = ::toggleCurrentPlayback,
-                                            modifier = Modifier.weight(1.35f),
-                                            enabled = playerPrepared
-                                        ) { Text(if (isPlaying) "Ⅱ" else "▶") }
-                                        Button(
-                                            onClick = ::playNext,
-                                            modifier = Modifier.weight(1f),
-                                            enabled = playerPrepared
-                                        ) { Text("⏭") }
-                                    }
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text("VOLUME", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        Text("${volumePercent}%", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                                    }
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(3.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Button(onClick = { adjustVolume(-1) }, enabled = playerPrepared) { Text("−") }
-                                        Slider(value = volumePercent.toFloat(), onValueChange = { newValue -> applyVolumePercent(newValue.roundToInt()) }, steps = 0, valueRange = 0f..100f, enabled = playerPrepared, modifier = Modifier.weight(1f))
-                                        Button(onClick = { adjustVolume(1) }, enabled = playerPrepared) { Text("+") }
-                                    }
-                                    Text("Touch o corona per regolare", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                            }
-                        }
-
-                        item {
-                            Card(onClick = { refreshLibrary() }, modifier = Modifier.fillMaxWidth()) {
-                                Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
-                                    Text(
-                                        "LA TUA MUSICA",
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                    Text(
-                                        if (tracks.isEmpty()) "Ancora nessun brano" else "Musica disponibile offline",
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                    Text(
-                                        "Tocca un brano per ascoltarlo. Usa il menu per eliminarlo.",
-                                        fontSize = 10.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                                Spacer(modifier = Modifier.height(7.dp))
+                                Text(
+                                    playingName ?: "Scegli un brano",
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    artistName ?: if (playerPrepared) "Artista non indicato" else "${tracks.size} brani disponibili offline",
+                                    fontSize = 10.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    when {
+                                        isPlaying -> "● IN RIPRODUZIONE"
+                                        playerPrepared -> "Ⅱ IN PAUSA"
+                                        playingName != null -> "CARICAMENTO…"
+                                        else -> "WRISTPIPE MUSIC"
+                                    },
+                                    fontSize = 9.sp,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Spacer(modifier = Modifier.height(5.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Button(onClick = ::playPrevious, enabled = playerPrepared) { Text("◀|", fontSize = 14.sp) }
+                                    Spacer(modifier = Modifier.size(8.dp))
+                                    Button(onClick = ::toggleCurrentPlayback, enabled = playerPrepared) { Text(if (isPlaying) "Ⅱ" else "▶", fontSize = 18.sp) }
+                                    Spacer(modifier = Modifier.size(8.dp))
+                                    Button(onClick = ::playNext, enabled = playerPrepared) { Text("|▶", fontSize = 14.sp) }
                                 }
-                            }
-                        }
-
-                        if (tracks.isEmpty()) {
-                            item {
+                                Spacer(modifier = Modifier.height(4.dp))
                                 Card(modifier = Modifier.fillMaxWidth()) {
-                                    Column(
-                                        modifier = Modifier.fillMaxWidth().padding(16.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally
-                                    ) {
-                                        Text("♫", fontSize = 34.sp, color = MaterialTheme.colorScheme.primary)
-                                        Text("La libreria è vuota", fontWeight = FontWeight.SemiBold)
-                                        Text(
-                                            "Apri WristPipe sul telefono e invia un MP3.",
-                                            fontSize = 11.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
+                                    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text("VOLUME", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text("${volumePercent}%", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                        }
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Button(onClick = { adjustVolume(-1) }, enabled = playerPrepared) { Text("−", fontSize = 13.sp) }
+                                            Slider(
+                                                value = volumePercent.toFloat(),
+                                                onValueChange = { applyVolumePercent(it.roundToInt()) },
+                                                steps = 0,
+                                                valueRange = 0f..100f,
+                                                enabled = playerPrepared,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            Button(onClick = { adjustVolume(1) }, enabled = playerPrepared) { Text("+", fontSize = 13.sp) }
+                                        }
+                                        Text("Trascina o ruota la corona", fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(status, fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Card(onClick = { currentPage = 1; refreshLibrary() }, modifier = Modifier.fillMaxWidth()) {
+                                    Box(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                                        Text(if (tracks.isEmpty()) "INVIA MP3 DAL TELEFONO" else "APRI LA LIBRERIA  ·  ${tracks.size} BRANI", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                                     }
                                 }
                             }
                         } else {
-                            items(tracks, key = { it.name }) { track ->
-                                Card(
-                                    onClick = { togglePlayback(track) },
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 10.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            if (playingName == track.name && isPlaying) "♫" else "♪",
-                                            fontSize = 23.sp,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
-                                        Column(modifier = Modifier.weight(1f).padding(start = 9.dp)) {
-                                            Text(
-                                                track.name,
-                                                modifier = Modifier.clickable {
-                                                    selectedTrack = track
-                                                    pendingDelete = track
-                                                },
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Text(
-                                                formatSize(track.size),
-                                                fontSize = 10.sp,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                        if (playingName == track.name) {
-                                            Text(
-                                                if (isPlaying) "▶" else "Ⅱ",
-                                                color = MaterialTheme.colorScheme.primary,
-                                                fontSize = 13.sp
-                                            )
-                                        }
-                                        Button(
-                                            onClick = { selectedTrack = track; pendingDelete = track },
-                                            modifier = Modifier.padding(start = 2.dp)
-                                        ) { Text("⋮", fontSize = 14.sp) }
-                                    }
-                                }
-                            }
-                        }
-
-                        if (pendingDelete != null && selectedTrack != null) {
-                            val track = selectedTrack!!
-                            item(key = "delete-${track.name}") {
-                                Card(modifier = Modifier.fillMaxWidth()) {
-                                    Column(
-                                        modifier = Modifier.fillMaxWidth().padding(12.dp),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Text(
-                                            "ELIMINARE IL BRANO?",
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.error
-                                        )
-                                        Text(track.name, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                        Text(
-                                            "Il file verrà cancellato definitivamente dalla memoria del Watch.",
-                                            fontSize = 10.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                        Button(
-                                            onClick = { deleteTrack(track) },
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) { Text("Conferma eliminazione") }
-                                        Button(
-                                            onClick = { pendingDelete = null; selectedTrack = null },
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) { Text("Annulla") }
-                                    }
-                                }
-                            }
-                        }
-
-                        item {
-                            Card(modifier = Modifier.fillMaxWidth()) {
-                                Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+                            LazyColumn(
+                                modifier = Modifier.fillMaxSize().padding(top = 5.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                item {
                                     Text(
-                                        "STATO",
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary
+                                        "${tracks.size} BRANI  ·  ${formatSize(tracks.sumOf { it.size })}",
+                                        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                                        fontSize = 9.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
-                                    Text(status, fontSize = 10.sp)
                                 }
-                            }
-                        }
-
-                        offer?.let { incoming ->
-                            item(key = "incoming-${incoming.id}") {
-                                Card(modifier = Modifier.fillMaxWidth()) {
-                                    Column(
-                                        modifier = Modifier.fillMaxWidth().padding(12.dp),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Text(
-                                            "NUOVO MP3",
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
-                                        Text(incoming.name, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                                        Text(formatSize(incoming.size), fontSize = 10.sp)
-                                        Button(
-                                            onClick = { acceptOffer(incoming) },
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) { Text("Accetta") }
-                                        Button(
-                                            onClick = { rejectOffer(incoming) },
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) { Text("Rifiuta") }
+                                if (tracks.isEmpty()) {
+                                    item {
+                                        Card(modifier = Modifier.fillMaxWidth()) {
+                                            Column(modifier = Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                                Text("♫", fontSize = 28.sp, color = MaterialTheme.colorScheme.primary)
+                                                Text("Libreria vuota", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                                Text("Apri WristPipe sul telefono e invia un MP3.", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    items(tracks, key = { it.name }) { track ->
+                                        Card(onClick = { togglePlayback(track) }, modifier = Modifier.fillMaxWidth()) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier.size(32.dp).background(
+                                                        Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary)),
+                                                        RoundedCornerShape(9.dp)
+                                                    ),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Text(if (playingName == track.name && isPlaying) "♫" else "♪", fontSize = 17.sp, color = MaterialTheme.colorScheme.onPrimary)
+                                                }
+                                                Column(modifier = Modifier.weight(1f).padding(start = 7.dp)) {
+                                                    Text(track.name, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                    Text(formatSize(track.size), fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                }
+                                                if (playingName == track.name) {
+                                                    Text(if (isPlaying) "▶" else "Ⅱ", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+                                                }
+                                                Button(onClick = { selectedTrack = track; pendingDelete = track }, modifier = Modifier.padding(start = 2.dp)) {
+                                                    Text("⋮", fontSize = 12.sp)
+                                                }
+                                            }
+                                        }
                                     }
                                 }
+                                if (pendingDelete != null && selectedTrack != null) {
+                                    val track = selectedTrack!!
+                                    item(key = "delete-${track.name}") {
+                                        Card(modifier = Modifier.fillMaxWidth()) {
+                                            Column(modifier = Modifier.fillMaxWidth().padding(9.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                Text("ELIMINARE IL BRANO?", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
+                                                Text(track.name, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                                    Button(onClick = { deleteTrack(track) }, modifier = Modifier.weight(1f)) { Text("Elimina", fontSize = 10.sp) }
+                                                    Button(onClick = { pendingDelete = null; selectedTrack = null }, modifier = Modifier.weight(1f)) { Text("Annulla", fontSize = 10.sp) }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                offer?.let { incoming ->
+                                    item(key = "incoming-${incoming.id}") {
+                                        Card(modifier = Modifier.fillMaxWidth()) {
+                                            Column(modifier = Modifier.fillMaxWidth().padding(9.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                Text("NUOVO MP3", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                                Text(incoming.name, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                Text(formatSize(incoming.size), fontSize = 9.sp)
+                                                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                                    Button(onClick = { acceptOffer(incoming) }, modifier = Modifier.weight(1f)) { Text("Accetta", fontSize = 10.sp) }
+                                                    Button(onClick = { rejectOffer(incoming) }, modifier = Modifier.weight(1f)) { Text("Rifiuta", fontSize = 10.sp) }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                item {
+                                    Card(modifier = Modifier.fillMaxWidth()) {
+                                        Column(modifier = Modifier.fillMaxWidth().padding(9.dp)) {
+                                            Text("STATO", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                            Text(status, fontSize = 9.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                                        }
+                                    }
+                                }
+                                item { Spacer(modifier = Modifier.height(8.dp)) }
                             }
-                        }
-
-                        item {
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Text(
-                                "WristPipe · Musica offline",
-                                fontSize = 9.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(bottom = 20.dp)
-                            )
                         }
                     }
                 }
