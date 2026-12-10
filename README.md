@@ -32,9 +32,9 @@ Only after this path is reliable will the project grow into a media library, MP4
 
 ## Build
 
-The project uses Android Gradle Plugin 9.4.0, Gradle 9.6.0, JDK 17, and Kotlin Compose compiler plugin 2.4.10. It compiles against Android SDK 36.
+The project uses Android Gradle Plugin 9.4.0, Gradle 9.6.0, JDK 17, and Kotlin Compose compiler plugin 2.4.10. It compiles against Android SDK 37. The SDK Manager package is named `platforms;android-37.0`; the CI workflow creates the directory alias expected by AGP.
 
-With Android SDK 36 installed:
+With Android SDK 37 installed:
 
 ```bash
 gradle :wristpipe-phone:assembleDebug :wristpipe-watch:assembleDebug

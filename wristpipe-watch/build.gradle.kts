@@ -5,7 +5,7 @@ plugins {
 
 android {
     namespace = "app.wristpipe.watch"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "app.wristpipe.watch"

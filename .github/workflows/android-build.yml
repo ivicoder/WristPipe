@@ -33,8 +33,17 @@ jobs:
         with:
           packages: platform-tools
 
-      - name: Install Android SDK 36
-        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - name: Install Android SDK 37
+        run: sdkmanager "platforms;android-37.0" "build-tools;36.0.0"
+
+      # SDK Manager publishes API 37 as android-37.0, while AGP 9.4
+      # resolves compileSdk 37 using the android-37 directory name.
+      - name: Add Android SDK 37 directory alias
+        run: |
+          if [ -d "$ANDROID_HOME/platforms/android-37.0" ] && [ ! -e "$ANDROID_HOME/platforms/android-37" ]; then
+            ln -s android-37.0 "$ANDROID_HOME/platforms/android-37"
+          fi
+          test -f "$ANDROID_HOME/platforms/android-37/android.jar"
 
       - name: Build debug APKs
         run: gradle --no-daemon :wristpipe-phone:assembleDebug :wristpipe-watch:assembleDebug
