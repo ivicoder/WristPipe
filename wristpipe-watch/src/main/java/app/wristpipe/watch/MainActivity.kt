@@ -10,6 +10,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -155,12 +157,10 @@ class MainActivity : ComponentActivity() {
                         .fillMaxSize()
                         .focusRequester(rotaryFocusRequester)
                         .onRotaryScrollEvent { event ->
-                            if (!playerPrepared) false else {
-                                val direction = if (event.verticalScrollPixels > 0f) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER
-                                audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, 0)
-                                updateVolumeLabel()
-                                true
-                            }
+                            val direction = if (event.verticalScrollPixels > 0f) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER
+                            audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, 0)
+                            updateVolumeLabel()
+                            true
                         }
                         .focusable()
                 ) {
@@ -170,30 +170,25 @@ class MainActivity : ComponentActivity() {
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("WRISTPIPE", modifier = Modifier.weight(1f), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                            Card(onClick = { currentPage = 0 }, modifier = Modifier.weight(1f)) {
-                                Box(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
-                                    Text("PLAYER", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = if (currentPage == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
+                            Button(onClick = { currentPage = 0 }, modifier = Modifier.weight(1f)) {
+                                Text("PLAYER", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             }
-                            Card(onClick = { currentPage = 1; refreshLibrary() }, modifier = Modifier.weight(1f)) {
-                                Box(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
-                                    Text("BRANI  ${tracks.size}", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = if (currentPage == 1) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
+                            Button(onClick = { currentPage = 1; refreshLibrary() }, modifier = Modifier.weight(1f)) {
+                                Text("BRANI ${tracks.size}", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
 
                         if (currentPage == 0) {
                             Column(
-                                modifier = Modifier.fillMaxSize().padding(top = 5.dp, bottom = 3.dp),
+                                modifier = Modifier.fillMaxSize().padding(top = 3.dp, bottom = 3.dp).verticalScroll(rememberScrollState()),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center
                             ) {
                                 Box(
-                                    modifier = Modifier.size(88.dp).background(
+                                    modifier = Modifier.size(62.dp).background(
                                         Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary)),
                                         RoundedCornerShape(22.dp)
                                     ),
@@ -203,7 +198,7 @@ class MainActivity : ComponentActivity() {
                                     if (art != null) {
                                         Image(bitmap = art, contentDescription = "Copertina album", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                                     } else {
-                                        Text("♫", fontSize = 45.sp, color = MaterialTheme.colorScheme.onPrimary)
+                                        Text("♫", fontSize = 34.sp, color = MaterialTheme.colorScheme.onPrimary)
                                     }
                                 }
                                 Spacer(modifier = Modifier.height(7.dp))
@@ -260,16 +255,16 @@ class MainActivity : ComponentActivity() {
                                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Button(onClick = { adjustVolume(-1) }, enabled = playerPrepared) { Text("−", fontSize = 13.sp) }
+                                            Button(onClick = { adjustVolume(-1) }) { Text("−", fontSize = 13.sp) }
                                             Slider(
                                                 value = volumePercent.toFloat(),
                                                 onValueChange = { applyVolumePercent(it.roundToInt()) },
                                                 steps = 0,
                                                 valueRange = 0f..100f,
-                                                enabled = playerPrepared,
+                                                enabled = true,
                                                 modifier = Modifier.weight(1f)
                                             )
-                                            Button(onClick = { adjustVolume(1) }, enabled = playerPrepared) { Text("+", fontSize = 13.sp) }
+                                            Button(onClick = { adjustVolume(1) }) { Text("+", fontSize = 13.sp) }
                                         }
                                         Text("Trascina o ruota la corona", fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
