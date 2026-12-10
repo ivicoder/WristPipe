@@ -3,6 +3,17 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val wristpipeStoreFile = System.getenv("WRISTPIPE_KEYSTORE_PATH")
+val wristpipeStorePassword = System.getenv("WRISTPIPE_KEYSTORE_PASSWORD")
+val wristpipeKeyAlias = System.getenv("WRISTPIPE_KEY_ALIAS")
+val wristpipeKeyPassword = System.getenv("WRISTPIPE_KEY_PASSWORD")
+val wristpipeSigningConfigured = listOf(
+    wristpipeStoreFile,
+    wristpipeStorePassword,
+    wristpipeKeyAlias,
+    wristpipeKeyPassword
+).all { !it.isNullOrBlank() }
+
 android {
     namespace = "app.wristpipe.watch"
     compileSdk = 37
@@ -12,8 +23,27 @@ android {
         applicationId = "app.wristpipe"
         minSdk = 30
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
+    }
+
+    signingConfigs {
+        if (wristpipeSigningConfigured) {
+            create("wristpipe") {
+                storeFile = file(wristpipeStoreFile!!)
+                storePassword = wristpipeStorePassword
+                keyAlias = wristpipeKeyAlias
+                keyPassword = wristpipeKeyPassword
+            }
+        }
+    }
+
+    buildTypes {
+        getByName("debug") {
+            if (wristpipeSigningConfigured) {
+                signingConfig = signingConfigs.getByName("wristpipe")
+            }
+        }
     }
 
     buildFeatures { compose = true }
