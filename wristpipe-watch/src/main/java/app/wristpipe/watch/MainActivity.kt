@@ -283,7 +283,7 @@ class MainActivity : ComponentActivity() {
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Button(onClick = { adjustVolume(-1) }, enabled = playerPrepared) { Text("−") }
-                                        Slider(value = volumePercent.toFloat(), onValueChange = { setVolumePercent(it.roundToInt()) }, valueRange = 0f..100f, enabled = playerPrepared, modifier = Modifier.weight(1f))
+                                        Slider(value = volumePercent.toFloat(), onValueChange = { newValue -> setVolumePercent(newValue.roundToInt()) }, steps = 0, valueRange = 0f..100f, enabled = playerPrepared, modifier = Modifier.weight(1f))
                                         Button(onClick = { adjustVolume(1) }, enabled = playerPrepared) { Text("+") }
                                     }
                                     Text("Touch o corona per regolare", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
