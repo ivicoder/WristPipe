@@ -1,19 +1,33 @@
 package app.wristpipe.watch
 
+import android.media.AudioAttributes
+import android.media.MediaPlayer
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme as ComposeMaterialTheme
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.wear.compose.material3.Button
+import androidx.wear.compose.material3.Card
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
 import com.google.android.gms.tasks.Tasks
@@ -27,6 +41,7 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.security.MessageDigest
 import java.util.concurrent.Executors
+import android.media.MediaPlayer as AndroidMediaPlayer
 
 private const val PING_PATH = "/wristpipe/connection/ping"
 private const val PONG_PATH = "/wristpipe/connection/pong"
@@ -43,12 +58,23 @@ private data class IncomingOffer(
     val sourceNodeId: String
 )
 
+private data class MusicTrack(val file: File) {
+    val name: String get() = file.name
+    val size: Long get() = file.length()
+}
+
 class MainActivity : ComponentActivity() {
-    private var status by mutableStateOf("Apri WristPipe sul telefono e scegli un MP3.")
+    private var status by mutableStateOf("Pronta: invia un MP3 dal telefono.")
     private var offer by mutableStateOf<IncomingOffer?>(null)
+    private var tracks by mutableStateOf<List<MusicTrack>>(emptyList())
+    private var selectedTrack by mutableStateOf<MusicTrack?>(null)
+    private var pendingDelete by mutableStateOf<MusicTrack?>(null)
+    private var playingName by mutableStateOf<String?>(null)
+    private var playerPrepared by mutableStateOf(false)
     private var listenerRegistered = false
     private var channelCallbackRegistered = false
     private val executor = Executors.newSingleThreadExecutor()
+    private var mediaPlayer: AndroidMediaPlayer? = null
 
     private val messageListener = MessageClient.OnMessageReceivedListener { event ->
         when (event.path) {
@@ -79,25 +105,175 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        refreshLibrary()
         setContent {
             MaterialTheme {
-                Column(
-                    modifier = Modifier.fillMaxSize().padding(12.dp),
+                val totalBytes = tracks.sumOf { it.size }
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text("WristPipe")
-                    Text("Watch · trasferimento MP3")
-                    Text(status, modifier = Modifier.padding(vertical = 8.dp))
+                    item {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text("WRISTPIPE", fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary)
+                            Text("La tua musica", fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                            Text("${tracks.size} brani  ·  ${formatSize(totalBytes)}",
+                                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+
+                    item {
+                        Card(onClick = { refreshLibrary() }, modifier = Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+                                Text("LIBRERIA", fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary)
+                                Text(if (tracks.isEmpty()) "La tua raccolta è vuota" else "I tuoi brani sono pronti offline",
+                                    fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                Text("Tocca un brano per aprire i comandi",
+                                    fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+
+                    if (tracks.isEmpty()) {
+                        item {
+                            Card(modifier = Modifier.fillMaxWidth()) {
+                                Column(modifier = Modifier.fillMaxWidth().padding(16.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text("♫", fontSize = 34.sp, color = MaterialTheme.colorScheme.primary)
+                                    Text("Nessun MP3 ancora", fontWeight = FontWeight.SemiBold)
+                                    Text("Apri WristPipe sul telefono e invia un brano.",
+                                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                    } else {
+                        items(tracks, key = { it.name }) { track ->
+                            Card(
+                                onClick = { selectedTrack = track; pendingDelete = null },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 9.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("♫", fontSize = 24.sp, color = MaterialTheme.colorScheme.primary)
+                                    Column(modifier = Modifier.weight(1f).padding(start = 9.dp)) {
+                                        Text(track.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(formatSize(track.size), fontSize = 11.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    if (playingName == track.name) {
+                                        Text(if (playerPrepared) "▶" else "…",
+                                            color = MaterialTheme.colorScheme.primary, fontSize = 15.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    selectedTrack?.let { track ->
+                        item(key = "selected-${track.name}") {
+                            Card(modifier = Modifier.fillMaxWidth()) {
+                                Column(modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text("BRANO SELEZIONATO", fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary)
+                                    Text(track.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("Dimensione: ${formatSize(track.size)}",
+                                        fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    if (pendingDelete?.name == track.name) {
+                                        Text("Eliminare definitivamente questo MP3 dal watch?",
+                                            fontSize = 12.sp)
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Button(onClick = { deleteTrack(track) }, modifier = Modifier.weight(1f)) {
+                                                Text("Conferma")
+                                            }
+                                            Button(onClick = { pendingDelete = null }, modifier = Modifier.weight(1f)) {
+                                                Text("Annulla")
+                                            }
+                                        }
+                                    } else {
+                                        Button(
+                                            onClick = { togglePlayback(track) },
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Text(
+                                                when {
+                                                    playingName == track.name && playerPrepared -> "Pausa Ⅱ"
+                                                    playingName == track.name -> "Caricamento…"
+                                                    else -> "Riproduci ▶"
+                                                }
+                                            )
+                                        }
+                                        Button(
+                                            onClick = { pendingDelete = track },
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) { Text("Elimina brano") }
+                                        Button(
+                                            onClick = { selectedTrack = null },
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) { Text("Chiudi dettagli") }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    item {
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+                                Text("STATO", fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary)
+                                Text(status, fontSize = 11.sp)
+                                if (playingName != null) {
+                                    Text("In riproduzione: ${playingName}",
+                                        fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                    }
+
                     offer?.let { incoming ->
-                        Text(incoming.name)
-                        Text("${incoming.size} byte")
-                        Button(onClick = { acceptOffer(incoming) }) { Text("Accetta MP3") }
-                        Button(onClick = { rejectOffer(incoming) }) { Text("Rifiuta") }
+                        item(key = "incoming-${incoming.id}") {
+                            Card(modifier = Modifier.fillMaxWidth()) {
+                                Column(modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text("NUOVO MP3", fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary)
+                                    Text(incoming.name, fontWeight = FontWeight.SemiBold)
+                                    Text(formatSize(incoming.size), fontSize = 11.sp)
+                                    Button(onClick = { acceptOffer(incoming) }, modifier = Modifier.fillMaxWidth()) {
+                                        Text("Accetta")
+                                    }
+                                    Button(onClick = { rejectOffer(incoming) }, modifier = Modifier.fillMaxWidth()) {
+                                        Text("Rifiuta")
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    item {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text("WristPipe · Musica offline", fontSize = 10.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(bottom = 20.dp))
                     }
                 }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshLibrary()
     }
 
     override fun onStart() {
@@ -127,8 +303,100 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        releasePlayer()
         executor.shutdown()
         super.onDestroy()
+    }
+
+    private fun refreshLibrary() {
+        val library = File(filesDir, "music")
+        if (!library.exists()) library.mkdirs()
+        tracks = library.listFiles()
+            ?.filter { it.isFile && it.extension.equals("mp3", ignoreCase = true) }
+            ?.map { MusicTrack(it) }
+            ?.sortedBy { it.name.lowercase() }
+            ?: emptyList()
+        selectedTrack?.let { selected ->
+            selectedTrack = tracks.firstOrNull { it.name == selected.name }
+        }
+    }
+
+    private fun togglePlayback(track: MusicTrack) {
+        if (playingName == track.name) {
+            val current = mediaPlayer
+            if (current != null && playerPrepared) {
+                if (current.isPlaying) {
+                    current.pause()
+                    status = "Riproduzione in pausa."
+                } else {
+                    current.start()
+                    status = "Riproduzione avviata."
+                }
+            } else {
+                status = "Caricamento del brano…"
+            }
+            return
+        }
+
+        releasePlayer()
+        status = "Apertura di ${track.name}…"
+        playingName = track.name
+        playerPrepared = false
+        try {
+            val created = AndroidMediaPlayer()
+            mediaPlayer = created
+            created.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build()
+            )
+            created.setDataSource(track.file.absolutePath)
+            created.setOnPreparedListener { ready ->
+                if (mediaPlayer === ready) {
+                    playerPrepared = true
+                    ready.start()
+                    status = "Riproduzione avviata."
+                }
+            }
+            created.setOnCompletionListener {
+                if (mediaPlayer === created) {
+                    releasePlayer()
+                    status = "Brano terminato."
+                }
+            }
+            created.setOnErrorListener { _, what, extra ->
+                status = "Errore lettore audio ($what/$extra)."
+                releasePlayer()
+                true
+            }
+            created.prepareAsync()
+        } catch (error: Exception) {
+            releasePlayer()
+            status = "Impossibile riprodurre il brano: ${error.localizedMessage ?: "errore"}"
+        }
+    }
+
+    private fun releasePlayer() {
+        try { mediaPlayer?.release() } catch (_: Exception) { }
+        mediaPlayer = null
+        playingName = null
+        playerPrepared = false
+    }
+
+    private fun deleteTrack(track: MusicTrack) {
+        if (playingName == track.name) releasePlayer()
+        val deleted = track.file.delete()
+        pendingDelete = null
+        selectedTrack = null
+        refreshLibrary()
+        status = if (deleted) "${track.name} eliminato dalla libreria." else "Non è stato possibile eliminare il file."
+    }
+
+    private fun formatSize(bytes: Long): String = when {
+        bytes < 1024 -> "$bytes B"
+        bytes < 1024 * 1024 -> String.format(java.util.Locale.ITALY, "%.1f KB", bytes / 1024.0)
+        else -> String.format(java.util.Locale.ITALY, "%.2f MB", bytes / (1024.0 * 1024.0))
     }
 
     private fun receiveOffer(event: MessageEvent) {
@@ -213,6 +481,7 @@ class MainActivity : ComponentActivity() {
             check(tempFile.renameTo(destination)) { "Impossibile spostare il file verificato nella libreria." }
             runOnUiThread {
                 offer = null
+                refreshLibrary()
                 status = "Trasferimento verificato! Salvato in Libreria: ${destination.name}\nSHA-256: $actualSha"
             }
         } catch (error: Exception) {
