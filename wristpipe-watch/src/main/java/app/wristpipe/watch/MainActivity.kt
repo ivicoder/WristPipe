@@ -8,6 +8,7 @@ import android.media.MediaMetadataRetriever
 import android.graphics.BitmapFactory
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
@@ -16,6 +17,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -29,6 +31,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.runtime.getValue
@@ -151,12 +154,13 @@ class MainActivity : ComponentActivity() {
         updateVolumeLabel()
         setContent {
             MaterialTheme {
+                BackHandler(enabled = currentPage != 0) { currentPage = 0 }
                 LaunchedEffect(Unit) { rotaryFocusRequester.requestFocus() }
                 Box(
-                    modifier = Modifier
-                        .fillMaxSize()
+                    modifier = Modifier.fillMaxSize()
                         .focusRequester(rotaryFocusRequester)
                         .onRotaryScrollEvent { event ->
+                            if (currentPage != 1) return@onRotaryScrollEvent false
                             val direction = if (event.verticalScrollPixels > 0f) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER
                             audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, 0)
                             updateVolumeLabel()
@@ -164,190 +168,191 @@ class MainActivity : ComponentActivity() {
                         }
                         .focusable()
                 ) {
-                    Column(
-                        modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        when (currentPage) {
-                            0 -> {
-                                Column(
-                                    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center
-                                ) {
-                                    Text("WRISTPIPE", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                                    Text("MUSICA", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Spacer(Modifier.height(12.dp))
-                                    Card(onClick = { currentPage = 1 }) {
-                                        Row(Modifier.fillMaxWidth().padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
-                                            Text("▶", fontSize = 21.sp, color = MaterialTheme.colorScheme.primary)
-                                            Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                                                Text("LETTORE", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                                Text(if (selectedTrack != null) selectedTrack!!.name else "Apri il lettore e scegli un brano", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                            }
-                                            Text("›", fontSize = 22.sp, color = MaterialTheme.colorScheme.primary)
-                                        }
+                    when (currentPage) {
+                        0 -> LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(start = 28.dp, end = 28.dp, top = 24.dp, bottom = 28.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            item {
+                                Text("WRISTPIPE", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                Text("MUSICA AL POLSO", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            item {
+                                Card(onClick = { currentPage = 1 }, modifier = Modifier.fillMaxWidth()) {
+                                    Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text("▶", fontSize = 25.sp, color = MaterialTheme.colorScheme.primary)
+                                        Text("LETTORE", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                        Text(selectedTrack?.name ?: "Apri il lettore e scegli un brano", fontSize = 9.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                     }
-                                    Spacer(Modifier.height(8.dp))
-                                    Card(onClick = { currentPage = 2; refreshLibrary() }) {
-                                        Row(Modifier.fillMaxWidth().padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
-                                            Text("♫", fontSize = 23.sp, color = MaterialTheme.colorScheme.primary)
-                                            Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                                                Text("BRANI", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                                Text("${tracks.size} brani disponibili", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            }
-                                            Text("›", fontSize = 22.sp, color = MaterialTheme.colorScheme.primary)
-                                        }
-                                    }
-                                    Spacer(Modifier.height(10.dp))
-                                    Text(status, fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
                                 }
                             }
-                            1 -> {
-                                Column(
-                                    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(5.dp)
-                                ) {
-                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                        Button(onClick = { currentPage = 0 }) { Text("‹ MENU", fontSize = 9.sp) }
-                                        Spacer(Modifier.weight(1f))
-                                        Text("LETTORE", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                                        Spacer(Modifier.weight(1f))
-                                        Button(onClick = { currentPage = 2; refreshLibrary() }) { Text("BRANI", fontSize = 9.sp) }
+                            item {
+                                Card(onClick = { currentPage = 2; refreshLibrary() }, modifier = Modifier.fillMaxWidth()) {
+                                    Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text("♫", fontSize = 25.sp, color = MaterialTheme.colorScheme.primary)
+                                        Text("BRANI", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                        Text("${tracks.size} brani disponibili", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
+                                }
+                            }
+                            item {
+                                Text(status, fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 3, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            }
+                        }
+                        1 -> LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(start = 27.dp, end = 27.dp, top = 12.dp, bottom = 26.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            item {
+                                Card(onClick = { currentPage = 0 }) {
+                                    Text("‹  MENU", modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp), fontSize = 9.sp)
+                                }
+                            }
+                            item {
+                                Box(Modifier.size(104.dp).clip(RoundedCornerShape(22.dp))
+                                    .background(Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary))),
+                                    contentAlignment = Alignment.Center) {
                                     val art = albumArt
-                                    Box(
-                                        modifier = Modifier.size(112.dp).background(
-                                            Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary)),
-                                            RoundedCornerShape(18.dp)
-                                        ),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        if (art != null) Image(bitmap = art, contentDescription = "Copertina album", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                                        else Text("♫", fontSize = 48.sp, color = MaterialTheme.colorScheme.onPrimary)
-                                    }
-                                    Text(
-                                        selectedTrack?.name ?: "Scegli un brano",
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                                    )
-                                    Text(artistName ?: if (selectedTrack != null) "Artista non indicato" else "Seleziona un brano qui sotto",
-                                        fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(if (isPlaying) "● IN RIPRODUZIONE" else if (playerPrepared) "Ⅱ IN PAUSA" else "PRONTO",
-                                        fontSize = 9.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                                        Button(onClick = ::playPrevious, enabled = playerPrepared) { Text("|◀", fontSize = 15.sp) }
-                                        Button(onClick = ::toggleCurrentPlayback, enabled = playerPrepared) { Text(if (isPlaying) "Ⅱ" else "▶", fontSize = 19.sp) }
-                                        Button(onClick = ::playNext, enabled = tracks.isNotEmpty()) { Text("▶|", fontSize = 15.sp) }
-                                    }
-                                    Card(Modifier.fillMaxWidth()) {
-                                        Column(Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 6.dp)) {
-                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                                Text("VOLUME", fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                                                Text("$volumePercent%", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                                            }
-                                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                                Button(onClick = { adjustVolume(-1) }) { Text("−", fontSize = 13.sp) }
-                                                Slider(value = volumePercent.toFloat(), onValueChange = { applyVolumePercent(it.roundToInt()) }, steps = 0, valueRange = 0f..100f, modifier = Modifier.weight(1f))
-                                                Button(onClick = { adjustVolume(1) }) { Text("+", fontSize = 13.sp) }
-                                            }
-                                            Text("Usa anche la corona", fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        }
-                                    }
-                                    if (selectedTrack == null) {
-                                        Text("SCEGLI UN BRANO", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                                        if (tracks.isEmpty()) Text("Invia MP3 dal telefono", fontSize = 9.sp)
-                                        else tracks.take(5).forEach { track ->
-                                            Card(onClick = { playTrack(track) }, modifier = Modifier.fillMaxWidth()) {
-                                                Text(track.name, modifier = Modifier.fillMaxWidth().padding(9.dp), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            }
-                                        }
-                                        if (tracks.size > 5) Button(onClick = { currentPage = 2 }) { Text("TUTTI I BRANI", fontSize = 9.sp) }
-                                    }
-                                    Text(status, fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    if (art != null) Image(bitmap = art, contentDescription = "Copertina album",
+                                        modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                    else Text("♫", fontSize = 46.sp, color = MaterialTheme.colorScheme.onPrimary)
                                 }
                             }
-                            else -> {
-                                Column(Modifier.fillMaxSize()) {
-                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                        Button(onClick = { currentPage = 0 }) { Text("‹ MENU", fontSize = 9.sp) }
-                                        Spacer(Modifier.weight(1f))
-                                        Text("BRANI · ${tracks.size}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                                        Spacer(Modifier.weight(1f))
-                                        Button(onClick = { currentPage = 1 }) { Text("LETTORE", fontSize = 9.sp) }
-                                    }
-                                    LazyColumn(
-                                        modifier = Modifier.fillMaxSize(),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(5.dp)
-                                    ) {
-                                        if (tracks.isEmpty()) {
-                                            item {
-                                                Card(Modifier.fillMaxWidth()) {
-                                                    Column(Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                                        Text("♫", fontSize = 28.sp, color = MaterialTheme.colorScheme.primary)
-                                                        Text("Libreria vuota", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                                        Text("Invia un MP3 dal telefono.", fontSize = 9.sp)
-                                                    }
-                                                }
-                                            }
-                                        } else {
-                                            items(tracks, key = { it.name }) { track ->
-                                                Card(onClick = { playTrack(track); currentPage = 1 }, modifier = Modifier.fillMaxWidth()) {
-                                                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                                                        Text(if (playingName == track.name && isPlaying) "♫" else "♪", fontSize = 18.sp, color = MaterialTheme.colorScheme.primary)
-                                                        Column(Modifier.weight(1f).padding(start = 8.dp)) {
-                                                            Text(track.name, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                                            Text(formatSize(track.size), fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                        }
-                                                        if (playingName == track.name) Text("▶", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary)
-                                                        Button(onClick = { selectedTrack = track; pendingDelete = track }) { Text("⋮", fontSize = 12.sp) }
-                                                    }
-                                                }
-                                            }
+                            item {
+                                Text(selectedTrack?.name ?: "Nessun brano selezionato", fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                                    maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                Text(artistName ?: if (selectedTrack != null) (albumName ?: "Artista non indicato") else "Scegli un brano dalla libreria",
+                                    fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                Text(if (isPlaying) "IN RIPRODUZIONE" else if (playerPrepared) "IN PAUSA" else "PRONTO",
+                                    fontSize = 8.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                            }
+                            item {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Button(onClick = ::playPrevious, enabled = playerPrepared) { Text("|◀", fontSize = 13.sp) }
+                                    Button(onClick = ::toggleCurrentPlayback, enabled = playerPrepared) { Text(if (isPlaying) "Ⅱ" else "▶", fontSize = 17.sp) }
+                                    Button(onClick = ::playNext, enabled = tracks.isNotEmpty()) { Text("▶|", fontSize = 13.sp) }
+                                }
+                            }
+                            item {
+                                Card(modifier = Modifier.fillMaxWidth()) {
+                                    Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                            Text("VOLUME", fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                            Text("$volumePercent%", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                                         }
-                                        if (pendingDelete != null && selectedTrack != null) {
-                                            val track = selectedTrack!!
-                                            item(key = "delete-${track.name}") {
-                                                Card(Modifier.fillMaxWidth()) {
-                                                    Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                                        Text("ELIMINARE IL BRANO?", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
-                                                        Text(track.name, fontSize = 9.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                                            Button(onClick = { deleteTrack(track) }, modifier = Modifier.weight(1f)) { Text("Elimina", fontSize = 9.sp) }
-                                                            Button(onClick = { pendingDelete = null; selectedTrack = null }, modifier = Modifier.weight(1f)) { Text("Annulla", fontSize = 9.sp) }
-                                                        }
-                                                    }
-                                                }
-                                            }
+                                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Button(onClick = { adjustVolume(-1) }) { Text("−", fontSize = 12.sp) }
+                                            Slider(value = volumePercent.toFloat(), onValueChange = { applyVolumePercent(it.roundToInt()) },
+                                                steps = 0, valueRange = 0f..100f, modifier = Modifier.weight(1f))
+                                            Button(onClick = { adjustVolume(1) }) { Text("+", fontSize = 12.sp) }
                                         }
-                                        offer?.let { incoming ->
-                                            item(key = "incoming-${incoming.id}") {
-                                                Card(Modifier.fillMaxWidth()) {
-                                                    Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                                        Text("MP3 IN ARRIVO", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                                                        Text(incoming.name, fontSize = 9.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                                            Button(onClick = { acceptOffer(incoming) }, modifier = Modifier.weight(1f)) { Text("Accetta", fontSize = 9.sp) }
-                                                            Button(onClick = { rejectOffer(incoming) }, modifier = Modifier.weight(1f)) { Text("Rifiuta", fontSize = 9.sp) }
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                        item { Text(status, modifier = Modifier.padding(6.dp), fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis) }
+                                        Text("Regola anche con la corona", fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
+                            }
+                            item {
+                                Card(onClick = { currentPage = 2; refreshLibrary() }, modifier = Modifier.fillMaxWidth()) {
+                                    Text(if (selectedTrack == null) "SCEGLI UN BRANO  ›" else "CAMBIA BRANO  ›",
+                                        modifier = Modifier.fillMaxWidth().padding(11.dp), fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                }
+                            }
+                            if (selectedTrack == null) {
+                                items(tracks.take(4), key = { "pick-${it.name}" }) { track ->
+                                    Card(onClick = { playTrack(track) }, modifier = Modifier.fillMaxWidth()) {
+                                        Text(track.name, modifier = Modifier.fillMaxWidth().padding(9.dp), fontSize = 9.sp,
+                                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                            }
+                            item {
+                                Text(status, fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            }
+                        }
+                        else -> LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(start = 27.dp, end = 27.dp, top = 12.dp, bottom = 26.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            item {
+                                Card(onClick = { currentPage = 0 }) {
+                                    Text("‹  MENU", modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp), fontSize = 9.sp)
+                                }
+                                Text("BRANI · ${tracks.size}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                            }
+                            if (tracks.isEmpty()) {
+                                item {
+                                    Card(modifier = Modifier.fillMaxWidth()) {
+                                        Column(Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Text("♫", fontSize = 27.sp, color = MaterialTheme.colorScheme.primary)
+                                            Text("Libreria vuota", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                            Text("Invia un MP3 dal telefono", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
+                                }
+                            } else {
+                                items(tracks, key = { it.name }) { track ->
+                                    Card(onClick = { playTrack(track); currentPage = 1 }, modifier = Modifier.fillMaxWidth()) {
+                                        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Text(if (playingName == track.name && isPlaying) "♫" else "♪", fontSize = 17.sp, color = MaterialTheme.colorScheme.primary)
+                                            Column(Modifier.weight(1f).padding(start = 7.dp)) {
+                                                Text(track.name, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                Text(formatSize(track.size), fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                            Button(onClick = { selectedTrack = track; pendingDelete = track }) { Text("⋮", fontSize = 11.sp) }
+                                        }
+                                    }
+                                }
+                            }
+                            if (pendingDelete != null) {
+                                val track = pendingDelete!!
+                                item(key = "delete-${track.name}") {
+                                    Card(modifier = Modifier.fillMaxWidth()) {
+                                        Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Text("ELIMINARE IL BRANO?", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
+                                            Text(track.name, fontSize = 9.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                                Button(onClick = { deleteTrack(track) }, modifier = Modifier.weight(1f)) { Text("Elimina", fontSize = 9.sp) }
+                                                Button(onClick = { pendingDelete = null; selectedTrack = null }, modifier = Modifier.weight(1f)) { Text("Annulla", fontSize = 9.sp) }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            offer?.let { incoming ->
+                                item(key = "incoming-${incoming.id}") {
+                                    Card(modifier = Modifier.fillMaxWidth()) {
+                                        Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Text("MP3 IN ARRIVO", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                            Text(incoming.name, fontSize = 9.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                                Button(onClick = { acceptOffer(incoming) }, modifier = Modifier.weight(1f)) { Text("Accetta", fontSize = 9.sp) }
+                                                Button(onClick = { rejectOffer(incoming) }, modifier = Modifier.weight(1f)) { Text("Rifiuta", fontSize = 9.sp) }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            item {
+                                Text(status, modifier = Modifier.padding(6.dp), fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 3, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                             }
                         }
                     }
                 }
             }
         }
+
     }
 
     override fun onResume() {
