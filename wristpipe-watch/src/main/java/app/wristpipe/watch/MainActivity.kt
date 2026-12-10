@@ -229,6 +229,16 @@ class MainActivity : ComponentActivity() {
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
+                                        artistName ?: if (playerPrepared) "Artista non indicato" else "La tua musica, sempre con te",
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (!albumName.isNullOrBlank()) {
+                                        Text(albumName!!, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    Text(
                                         when {
                                             isPlaying -> "In riproduzione"
                                             playerPrepared -> "In pausa"
