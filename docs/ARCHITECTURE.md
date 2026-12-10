@@ -30,6 +30,10 @@ Use the Wearable Data Layer, with responsibilities separated by API:
 - **MessageClient**: short control messages such as offer, accept, cancel, and status request.
 - **ChannelClient**: streaming file bytes. Do not send an entire MP3/MP4 as a large MessageClient payload.
 
+The phone and watch application modules must share the same Android `applicationId` for their Wearable Data Layer messages to be addressed to the matching app on the paired device. Their Kotlin namespaces may remain different.
+
+The current foreground smoke test uses a small MessageClient ping/pong. It is only a connectivity check; it is not the eventual transfer protocol.
+
 A transfer offer should contain a protocol version, transfer ID, safe display name, MIME type, byte length, and SHA-256. The receiving side should acknowledge acceptance before the sender opens the byte channel.
 
 ## Transfer state machine

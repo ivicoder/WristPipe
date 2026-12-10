@@ -4,13 +4,15 @@
 
 - [x] Create the phone and Wear OS app modules.
 - [x] Add an initial architecture and security boundary.
-- [ ] Run the first Android build in GitHub Actions.
-- [ ] Generate and commit the Gradle Wrapper after verifying the build environment.
+- [x] Run successful Android builds in GitHub Actions.
+- [x] Generate and commit the Gradle Wrapper.
+- [x] Configure the same application ID for phone/watch Data Layer communication.
+- [x] Add a foreground bidirectional ping/pong connectivity test.
 
 ## Phase 1 — one-file MP3 transfer (first functional milestone)
 
+- [ ] Verify phone/watch connectivity on the actual Realme and OnePlus Watch 4.
 - [ ] Select one MP3 on the phone with the system document picker.
-- [ ] Discover and pair the companion watch through the Wearable Data Layer.
 - [ ] Send transfer metadata and receive an explicit acceptance.
 - [ ] Stream bytes through ChannelClient.
 - [ ] Save to a temporary file on the watch.
