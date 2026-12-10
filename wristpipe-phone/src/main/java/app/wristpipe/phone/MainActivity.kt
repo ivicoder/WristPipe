@@ -61,12 +61,18 @@ class MainActivity : ComponentActivity() {
         override fun onOutputClosed(channel: ChannelClient.Channel, closeReason: Int, appSpecificErrorCode: Int) {
             runOnUiThread {
                 status = if (closeReason == ChannelClient.CLOSE_REASON_NORMAL) {
-                    "Invio completato. Il file è stato trasmesso; attendi la verifica sul watch."
+                    "Dati inviati. Lo smartwatch sta verificando dimensione e SHA-256…"
                 } else {
-                    "Canale chiuso durante l'invio (codice $closeReason)."
+                    "Invio interrotto (codice $closeReason)."
                 }
             }
+        }
+
+        override fun onInputClosed(channel: ChannelClient.Channel, closeReason: Int, appSpecificErrorCode: Int) {
             Wearable.getChannelClient(this@MainActivity).close(channel)
+            if (closeReason != ChannelClient.CLOSE_REASON_NORMAL) {
+                runOnUiThread { status = "Il watch ha chiuso il canale con errore (codice $closeReason)." }
+            }
         }
     }
 
