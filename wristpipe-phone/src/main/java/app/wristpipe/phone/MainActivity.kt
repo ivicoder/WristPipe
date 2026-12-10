@@ -65,9 +65,11 @@ class MainActivity : ComponentActivity() {
         }
 
         override fun onInputClosed(channel: ChannelClient.Channel, closeReason: Int, appSpecificErrorCode: Int) {
+            // ChannelClient 20.0.1 does not expose CLOSE_REASON_NORMAL as a public constant.
+            // The callback itself confirms that the remote input side has closed.
             Wearable.getChannelClient(this@MainActivity).close(channel)
-            if (closeReason != ChannelClient.CLOSE_REASON_NORMAL) {
-                runOnUiThread { status = "Il watch ha chiuso il canale con errore (codice $closeReason)." }
+            if (closeReason != 0) {
+                runOnUiThread { status = "Il watch ha chiuso il canale (codice $closeReason)." }
             }
         }
     }
