@@ -60,11 +60,7 @@ class MainActivity : ComponentActivity() {
     private val channelCallback = object : ChannelClient.ChannelCallback() {
         override fun onOutputClosed(channel: ChannelClient.Channel, closeReason: Int, appSpecificErrorCode: Int) {
             runOnUiThread {
-                status = if (closeReason == ChannelClient.CLOSE_REASON_NORMAL) {
-                    "Dati inviati. Lo smartwatch sta verificando dimensione e SHA-256…"
-                } else {
-                    "Invio interrotto (codice $closeReason)."
-                }
+                status = "Dati inviati. Lo smartwatch sta verificando dimensione e SHA-256… (chiusura canale: $closeReason)"
             }
         }
 
