@@ -13,6 +13,11 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      WRISTPIPE_KEYSTORE_BASE64: ${{ secrets.WRISTPIPE_KEYSTORE_BASE64 }}
+      WRISTPIPE_KEYSTORE_PASSWORD: ${{ secrets.WRISTPIPE_KEYSTORE_PASSWORD }}
+      WRISTPIPE_KEY_ALIAS: ${{ secrets.WRISTPIPE_KEY_ALIAS }}
+      WRISTPIPE_KEY_PASSWORD: ${{ secrets.WRISTPIPE_KEY_PASSWORD }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -45,13 +50,27 @@ jobs:
           fi
           test -f "$ANDROID_HOME/platforms/android-37/android.jar"
 
-      - name: Build debug APKs
+      - name: Prepare stable signing key
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$WRISTPIPE_KEYSTORE_BASE64"
+          test -n "$WRISTPIPE_KEYSTORE_PASSWORD"
+          test -n "$WRISTPIPE_KEY_ALIAS"
+          test -n "$WRISTPIPE_KEY_PASSWORD"
+          KEYSTORE_PATH="$RUNNER_TEMP/wristpipe-upload-v2.jks"
+          printf '%s' "$WRISTPIPE_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          test -s "$KEYSTORE_PATH"
+          echo "WRISTPIPE_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+          chmod 600 "$KEYSTORE_PATH"
+
+      - name: Build signed debug APKs
         run: gradle --no-daemon :wristpipe-phone:assembleDebug :wristpipe-watch:assembleDebug
 
-      - name: Upload debug APKs
+      - name: Upload signed debug APKs
         uses: actions/upload-artifact@v4
         with:
-          name: wristpipe-debug-apks
+          name: wristpipe-signed-debug-apks
           path: |
             wristpipe-phone/build/outputs/apk/debug/*.apk
             wristpipe-watch/build/outputs/apk/debug/*.apk
