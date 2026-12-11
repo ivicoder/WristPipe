@@ -28,6 +28,7 @@ private const val SERVICE_PLAY_FAILED = "/wristpipe/remote/play/failed"
 private const val SERVICE_CHANNEL_PREFIX = "/wristpipe/remote/play/data/"
 private const val SERVICE_TREE_PREF = "phone_music_tree_uri"
 private const val SERVICE_PLAYLIST_SYNC = "/wristpipe/playlist/sync"
+private const val SERVICE_PLAYLIST_REQUEST = "/wristpipe/playlist/request"
 private const val SERVICE_ACCEPT = "/wristpipe/transfer/accept"
 private const val SERVICE_TRANSFER_STATUS = "/wristpipe/transfer/status"
 private const val SERVICE_BUFFER_SIZE = 512 * 1024
@@ -111,7 +112,8 @@ class PhoneWearableListenerService : WearableListenerService() {
                 val payload = event.data.copyOf()
                 transferExecutor.execute { sendRemoteTrack(nodeId, payload) }
             }
-            SERVICE_PLAYLIST_SYNC -> savePlaylists(event.data)
+            SERVICE_PLAYLIST_SYNC -> savePlaylists(event.data, event.sourceNodeId)
+            SERVICE_PLAYLIST_REQUEST -> sendPlaylists(event.sourceNodeId)
             SERVICE_ACCEPT -> {
                 val nodeId = event.sourceNodeId
                 val payload = event.data.copyOf()
@@ -190,15 +192,35 @@ class PhoneWearableListenerService : WearableListenerService() {
             .build()
     }
 
-    private fun savePlaylists(data: ByteArray) {
+    private fun savePlaylists(data: ByteArray, sourceNodeId: String) {
         try {
-            val json = JSONObject(String(data, Charsets.UTF_8))
-            require(json.optJSONArray("playlists") != null) { "Formato playlist non valido." }
-            getSharedPreferences("wristpipe_phone", MODE_PRIVATE).edit()
-                .putString("wristpipe_playlists_json", json.toString()).apply()
+            val incoming = JSONObject(String(data, Charsets.UTF_8))
+            val incomingArray = incoming.optJSONArray("playlists") ?: error("Formato playlist non valido.")
+            val prefs = getSharedPreferences("wristpipe_phone", MODE_PRIVATE)
+            val oldRoot = try { JSONObject(prefs.getString("wristpipe_playlists_json", null) ?: "{}") }
+                catch (_: Exception) { JSONObject() }
+            val oldArray = oldRoot.optJSONArray("playlists") ?: JSONArray()
+            val merged = LinkedHashMap<String, JSONObject>()
+            for (i in 0 until oldArray.length()) oldArray.optJSONObject(i)?.let { merged[it.optString("id")] = it }
+            for (i in 0 until incomingArray.length()) incomingArray.optJSONObject(i)?.let { merged[it.optString("id")] = it }
+            val combined = JSONArray()
+            merged.values.forEach { combined.put(it) }
+            val root = JSONObject().put("version", 1).put("playlists", combined)
+            prefs.edit().putString("wristpipe_playlists_json", root.toString()).apply()
+            Wearable.getMessageClient(this).sendMessage(sourceNodeId, SERVICE_PLAYLIST_SYNC,
+                root.toString().toByteArray(Charsets.UTF_8))
         } catch (_: Exception) {
-            // Invalid or incomplete playlist payloads are ignored; the Watch retains its local copy.
+            // Ignore malformed playlist payloads; local data remains intact.
         }
+    }
+
+    private fun sendPlaylists(nodeId: String) {
+        val raw = getSharedPreferences("wristpipe_phone", MODE_PRIVATE)
+            .getString("wristpipe_playlists_json", null)
+        val root = try { JSONObject(raw ?: "{}") } catch (_: Exception) { JSONObject() }
+        if (root.optJSONArray("playlists") == null) root.put("playlists", JSONArray())
+        Wearable.getMessageClient(this).sendMessage(nodeId, SERVICE_PLAYLIST_SYNC,
+            root.toString().toByteArray(Charsets.UTF_8))
     }
 
     private fun listPhoneMusic(): List<MusicDocument> {
