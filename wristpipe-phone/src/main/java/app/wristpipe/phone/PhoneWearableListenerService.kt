@@ -1,6 +1,13 @@
 package app.wristpipe.phone
 
 import android.net.Uri
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.PowerManager
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import android.provider.DocumentsContract
@@ -26,6 +33,61 @@ private const val SERVICE_BUFFER_SIZE = 512 * 1024
 class PhoneWearableListenerService : WearableListenerService() {
     private data class MusicDocument(val id: String, val name: String, val size: Long, val uri: Uri)
     private val activeRequests = ConcurrentHashMap.newKeySet<String>()
+    private var transferWakeLock: PowerManager.WakeLock? = null
+    private val notificationId = 7314
+    private val notificationChannelId = "wristpipe_audio_transfer"
+
+    override fun onCreate() {
+        super.onCreate()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                notificationChannelId,
+                "Trasferimento audio WristPipe",
+                NotificationManager.IMPORTANCE_LOW
+            ).apply { description = "Mantiene attivo il trasferimento audio verso lo smartwatch." }
+            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        }
+    }
+
+    private fun beginForegroundTransfer(trackName: String) {
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(this, notificationChannelId)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+        }
+        val notification = builder
+            .setSmallIcon(android.R.drawable.stat_sys_upload)
+            .setContentTitle("WristPipe · invio audio")
+            .setContentText("Invio di $trackName allo smartwatch")
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .build()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(notificationId, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        } else {
+            startForeground(notificationId, notification)
+        }
+        try {
+            val power = getSystemService(Context.POWER_SERVICE) as PowerManager
+            if (transferWakeLock?.isHeld != true) {
+                transferWakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "WristPipe:AudioTransfer")
+                    .apply { setReferenceCounted(false); acquire(10 * 60 * 1000L) }
+            }
+        } catch (_: Exception) { }
+    }
+
+    private fun endForegroundTransferIfIdle() {
+        if (activeRequests.isEmpty()) {
+            try { transferWakeLock?.let { if (it.isHeld) it.release() } } catch (_: Exception) { }
+            transferWakeLock = null
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) stopForeground(STOP_FOREGROUND_REMOVE)
+            else {
+                @Suppress("DEPRECATION")
+                stopForeground(true)
+            }
+        }
+    }
 
     override fun onMessageReceived(event: MessageEvent) {
         when (event.path) {
@@ -102,6 +164,7 @@ class PhoneWearableListenerService : WearableListenerService() {
         val documentId = request.optString("id")
         val requestId = request.optString("requestId")
         if (documentId.isBlank() || requestId.isBlank() || !activeRequests.add(requestId)) return
+        beginForegroundTransfer(request.optString("name", "brano audio"))
         var channel: com.google.android.gms.wearable.ChannelClient.Channel? = null
         try {
             val track = listPhoneMusic().firstOrNull { it.id == documentId }
@@ -141,6 +204,7 @@ class PhoneWearableListenerService : WearableListenerService() {
             } catch (_: Exception) { }
         } finally {
             activeRequests.remove(requestId)
+            endForegroundTransferIfIdle()
         }
     }
 }
