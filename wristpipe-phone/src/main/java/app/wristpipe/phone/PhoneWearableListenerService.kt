@@ -241,48 +241,70 @@ class PhoneWearableListenerService : WearableListenerService() {
         val request = try { JSONObject(String(data, Charsets.UTF_8)) } catch (_: Exception) { return }
         val documentId = request.optString("id")
         val requestId = request.optString("requestId")
-        if (documentId.isBlank() || requestId.isBlank() || !activeRequests.add(requestId)) return
+        val offset = request.optLong("offset", 0L).coerceAtLeast(0L)
+        if (documentId.isBlank() || requestId.isBlank()) return
+        val requestKey = requestId + ":" + offset
+        if (!activeRequests.add(requestKey)) return
         beginForegroundTransfer(request.optString("name", "brano audio"))
         var channel: com.google.android.gms.wearable.ChannelClient.Channel? = null
         try {
             val track = listPhoneMusic().firstOrNull { it.id == documentId }
                 ?: error("Brano non trovato nella cartella collegata.")
-            require(track.size > 0) { "Il file risulta vuoto o non leggibile." }
-            val ready = JSONObject().put("requestId", requestId).put("name", track.name).put("size", track.size)
+            require(track.size > 0L && offset <= track.size) { "Posizione di ripresa non valida." }
+            val ready = JSONObject()
+                .put("requestId", requestId)
+                .put("name", track.name)
+                .put("size", track.size)
+                .put("offset", offset)
                 .toString().toByteArray(Charsets.UTF_8)
             Tasks.await(Wearable.getMessageClient(this).sendMessage(nodeId, SERVICE_PLAY_READY, ready))
             val client = Wearable.getChannelClient(this)
             channel = Tasks.await(client.openChannel(nodeId, SERVICE_CHANNEL_PREFIX + requestId))
                 ?: error("Impossibile aprire il canale verso il Watch.")
             val rawOutput = Tasks.await(client.getOutputStream(channel))
-            val output = BufferedOutputStream(rawOutput, SERVICE_BUFFER_SIZE)
-            contentResolver.openInputStream(track.uri).use { rawInput ->
-                val input = requireNotNull(rawInput) { "Il telefono non riesce a leggere il file selezionato." }
-                val bufferedInput = BufferedInputStream(input, SERVICE_BUFFER_SIZE)
-                output.use { out ->
-                    val buffer = ByteArray(SERVICE_BUFFER_SIZE)
-                    var sent = 0L
-                    while (true) {
-                        val count = bufferedInput.read(buffer)
-                        if (count < 0) break
-                        out.write(buffer, 0, count)
-                        sent += count
+            BufferedOutputStream(rawOutput, SERVICE_BUFFER_SIZE).use { output ->
+                contentResolver.openInputStream(track.uri).use { rawInput ->
+                    val input = requireNotNull(rawInput) { "Il telefono non riesce a leggere il file selezionato." }
+                    BufferedInputStream(input, SERVICE_BUFFER_SIZE).use { source ->
+                        var remaining = offset
+                        while (remaining > 0L) {
+                            val skipped = source.skip(remaining)
+                            if (skipped > 0L) {
+                                remaining -= skipped
+                            } else {
+                                val consumed = source.read()
+                                if (consumed < 0) error("Impossibile raggiungere il punto di ripresa del file.")
+                                remaining--
+                            }
+                        }
+                        val buffer = ByteArray(SERVICE_BUFFER_SIZE)
+                        var sent = offset
+                        while (true) {
+                            val count = source.read(buffer)
+                            if (count < 0) break
+                            output.write(buffer, 0, count)
+                            sent += count
+                        }
+                        output.flush()
+                        require(sent == track.size) {
+                            "Trasferimento incompleto: " + sent + " di " + track.size + " byte."
+                        }
                     }
-                    out.flush()
-                    require(sent == track.size) { "Trasferimento incompleto: " + sent + " di " + track.size + " byte." }
                 }
             }
         } catch (error: Exception) {
             try { channel?.let { Wearable.getChannelClient(this).close(it) } } catch (_: Exception) { }
             try {
-                val failed = JSONObject().put("requestId", requestId)
+                val failed = JSONObject()
+                    .put("requestId", requestId)
+                    .put("offset", offset)
+                    .put("retryable", true)
                     .put("message", error.cause?.localizedMessage ?: error.localizedMessage ?: "Errore di trasferimento")
                     .toString().toByteArray(Charsets.UTF_8)
                 Tasks.await(Wearable.getMessageClient(this).sendMessage(nodeId, SERVICE_PLAY_FAILED, failed))
             } catch (_: Exception) { }
         } finally {
-            activeRequests.remove(requestId)
+            activeRequests.remove(requestKey)
             endForegroundTransferIfIdle()
         }
-    }
-}
+    }}
