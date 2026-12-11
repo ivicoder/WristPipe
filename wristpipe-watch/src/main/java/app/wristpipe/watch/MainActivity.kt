@@ -384,23 +384,18 @@ class MainActivity : ComponentActivity() {
                                         color = Color(0xFF72CFFF), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                     Spacer(Modifier.size(21.dp))
                                 }
-                                Box(Modifier.size(42.dp).clip(RoundedCornerShape(11.dp))
-                                    .background(Brush.linearGradient(listOf(Color(0xFF4968C9), Color(0xFF9B79E8), Color(0xFF21A9D4)))),
-                                    contentAlignment = Alignment.Center) {
-                                    if (art != null) Image(bitmap = art, contentDescription = "Copertina album",
-                                        modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                                    else Text("♫", fontSize = 27.sp, color = Color.White)
-                                }
-                                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                Column(Modifier.fillMaxWidth().height(29.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center) {
                                     Text(selectedTrack?.name ?: remotePlayingName ?: "Nessun brano selezionato",
-                                        fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 2,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                         color = Color.White)
                                     Text(artistName ?: if (selectedTrack != null) (albumName ?: "Artista non indicato")
                                         else if (remotePlayingName != null) "Dal telefono · cache temporanea"
                                         else "Scorri a sinistra o premi + per scegliere",
+                                        modifier = Modifier.fillMaxWidth(),
                                         fontSize = 7.sp, color = Color(0xFFC1CBE2), maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         textAlign = androidx.compose.ui.text.style.TextAlign.Center)
@@ -440,17 +435,22 @@ class MainActivity : ComponentActivity() {
                                     horizontalArrangement = Arrangement.Center) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                                         Text("VOL", fontSize = 8.sp, color = Color(0xFF78CFFF), fontWeight = FontWeight.Bold)
-                                        Box(Modifier.size(24.dp).clip(CircleShape).background(Color(0x553F5D9C))
+                                        Box(Modifier.size(28.dp).clip(CircleShape).background(Color(0x553F5D9C))
                                             .clickable { adjustVolume(-1) }, contentAlignment = Alignment.Center) {
-                                            Text("−", fontSize = 15.sp, color = Color.White)
+                                            SpeakerVolumeIcon(increase = false)
                                         }
                                         Text("$volumePercent%", fontSize = 7.sp, color = Color(0xFFD4DDF5))
-                                        Box(Modifier.size(24.dp).clip(CircleShape).background(Color(0xFF167EBB))
+                                        Box(Modifier.size(28.dp).clip(CircleShape).background(Color(0xFF167EBB))
                                             .clickable { adjustVolume(1) }, contentAlignment = Alignment.Center) {
-                                            Text("+", fontSize = 15.sp, color = Color.White)
+                                            SpeakerVolumeIcon(increase = true)
                                         }
                                     }
                                 }
+                                Text(status.replace("\n", " · "),
+                                    modifier = Modifier.fillMaxWidth().height(12.dp),
+                                    fontSize = 5.5.sp, color = Color(0xFF72CFFF), maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                 if (cacheSavePromptVisible && pendingSaveCacheFile != null) {
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Button(onClick = ::saveCachedRemoteToLibrary, modifier = Modifier.weight(1f)) { Text("SALVA", fontSize = 7.sp) }
@@ -511,6 +511,20 @@ class MainActivity : ComponentActivity() {
                                         Column(Modifier.weight(1f).padding(start = 8.dp)) {
                                             Text("LIBRERIA PHONE", fontSize = 9.sp, fontWeight = FontWeight.Bold)
                                             Text("\${remoteTracks.size} brani sul telefono", fontSize = 7.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        Text("›", fontSize = 16.sp, color = MaterialTheme.colorScheme.primary)
+                                    }
+                                }
+                            }
+                            item {
+                                Card(onClick = { navigateTo(8) }, modifier = Modifier.fillMaxWidth()) {
+                                    Row(Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 7.dp),
+                                        verticalAlignment = Alignment.CenterVertically) {
+                                        Text("⇅", fontSize = 15.sp, color = MaterialTheme.colorScheme.primary)
+                                        Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                                            Text("TRASFERIMENTI", fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                            Text("Stato download e buffering", fontSize = 7.sp,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                         Text("›", fontSize = 16.sp, color = MaterialTheme.colorScheme.primary)
@@ -632,6 +646,32 @@ class MainActivity : ComponentActivity() {
                                 Text("\${playlistSelection.size} selezionati", fontSize = 8.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Button(onClick = { goBack() }, modifier = Modifier.fillMaxWidth()) { Text("FINE", fontSize = 8.sp) }
+                            }
+                        }
+                        8 -> LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 18.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            item {
+                                Card(onClick = { goBack() }) {
+                                    Text("‹  TRASFERIMENTI", modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp), fontSize = 9.sp)
+                                }
+                                Text("DOWNLOAD E BUFFERING", fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary)
+                            }
+                            item {
+                                Card(modifier = Modifier.fillMaxWidth()) {
+                                    Column(Modifier.fillMaxWidth().padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        Text("STATO ATTUALE", fontSize = 8.sp, fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary)
+                                        Text(status.replace("\n", " · "), fontSize = 9.sp,
+                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                            maxLines = 5, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
                             }
                         }
                         3 -> LazyColumn(
@@ -1972,3 +2012,31 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
+
+@Composable
+private fun SpeakerVolumeIcon(increase: Boolean) {
+    androidx.compose.foundation.Canvas(Modifier.size(20.dp)) {
+        val color = Color(0xFF8DDCFF)
+        val speaker = androidx.compose.ui.graphics.Path().apply {
+            moveTo(size.width * 0.12f, size.height * 0.38f)
+            lineTo(size.width * 0.34f, size.height * 0.38f)
+            lineTo(size.width * 0.62f, size.height * 0.16f)
+            lineTo(size.width * 0.62f, size.height * 0.84f)
+            lineTo(size.width * 0.34f, size.height * 0.62f)
+            lineTo(size.width * 0.12f, size.height * 0.62f)
+            close()
+        }
+        drawPath(speaker, color)
+        drawArc(color = color, startAngle = -48f, sweepAngle = 96f, useCenter = false,
+            topLeft = androidx.compose.ui.geometry.Offset(size.width * 0.48f, size.height * 0.23f),
+            size = androidx.compose.ui.geometry.Size(size.width * 0.42f, size.height * 0.54f),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = size.width * 0.07f))
+        val x = size.width * 0.83f
+        val y = size.height * 0.50f
+        drawLine(color, androidx.compose.ui.geometry.Offset(x - size.width * 0.12f, y),
+            androidx.compose.ui.geometry.Offset(x + size.width * 0.12f, y), strokeWidth = size.width * 0.08f)
+        if (increase) drawLine(color, androidx.compose.ui.geometry.Offset(x, y - size.height * 0.13f),
+            androidx.compose.ui.geometry.Offset(x, y + size.height * 0.13f), strokeWidth = size.width * 0.08f)
+    }
+}
+
