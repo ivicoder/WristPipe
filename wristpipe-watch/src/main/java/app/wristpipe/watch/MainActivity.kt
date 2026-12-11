@@ -269,11 +269,12 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(Unit) { rotaryFocusRequester.requestFocus() }
                 LaunchedEffect(currentPage, playerPrepared, isPlaying, playingName, remotePlayingName) {
                     if (currentPage == 1 && playerPrepared) {
-                        while (currentPage == 1 && playerPrepared && mediaPlayer != null) {
+                        while (currentPage == 1 && playerPrepared) {
                             val activePlayer = mediaPlayer
                             if (activePlayer != null) {
-                                playbackDurationMs = activePlayer.duration.coerceAtLeast(0)
-                                playbackPositionMs = activePlayer.currentPosition.coerceIn(0, playbackDurationMs.coerceAtLeast(0))
+                                val duration = try { activePlayer.duration.coerceAtLeast(0) } catch (_: Exception) { 0 }
+                                playbackDurationMs = duration
+                                playbackPositionMs = try { activePlayer.currentPosition.coerceIn(0, duration) } catch (_: Exception) { 0 }
                             }
                             delay(350)
                         }
@@ -348,7 +349,23 @@ class MainActivity : ComponentActivity() {
                             item {
                                 Card(onClick = { navigateTo(5); refreshTemporaryCacheInfo() }, modifier = Modifier.fillMaxWidth()) {
                                     Row(Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 8.dp),
-                                        verticalAlignment = Ali                        1 -> Box(Modifier.fillMaxSize().pointerInput(currentPage) {
+                                        verticalAlignment = Alignment.CenterVertically) {
+                                        Text("⋯", fontSize = 18.sp, color = MaterialTheme.colorScheme.primary)
+                                        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                                            Text("ALTRO", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                            Text("Manutenzione e spazio sul Watch", fontSize = 8.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        Text("›", fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                            item {
+                                Text(status, fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            }
+                        }
+                        1 -> Box(Modifier.fillMaxSize().pointerInput(currentPage) {
                             var horizontalDrag = 0f
                             detectHorizontalDragGestures(
                                 onHorizontalDrag = { change, dragAmount ->
@@ -367,8 +384,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             )
                         }) {
-                            val art = albumArt
-                            if (art != null) {
+                            albumArt?.let { art ->
                                 Image(
                                     bitmap = art,
                                     contentDescription = null,
@@ -378,9 +394,7 @@ class MainActivity : ComponentActivity() {
                                 )
                             }
                             Box(Modifier.fillMaxSize().background(
-                                Brush.verticalGradient(
-                                    listOf(Color(0xB8070B16), Color(0xD9070B16), Color(0xF2070B16))
-                                )
+                                Brush.verticalGradient(listOf(Color(0xB8070B16), Color(0xD9070B16), Color(0xF2070B16)))
                             ))
                             Column(
                                 modifier = Modifier.fillMaxSize().padding(start = 22.dp, end = 22.dp, top = 5.dp, bottom = 5.dp),
@@ -399,43 +413,31 @@ class MainActivity : ComponentActivity() {
                                         Spacer(Modifier.size(18.dp))
                                     }
                                     Spacer(Modifier.height(3.dp))
-                                    Text(
-                                        selectedTrack?.name ?: remotePlayingName ?: "Scegli un brano",
+                                    Text(selectedTrack?.name ?: remotePlayingName ?: "Scegli un brano",
                                         modifier = Modifier.fillMaxWidth().height(17.dp),
                                         fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                        color = Color.White
-                                    )
-                                    Text(
-                                        artistName ?: if (selectedTrack != null) (albumName ?: "Artista non indicato")
-                                            else if (remotePlayingName != null) "Dal telefono · cache temporanea"
-                                            else "La tua musica, sempre con te",
+                                        overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                        color = Color.White)
+                                    Text(artistName ?: if (selectedTrack != null) (albumName ?: "Artista non indicato")
+                                        else if (remotePlayingName != null) "Dal telefono · cache temporanea"
+                                        else "La tua musica, sempre con te",
                                         modifier = Modifier.fillMaxWidth().height(12.dp),
                                         fontSize = 7.sp, color = Color(0xFFC1D9EE), maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                                    )
+                                        overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                 }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.Center,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Box(Modifier.size(38.dp).clip(CircleShape)
-                                        .background(Color(0x663B6E9D))
-                                        .clickable(enabled = playerPrepared) { playPrevious() },
-                                        contentAlignment = Alignment.Center) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.size(38.dp).clip(CircleShape).background(Color(0x663B6E9D))
+                                        .clickable(enabled = playerPrepared) { playPrevious() }, contentAlignment = Alignment.Center) {
                                         Text("◀|", fontSize = 13.sp, color = Color.White)
                                     }
-                                    Box(Modifier.size(5.dp))
+                                    Spacer(Modifier.size(5.dp))
                                     Box(Modifier.size(84.dp), contentAlignment = Alignment.Center) {
                                         Canvas(Modifier.fillMaxSize()) {
                                             val stroke = 3.2.dp.toPx()
                                             val inset = stroke / 2f + 1.dp.toPx()
                                             val arcSize = androidx.compose.ui.geometry.Size(size.width - inset * 2, size.height - inset * 2)
                                             val topLeft = androidx.compose.ui.geometry.Offset(inset, inset)
-                                            // Sottile alone esterno, traccia scura e anello di avanzamento reale.
                                             drawArc(Color(0x5537CFFF), -90f, 360f, false, topLeft, arcSize,
                                                 style = Stroke(width = 7.dp.toPx()))
                                             drawArc(Color(0xFF173B67), -90f, 360f, false, topLeft, arcSize,
@@ -445,57 +447,44 @@ class MainActivity : ComponentActivity() {
                                             if (progress > 0f) {
                                                 drawArc(Color(0x8835DFFF), -90f, progress * 360f, false, topLeft, arcSize,
                                                     style = Stroke(width = 7.dp.toPx()))
-                                                drawArc(
-                                                    brush = Brush.sweepGradient(listOf(Color(0xFF28C9FF), Color(0xFF8BF4FF), Color(0xFF28C9FF))),
+                                                drawArc(brush = Brush.sweepGradient(listOf(Color(0xFF28C9FF), Color(0xFF8BF4FF), Color(0xFF28C9FF))),
                                                     startAngle = -90f, sweepAngle = progress * 360f, useCenter = false,
-                                                    topLeft = topLeft, size = arcSize, style = Stroke(width = stroke)
-                                                )
+                                                    topLeft = topLeft, size = arcSize, style = Stroke(width = stroke))
                                             }
                                         }
-                                        Box(
-                                            Modifier.size(70.dp).clip(CircleShape)
-                                                .background(Brush.linearGradient(listOf(Color(0xFF28C8F4), Color(0xFF38A8E8), Color(0xFF5C9BEA))))
-                                                .clickable(enabled = playerPrepared) { toggleCurrentPlayback() },
-                                            contentAlignment = Alignment.Center
-                                        ) {
+                                        Box(Modifier.size(70.dp).clip(CircleShape)
+                                            .background(Brush.linearGradient(listOf(Color(0xFF28C8F4), Color(0xFF38A8E8), Color(0xFF5C9BEA))))
+                                            .clickable(enabled = playerPrepared) { toggleCurrentPlayback() },
+                                            contentAlignment = Alignment.Center) {
                                             Text(if (isPlaying) "Ⅱ" else "▶", fontSize = 27.sp,
                                                 fontWeight = FontWeight.Bold, color = Color(0xFF061426))
                                         }
                                     }
-                                    Box(Modifier.size(5.dp))
-                                    Box(Modifier.size(38.dp).clip(CircleShape)
-                                        .background(Color(0x663B6E9D))
+                                    Spacer(Modifier.size(5.dp))
+                                    Box(Modifier.size(38.dp).clip(CircleShape).background(Color(0x663B6E9D))
                                         .clickable(enabled = if (remotePlayingName != null) remoteTracks.isNotEmpty() else tracks.isNotEmpty()) { playNext() },
                                         contentAlignment = Alignment.Center) {
                                         Text("|▶", fontSize = 13.sp, color = Color.White)
                                     }
                                 }
-                                Row(
-                                    Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.Center,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically) {
                                     Box(Modifier.size(32.dp).clip(CircleShape)
                                         .background(if (shuffleEnabled) Color(0xFF087FAE) else Color(0x553B6E9D))
-                                        .clickable { shuffleEnabled = !shuffleEnabled },
-                                        contentAlignment = Alignment.Center) {
+                                        .clickable { shuffleEnabled = !shuffleEnabled }, contentAlignment = Alignment.Center) {
                                         Text("⤨", fontSize = 19.sp,
                                             color = if (shuffleEnabled) Color(0xFF72F0FF) else Color(0xFFB8D7EA))
                                     }
                                     Spacer(Modifier.size(22.dp))
-                                    Box(Modifier.size(32.dp).clip(CircleShape)
-                                        .background(Color(0x553B6E9D))
+                                    Box(Modifier.size(32.dp).clip(CircleShape).background(Color(0x553B6E9D))
                                         .clickable { refreshLibrary(); requestRemoteLibrary(); navigateTo(4) },
                                         contentAlignment = Alignment.Center) {
                                         Text("≡♫", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color(0xFF72E5FF))
                                     }
                                 }
                                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Row(
-                                        Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.Center,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically) {
                                         Box(Modifier.size(32.dp).clip(CircleShape).background(Color(0x553B6E9D))
                                             .clickable { adjustVolume(-1) }, contentAlignment = Alignment.Center) {
                                             SpeakerVolumeIcon(increase = false)
@@ -508,30 +497,10 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                     Spacer(Modifier.height(2.dp))
-                                    Text(
-                                        status.replace("\n", " · "),
-                                        modifier = Modifier.fillMaxWidth().height(11.dp),
+                                    Text(status.replace("\n", " · "), modifier = Modifier.fillMaxWidth().height(11.dp),
                                         fontSize = 6.sp, color = Color(0xFF79DFFF), maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                                    )
+                                        overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                 }
-                                if (cacheSavePromptVisible && pendingSaveCacheFile != null) {
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Button(onClick = ::saveCachedRemoteToLibrary, modifier = Modifier.weight(1f)) { Text("SALVA", fontSize = 7.sp) }
-                                        Button(onClick = ::dismissCacheSavePrompt, modifier = Modifier.weight(1f)) { Text("DOPO", fontSize = 7.sp) }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                                    }
-                                }
-                                Text(status.replace("\n", " · "),
-                                    modifier = Modifier.fillMaxWidth().height(12.dp),
-                                    fontSize = 5.5.sp, color = Color(0xFF72CFFF), maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                 if (cacheSavePromptVisible && pendingSaveCacheFile != null) {
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Button(onClick = ::saveCachedRemoteToLibrary, modifier = Modifier.weight(1f)) { Text("SALVA", fontSize = 7.sp) }
