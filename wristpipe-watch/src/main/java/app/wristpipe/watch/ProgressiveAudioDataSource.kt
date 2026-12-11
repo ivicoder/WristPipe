@@ -45,7 +45,7 @@ internal class ProgressiveAudioDataSource(
         }
     }
 
-    override fun getSize(): Long = expectedSize
+    override fun getSize(): Long = synchronized(monitor) { if (completed && failure == null) expectedSize else -1L }
 
     override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
         if (size == 0) return 0
