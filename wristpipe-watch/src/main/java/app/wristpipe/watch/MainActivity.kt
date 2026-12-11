@@ -123,6 +123,8 @@ class MainActivity : ComponentActivity() {
     private var remoteReceivedBytes by mutableStateOf(0L)
     private var remoteRetryCount = 0
     private var remoteRetryRunnable: Runnable? = null
+    private var activeRemoteChannel: ChannelClient.Channel? = null
+    private var remoteChannelWatchdog: Runnable? = null
     private var pendingRemoteRequestId by mutableStateOf<String?>(null)
     private val remoteRequestHandler = Handler(Looper.getMainLooper())
     private var remoteRequestTimeout: Runnable? = null
@@ -194,6 +196,8 @@ class MainActivity : ComponentActivity() {
                 if (requestId != pendingRemoteRequestId) { Wearable.getChannelClient(this@MainActivity).close(channel); return }
                 clearRemoteRequestTimeout()
                 cancelRemoteRetry()
+                activeRemoteChannel = channel
+                scheduleRemoteChannelWatchdog(requestId, remoteReceivedBytes)
                 executor.execute { receiveRemoteAudioChannel(channel, requestId) }
                 return
             }
@@ -780,6 +784,28 @@ class MainActivity : ComponentActivity() {
         remoteRetryRunnable = null
     }
 
+    private fun cancelRemoteChannelWatchdog() {
+        remoteChannelWatchdog?.let { remoteRequestHandler.removeCallbacks(it) }
+        remoteChannelWatchdog = null
+    }
+
+    private fun scheduleRemoteChannelWatchdog(requestId: String, observedBytes: Long) {
+        cancelRemoteChannelWatchdog()
+        val watchdog = Runnable {
+            if (pendingRemoteRequestId != requestId || activeRemoteChannel == null) return@Runnable
+            if (remoteReceivedBytes <= observedBytes) {
+                val stale = activeRemoteChannel
+                activeRemoteChannel = null
+                try { stale?.let { Wearable.getChannelClient(this).close(it) } } catch (_: Exception) { }
+                scheduleRemoteRetry(requestId, "Nessun dato ricevuto dal canale per 15 secondi.")
+            } else {
+                scheduleRemoteChannelWatchdog(requestId, remoteReceivedBytes)
+            }
+        }
+        remoteChannelWatchdog = watchdog
+        remoteRequestHandler.postDelayed(watchdog, 15_000L)
+    }
+
     private fun scheduleRemoteRetry(requestId: String, reason: String) {
         if (pendingRemoteRequestId != requestId) return
         if (remoteRetryRunnable != null) return
@@ -797,6 +823,10 @@ class MainActivity : ComponentActivity() {
             (if (remoteExpectedSize > 0) (remoteReceivedBytes * 100 / remoteExpectedSize).toInt() else 0) +
             "% (tentativo " + attempt + "/6)…"
         clearRemoteRequestTimeout()
+        cancelRemoteChannelWatchdog()
+        val staleChannel = activeRemoteChannel
+        activeRemoteChannel = null
+        try { staleChannel?.let { Wearable.getChannelClient(this).close(it) } } catch (_: Exception) { }
         val retry = Runnable {
             remoteRetryRunnable = null
             if (pendingRemoteRequestId != requestId) return@Runnable
@@ -874,6 +904,7 @@ class MainActivity : ComponentActivity() {
                     if (requestId != pendingRemoteRequestId) throw java.io.IOException("Riproduzione annullata.")
                     activeSource.append(buffer, 0, count)
                     remoteReceivedBytes = activeSource.availableBytes()
+                    scheduleRemoteChannelWatchdog(requestId, remoteReceivedBytes)
                     val now = SystemClock.elapsedRealtime()
                     if (remoteReceivedBytes - lastReportedBytes >= PROGRESS_UPDATE_BYTES ||
                         now - lastReportAt >= PROGRESS_UPDATE_MS) {
@@ -907,6 +938,8 @@ class MainActivity : ComponentActivity() {
                 if (requestId == pendingRemoteRequestId) {
                     clearRemoteRequestTimeout()
                     cancelRemoteRetry()
+                    cancelRemoteChannelWatchdog()
+                    activeRemoteChannel = null
                     remoteTempFile = finalCache
                     status = "Brano completo nella cache. La riproduzione continua."
                 }
@@ -919,6 +952,8 @@ class MainActivity : ComponentActivity() {
                 temp?.let { try { it.delete() } catch (_: Exception) { } }
             }
         } finally {
+            if (activeRemoteChannel === channel) activeRemoteChannel = null
+            cancelRemoteChannelWatchdog()
             try { Wearable.getChannelClient(this).close(channel) } catch (_: Exception) { }
         }
     }
