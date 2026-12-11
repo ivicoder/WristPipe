@@ -30,6 +30,8 @@ internal class ProgressiveAudioDataSource(
         }
     }
 
+    fun availableBytes(): Long = synchronized(monitor) { availableBytes }
+
     fun finish() {
         synchronized(monitor) {
             completed = true
