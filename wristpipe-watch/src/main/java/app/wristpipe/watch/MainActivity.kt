@@ -70,6 +70,11 @@ private const val PONG_PATH = "/wristpipe/connection/pong"
 private const val OFFER_PATH = "/wristpipe/transfer/offer"
 private const val ACCEPT_PATH = "/wristpipe/transfer/accept"
 private const val CHANNEL_PREFIX = "/wristpipe/transfer/data/"
+private const val REMOTE_LIBRARY_REQUEST = "/wristpipe/remote/library/request"
+private const val REMOTE_LIBRARY_RESPONSE = "/wristpipe/remote/library/response"
+private const val REMOTE_PLAY_REQUEST = "/wristpipe/remote/play/request"
+private const val REMOTE_PLAY_READY = "/wristpipe/remote/play/ready"
+private const val REMOTE_CHANNEL_PREFIX = "/wristpipe/remote/play/data/"
 private const val BUFFER_SIZE = 64 * 1024
 
 private data class IncomingOffer(
@@ -79,6 +84,8 @@ private data class IncomingOffer(
     val sha256: String,
     val sourceNodeId: String
 )
+
+private data class RemoteMusicTrack(val id: String, val name: String, val size: Long)
 
 private data class MusicTrack(val file: File) {
     val name: String get() = file.name
@@ -90,6 +97,10 @@ class MainActivity : ComponentActivity() {
     private var currentPage by mutableStateOf(0)
     private var offer by mutableStateOf<IncomingOffer?>(null)
     private var tracks by mutableStateOf<List<MusicTrack>>(emptyList())
+    private var remoteTracks by mutableStateOf<List<RemoteMusicTrack>>(emptyList())
+    private var remotePlayingName by mutableStateOf<String?>(null)
+    private var pendingRemoteRequestId by mutableStateOf<String?>(null)
+    private var remoteTempFile: File? = null
     private var selectedTrack by mutableStateOf<MusicTrack?>(null)
     private var pendingDelete by mutableStateOf<MusicTrack?>(null)
     private var playingName by mutableStateOf<String?>(null)
@@ -130,12 +141,22 @@ class MainActivity : ComponentActivity() {
                     .addOnFailureListener { error -> status = "Errore ping: ${error.localizedMessage}" }
             }
             PONG_PATH -> status = "Connessione bidirezionale verificata con il telefono."
+            REMOTE_LIBRARY_RESPONSE -> receiveRemoteLibrary(event.data)
+            REMOTE_PLAY_READY -> receiveRemotePlayReady(event.data)
             OFFER_PATH -> receiveOffer(event)
+            REMOTE_LIBRARY_RESPONSE -> receiveRemoteLibrary(event.data)
+            REMOTE_PLAY_READY -> receiveRemotePlayReady(event.data)
         }
     }
 
     private val channelCallback = object : ChannelClient.ChannelCallback() {
         override fun onChannelOpened(channel: ChannelClient.Channel) {
+            if (channel.path.startsWith(REMOTE_CHANNEL_PREFIX)) {
+                val requestId = channel.path.removePrefix(REMOTE_CHANNEL_PREFIX)
+                if (requestId != pendingRemoteRequestId) { Wearable.getChannelClient(this@MainActivity).close(channel); return }
+                executor.execute { receiveRemoteAudioChannel(channel, requestId) }
+                return
+            }
             if (!channel.path.startsWith(CHANNEL_PREFIX)) return
             val transferId = channel.path.removePrefix(CHANNEL_PREFIX)
             val incoming = offer
