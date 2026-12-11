@@ -114,6 +114,7 @@ class MainActivity : ComponentActivity() {
     private var remoteTracks by mutableStateOf<List<RemoteMusicTrack>>(emptyList())
     private var playlistSelection by mutableStateOf<Set<String>>(emptySet())
     private var playlistNameInput by mutableStateOf("")
+    private var returnToPlaylistAfterLibrary by mutableStateOf(false)
     private var playlistStatus by mutableStateOf("Seleziona brani dalle due librerie.")
     private var remotePlayingName by mutableStateOf<String?>(null)
     private var remotePlayingId by mutableStateOf<String?>(null)
@@ -318,7 +319,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             item {
-                                Card(onClick = { requestRemoteLibrary() }, modifier = Modifier.fillMaxWidth()) {
+                                Card(onClick = { currentPage = 3; requestRemoteLibrary() }, modifier = Modifier.fillMaxWidth()) {
                                     Text("LISTA PHONE  ·  BRANI SUL TELEFONO",
                                         modifier = Modifier.fillMaxWidth().padding(11.dp), fontSize = 10.sp, fontWeight = FontWeight.Bold,
                                         textAlign = androidx.compose.ui.text.style.TextAlign.Center)
@@ -386,7 +387,7 @@ class MainActivity : ComponentActivity() {
                                         Text("${remoteTracks.size} brani remoti disponibili", fontSize = 8.sp,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         if (remoteTracks.isEmpty()) {
-                                            Button(onClick = { requestRemoteLibrary() }, modifier = Modifier.fillMaxWidth()) {
+                                            Button(onClick = { returnToPlaylistAfterLibrary = true; currentPage = 3; requestRemoteLibrary() }, modifier = Modifier.fillMaxWidth()) {
                                                 Text("CARICA LISTA PHONE", fontSize = 9.sp)
                                             }
                                         }
@@ -653,6 +654,10 @@ class MainActivity : ComponentActivity() {
             }
             remoteTracks = found
             status = "Libreria telefono aggiornata: " + found.size + " brani."
+            if (returnToPlaylistAfterLibrary) {
+                returnToPlaylistAfterLibrary = false
+                currentPage = 4
+            }
         } catch (error: Exception) {
             status = "Risposta libreria telefono non valida: " + error.localizedMessage
         }
