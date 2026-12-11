@@ -1680,7 +1680,8 @@ class MainActivity : ComponentActivity() {
             }
             created.setOnCompletionListener {
                 if (mediaPlayer === created) {
-                    if (activePlaylistQueue.isNotEmpty()) { advancePlaylist(); return@setOnCompletionListener }
+                    if (activePlaylistQueue.isNotEmpty()) { if (shuffleEnabled) playNext() else advancePlaylist(); return@setOnCompletionListener }
+                    if (shuffleEnabled) { playNext(); return@setOnCompletionListener }
                     val currentIndex = tracks.indexOfFirst { it.name == track.name }
                     val next = tracks.getOrNull(currentIndex + 1)
                     if (next != null) {
