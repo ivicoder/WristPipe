@@ -456,6 +456,121 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
+
+    private fun requestRemoteLibrary() {
+        status = "Richiedo libreria musicale del telefono…"
+        Wearable.getNodeClient(this).connectedNodes.addOnSuccessListener { nodes ->
+            if (nodes.isEmpty()) { status = "Telefono non collegato. Verifica Wear OS e Bluetooth."; return@addOnSuccessListener }
+            currentPage = 3
+            Wearable.getMessageClient(this).sendMessage(nodes.first().id, REMOTE_LIBRARY_REQUEST, byteArrayOf(1))
+                .addOnSuccessListener { status = "Richiesta libreria inviata al telefono." }
+                .addOnFailureListener { error -> status = "Richiesta libreria fallita: " + error.localizedMessage }
+        }.addOnFailureListener { error -> status = "Telefono non raggiungibile: " + error.localizedMessage }
+    }
+
+    private fun receiveRemoteLibrary(data: ByteArray) {
+        try {
+            val root = JSONObject(String(data, Charsets.UTF_8))
+            val array = root.optJSONArray("tracks") ?: org.json.JSONArray()
+            val found = mutableListOf<RemoteMusicTrack>()
+            for (i in 0 until array.length()) {
+                val item = array.getJSONObject(i)
+                found.add(RemoteMusicTrack(item.optString("id"), item.optString("name"), item.optLong("size")))
+            }
+            remoteTracks = found
+            status = "Libreria telefono aggiornata: " + found.size + " brani."
+        } catch (error: Exception) {
+            status = "Risposta libreria telefono non valida: " + error.localizedMessage
+        }
+    }
+
+    private fun playRemoteTrack(track: RemoteMusicTrack) {
+        releasePlayer()
+        if (!requestAudioFocus()) { status = "Impossibile ottenere il controllo audio."; return }
+        val requestId = java.util.UUID.randomUUID().toString()
+        pendingRemoteRequestId = requestId
+        remotePlayingName = track.name
+        selectedTrack = null
+        playingName = null
+        playerPrepared = false
+        isPlaying = false
+        status = "Richiedo audio dal telefono: " + track.name + "…"
+        Wearable.getNodeClient(this).connectedNodes.addOnSuccessListener { nodes ->
+            if (nodes.isEmpty()) { status = "Telefono non collegato."; return@addOnSuccessListener }
+            val payload = JSONObject().put("id", track.id).put("requestId", requestId).toString().toByteArray(Charsets.UTF_8)
+            Wearable.getMessageClient(this).sendMessage(nodes.first().id, REMOTE_PLAY_REQUEST, payload)
+                .addOnSuccessListener { status = "Avvio trasferimento audio temporaneo…" }
+                .addOnFailureListener { error -> status = "Richiesta audio fallita: " + error.localizedMessage }
+        }.addOnFailureListener { error -> status = "Telefono non raggiungibile: " + error.localizedMessage }
+    }
+
+    private fun receiveRemotePlayReady(data: ByteArray) {
+        try {
+            val response = JSONObject(String(data, Charsets.UTF_8))
+            if (response.optString("requestId") != pendingRemoteRequestId) return
+            status = "Ricezione audio remoto: " + response.optString("name") + "…"
+        } catch (_: Exception) { }
+    }
+
+    private fun receiveRemoteAudioChannel(channel: ChannelClient.Channel, requestId: String) {
+        var temp: File? = null
+        try {
+            val input = Tasks.await(Wearable.getChannelClient(this).getInputStream(channel))
+            temp = File(cacheDir, "wristpipe_remote_" + requestId + ".mp3")
+            FileOutputStream(temp).use { output ->
+                val buffer = ByteArray(BUFFER_SIZE)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    output.write(buffer, 0, count)
+                }
+                output.flush()
+            }
+            input.close()
+            if (requestId != pendingRemoteRequestId) { temp.delete(); return }
+            runOnUiThread {
+                remoteTempFile?.let { try { it.delete() } catch (_: Exception) {} }
+                remoteTempFile = temp
+                startRemoteTempPlayback(temp)
+            }
+        } catch (error: Exception) {
+            temp?.let { try { it.delete() } catch (_: Exception) {} }
+            runOnUiThread { status = "Streaming audio telefono fallito: " + error.localizedMessage }
+        } finally {
+            try { Wearable.getChannelClient(this).close(channel) } catch (_: Exception) { }
+        }
+    }
+
+    private fun startRemoteTempPlayback(file: File) {
+        try {
+            val player = MediaPlayer()
+            mediaPlayer = player
+            player.setAudioAttributes(mediaAudioAttributes)
+            player.setDataSource(file.absolutePath)
+            player.setOnPreparedListener { ready ->
+                if (mediaPlayer === ready) {
+                    playerPrepared = true
+                    ready.start()
+                    isPlaying = true
+                    status = "Riproduzione dal telefono attiva (buffer temporaneo)."
+                    updateVolumeLabel()
+                }
+            }
+            player.setOnCompletionListener {
+                if (mediaPlayer === player) { releasePlayer(); status = "Riproduzione remota terminata." }
+            }
+            player.setOnErrorListener { _, what, extra ->
+                status = "Errore audio remoto (" + what + "/" + extra + ")."
+                releasePlayer()
+                true
+            }
+            player.prepareAsync()
+        } catch (error: Exception) {
+            status = "Impossibile riprodurre audio remoto: " + error.localizedMessage
+            releasePlayer()
+        }
+    }
+
     private fun updateVolumeLabel() {
         val maximum = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
         val current = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
