@@ -99,6 +99,9 @@ class MainActivity : ComponentActivity() {
     private var tracks by mutableStateOf<List<MusicTrack>>(emptyList())
     private var remoteTracks by mutableStateOf<List<RemoteMusicTrack>>(emptyList())
     private var remotePlayingName by mutableStateOf<String?>(null)
+    private var remotePlayingId by mutableStateOf<String?>(null)
+    private var remoteExpectedSize by mutableStateOf(0L)
+    private var remoteReceivedBytes by mutableStateOf(0L)
     private var pendingRemoteRequestId by mutableStateOf<String?>(null)
     private var remoteTempFile: File? = null
     private var selectedTrack by mutableStateOf<MusicTrack?>(null)
@@ -268,7 +271,7 @@ class MainActivity : ComponentActivity() {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Button(onClick = ::playPrevious, enabled = playerPrepared) { Text("|◀", fontSize = 13.sp) }
                                     Button(onClick = ::toggleCurrentPlayback, enabled = playerPrepared) { Text(if (isPlaying) "Ⅱ" else "▶", fontSize = 17.sp) }
-                                    Button(onClick = ::playNext, enabled = tracks.isNotEmpty()) { Text("▶|", fontSize = 13.sp) }
+                                    Button(onClick = ::playNext, enabled = if (remotePlayingName != null) remoteTracks.isNotEmpty() else tracks.isNotEmpty()) { Text("▶|", fontSize = 13.sp) }
                                 }
                             }
                             item {
@@ -490,6 +493,9 @@ class MainActivity : ComponentActivity() {
         val requestId = java.util.UUID.randomUUID().toString()
         pendingRemoteRequestId = requestId
         remotePlayingName = track.name
+        remotePlayingId = track.id
+        remoteExpectedSize = track.size
+        remoteReceivedBytes = 0L
         selectedTrack = null
         playingName = null
         playerPrepared = false
@@ -508,7 +514,9 @@ class MainActivity : ComponentActivity() {
         try {
             val response = JSONObject(String(data, Charsets.UTF_8))
             if (response.optString("requestId") != pendingRemoteRequestId) return
-            status = "Ricezione audio remoto: " + response.optString("name") + "…"
+            remoteExpectedSize = response.optLong("size", remoteExpectedSize)
+            remoteReceivedBytes = 0L
+            status = "Ricezione audio: 0% · " + response.optString("name")
         } catch (_: Exception) { }
     }
 
@@ -523,6 +531,13 @@ class MainActivity : ComponentActivity() {
                     val count = input.read(buffer)
                     if (count < 0) break
                     output.write(buffer, 0, count)
+                    remoteReceivedBytes += count
+                    val received = remoteReceivedBytes
+                    val total = remoteExpectedSize
+                    runOnUiThread {
+                        val percent = if (total > 0) (received * 100 / total).toInt().coerceIn(0, 100) else 0
+                        status = "Ricezione audio: $percent% · ${formatSize(received)} / ${formatSize(total)}"
+                    }
                 }
                 output.flush()
             }
@@ -531,6 +546,7 @@ class MainActivity : ComponentActivity() {
             runOnUiThread {
                 remoteTempFile?.let { try { it.delete() } catch (_: Exception) {} }
                 remoteTempFile = temp
+                status = "File ricevuto. Preparazione lettore…"
                 startRemoteTempPlayback(temp)
             }
         } catch (error: Exception) {
@@ -667,9 +683,19 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun toggleCurrentPlayback() {
-        val currentName = playingName ?: return
-        val track = tracks.firstOrNull { it.name == currentName } ?: return
-        togglePlayback(track)
+        val current = mediaPlayer ?: return
+        if (!playerPrepared) return
+        if (isPlaying) {
+            current.pause()
+            isPlaying = false
+            status = "Riproduzione in pausa."
+        } else if (requestAudioFocus()) {
+            current.start()
+            isPlaying = true
+            status = "Riproduzione ripresa."
+        } else {
+            status = "Audio occupato da un\u0027altra applicazione."
+        }
     }
 
     private fun togglePlayback(track: MusicTrack) {
@@ -744,19 +770,27 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun playNext() {
+        if (remotePlayingName != null) {
+            val index = remoteTracks.indexOfFirst { it.id == remotePlayingId }
+            val next = if (index < 0) remoteTracks.firstOrNull() else remoteTracks.getOrNull(index + 1)
+            if (next == null) status = "Fine della libreria remota." else playRemoteTrack(next)
+            return
+        }
         val currentIndex = tracks.indexOfFirst { it.name == playingName }
         val next = if (currentIndex < 0) tracks.firstOrNull() else tracks.getOrNull(currentIndex + 1)
-        if (next == null) {
-            status = "Non ci sono altri brani."
-        } else {
-            playTrack(next)
-        }
+        if (next == null) status = "Non ci sono altri brani." else playTrack(next)
     }
 
     private fun playPrevious() {
         val current = mediaPlayer
         if (current != null && playerPrepared && current.currentPosition > 3000) {
             current.seekTo(0)
+            return
+        }
+        if (remotePlayingName != null) {
+            val index = remoteTracks.indexOfFirst { it.id == remotePlayingId }
+            val previous = if (index > 0) remoteTracks[index - 1] else null
+            if (previous != null) playRemoteTrack(previous) else current?.seekTo(0)
             return
         }
         val currentIndex = tracks.indexOfFirst { it.name == playingName }
