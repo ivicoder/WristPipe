@@ -430,7 +430,7 @@ class MainActivity : ComponentActivity() {
                         ) {
                             item {
                                 Card(onClick = { currentPage = 0 }) { Text("‹ MENU", modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp), fontSize = 9.sp) }
-                                Text("MUSICA TELEFONO", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                Text("LISTA PHONE", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                                 Text("I file restano sul telefono", fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             if (remoteTracks.isEmpty()) {
@@ -465,7 +465,7 @@ class MainActivity : ComponentActivity() {
                                 Card(onClick = { currentPage = 0 }) {
                                     Text("‹  MENU", modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp), fontSize = 9.sp)
                                 }
-                                Text("BRANI · ${tracks.size}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                Text("LISTA WATCH · ${tracks.size}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                             }
                             if (tracks.isEmpty()) {
                                 item {
