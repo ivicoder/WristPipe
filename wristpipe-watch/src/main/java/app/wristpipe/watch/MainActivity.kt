@@ -45,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.input.rotary.onRotaryScrollEvent
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -112,6 +113,7 @@ class MainActivity : ComponentActivity() {
     private var tracks by mutableStateOf<List<MusicTrack>>(emptyList())
     private var remoteTracks by mutableStateOf<List<RemoteMusicTrack>>(emptyList())
     private var playlistSelection by mutableStateOf<Set<String>>(emptySet())
+    private var playlistNameInput by mutableStateOf("")
     private var playlistStatus by mutableStateOf("Seleziona brani dalle due librerie.")
     private var remotePlayingName by mutableStateOf<String?>(null)
     private var remotePlayingId by mutableStateOf<String?>(null)
@@ -602,7 +604,7 @@ class MainActivity : ComponentActivity() {
                 entries.put(JSONObject().put("source", item.source).put("id", item.id)
                     .put("name", item.name).put("size", item.size))
             }
-            val playlistName = "Playlist " + (existing.length() + 1)
+            val playlistName = playlistNameInput.trim().ifBlank { "Playlist " + (existing.length() + 1) }
             existing.put(JSONObject().put("id", java.util.UUID.randomUUID().toString())
                 .put("name", playlistName).put("createdAt", System.currentTimeMillis())
                 .put("tracks", entries))
@@ -615,6 +617,7 @@ class MainActivity : ComponentActivity() {
                     ).addOnSuccessListener {
                         playlistStatus = "$playlistName salvata e sincronizzata con il telefono."
                         playlistSelection = emptySet()
+                        playlistNameInput = ""
                     }.addOnFailureListener { error ->
                         playlistStatus = "$playlistName salvata sul Watch; sincronizzazione fallita: ${error.localizedMessage}"
                     }
@@ -633,7 +636,6 @@ class MainActivity : ComponentActivity() {
         status = "Richiedo libreria musicale del telefono…"
         Wearable.getNodeClient(this).connectedNodes.addOnSuccessListener { nodes ->
             if (nodes.isEmpty()) { status = "Telefono non collegato. Verifica Wear OS e Bluetooth."; return@addOnSuccessListener }
-            currentPage = 3
             Wearable.getMessageClient(this).sendMessage(nodes.first().id, REMOTE_LIBRARY_REQUEST, byteArrayOf(1))
                 .addOnSuccessListener { status = "Richiesta libreria inviata al telefono." }
                 .addOnFailureListener { error -> status = "Richiesta libreria fallita: " + error.localizedMessage }
@@ -784,6 +786,9 @@ class MainActivity : ComponentActivity() {
             input.close()
             if (requestId != pendingRemoteRequestId) { temp.delete(); return }
             val completedTemp = temp
+            require(remoteExpectedSize <= 0L || remoteReceivedBytes == remoteExpectedSize) {
+                "Ricezione incompleta: $remoteReceivedBytes di $remoteExpectedSize byte."
+            }
             val cacheKey = MessageDigest.getInstance("SHA-256")
                 .digest((remotePlayingId ?: requestId).toByteArray(Charsets.UTF_8))
                 .joinToString("") { "%02x".format(it) }
