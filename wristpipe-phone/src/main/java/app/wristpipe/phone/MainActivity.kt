@@ -18,6 +18,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.OutlinedTextField
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -143,7 +145,20 @@ class MainActivity : ComponentActivity() {
         refreshPlaylists()
         refreshPhoneTracks()
         setContent {
-            MaterialTheme {
+            MaterialTheme(
+                colorScheme = darkColorScheme(
+                    primary = Color(0xFF9AAEFF),
+                    onPrimary = Color(0xFF10172B),
+                    secondary = Color(0xFFB7A7FF),
+                    tertiary = Color(0xFF65D7F2),
+                    background = Color(0xFF070B16),
+                    surface = Color(0xFF172033),
+                    onSurface = Color(0xFFF4F6FF),
+                    surfaceVariant = Color(0xFF202B43),
+                    onSurfaceVariant = Color(0xFFB6C0D8),
+                    error = Color(0xFFFF7185)
+                )
+            ) {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     Column(
                         modifier = Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 28.dp)
