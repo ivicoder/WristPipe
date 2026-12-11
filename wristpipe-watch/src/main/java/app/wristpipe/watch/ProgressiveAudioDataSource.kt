@@ -17,6 +17,7 @@ internal class ProgressiveAudioDataSource(
     private val randomFile = RandomAccessFile(file, "rw")
     private var availableBytes = 0L
     private var completed = false
+    private var pausedForRetry = false
     private var closed = false
     private var failure: IOException? = null
 
@@ -32,8 +33,23 @@ internal class ProgressiveAudioDataSource(
 
     fun availableBytes(): Long = synchronized(monitor) { availableBytes }
 
+    fun pauseForRetry() {
+        synchronized(monitor) {
+            if (!completed && !closed) pausedForRetry = true
+            monitor.notifyAll()
+        }
+    }
+
+    fun resumeAfterRetry() {
+        synchronized(monitor) {
+            if (!completed && !closed) pausedForRetry = false
+            monitor.notifyAll()
+        }
+    }
+
     fun finish() {
         synchronized(monitor) {
+            pausedForRetry = false
             completed = true
             monitor.notifyAll()
         }
@@ -52,7 +68,7 @@ internal class ProgressiveAudioDataSource(
     override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
         if (size == 0) return 0
         synchronized(monitor) {
-            while (!closed && position >= availableBytes && !completed) {
+            while (!closed && !completed && (pausedForRetry || position >= availableBytes)) {
                 try {
                     monitor.wait(500L)
                 } catch (interrupted: InterruptedException) {
