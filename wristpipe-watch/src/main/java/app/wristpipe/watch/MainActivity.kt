@@ -888,6 +888,41 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun startRemoteTempPlayback(file: File) {
+        try {
+            val player = MediaPlayer()
+            mediaPlayer = player
+            player.setAudioAttributes(mediaAudioAttributes)
+            player.setDataSource(file.absolutePath)
+            player.setOnPreparedListener { ready ->
+                if (mediaPlayer === ready) {
+                    playerPrepared = true
+                    if (requestAudioFocus()) {
+                        ready.start()
+                        isPlaying = true
+                        status = "Riproduzione dalla cache temporanea."
+                    }
+                    updateVolumeLabel()
+                }
+            }
+            player.setOnCompletionListener {
+                if (mediaPlayer === player) {
+                    releasePlayer()
+                    status = "Riproduzione remota terminata."
+                }
+            }
+            player.setOnErrorListener { _, what, extra ->
+                status = "Errore lettore remoto ($what/$extra)."
+                releasePlayer()
+                true
+            }
+            player.prepareAsync()
+        } catch (error: Exception) {
+            status = "Impossibile riprodurre la cache: ${error.localizedMessage}"
+            releasePlayer()
+        }
+    }
+
     private fun updateVolumeLabel() {
         val maximum = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
         val current = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
