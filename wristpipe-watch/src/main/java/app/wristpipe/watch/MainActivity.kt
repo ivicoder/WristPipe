@@ -834,7 +834,13 @@ class MainActivity : ComponentActivity() {
                 runOnUiThread {
                     if (requestId == pendingRemoteRequestId) {
                         remoteTempFile = finalCache
-                        status = "Brano completo nella cache. La riproduzione continua."
+                        if (!playerPrepared) {
+                            status = "Preparo la riproduzione dalla cache completa…"
+                            releasePlayer()
+                            startRemoteTempPlayback(finalCache)
+                        } else {
+                            status = "Brano completo nella cache. La riproduzione continua."
+                        }
                     }
                 }
             }
