@@ -814,7 +814,7 @@ class MainActivity : ComponentActivity() {
         val source = pendingSaveCacheFile ?: return
         try {
             val library = File(filesDir, "music").apply { mkdirs() }
-            val safeName = (remotePlayingName ?: source.name.substringAfterLast('_')).replace(Regex("[^A-Za-z0-9._ -]"), "_")
+            val safeName = File(remotePlayingName ?: "audio.mp3").name.replace(Regex("[^A-Za-z0-9._ -]"), "_")
             var destination = File(library, safeName)
             if (destination.exists()) destination = File(library, System.currentTimeMillis().toString() + "_" + safeName)
             source.copyTo(destination, overwrite = false)
