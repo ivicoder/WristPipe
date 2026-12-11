@@ -215,8 +215,17 @@ class MainActivity : ComponentActivity() {
                                 Card(onClick = { currentPage = 2; refreshLibrary() }, modifier = Modifier.fillMaxWidth()) {
                                     Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                         Text("♫", fontSize = 25.sp, color = MaterialTheme.colorScheme.primary)
-                                        Text("BRANI", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                        Text("${tracks.size} brani disponibili", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("BRANI OFFLINE", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                        Text("${tracks.size} brani sul Watch", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                            item {
+                                Card(onClick = { requestRemoteLibrary() }, modifier = Modifier.fillMaxWidth()) {
+                                    Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text("▣", fontSize = 25.sp, color = MaterialTheme.colorScheme.primary)
+                                        Text("MUSICA TELEFONO", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                        Text("${remoteTracks.size} brani remoti · aggiorna", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
                             }
@@ -247,9 +256,9 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             item {
-                                Text(selectedTrack?.name ?: "Nessun brano selezionato", fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                                Text(selectedTrack?.name ?: remotePlayingName ?: "Nessun brano selezionato", fontSize = 13.sp, fontWeight = FontWeight.Bold,
                                     maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                                Text(artistName ?: if (selectedTrack != null) (albumName ?: "Artista non indicato") else "Scegli un brano dalla libreria",
+                                Text(artistName ?: if (selectedTrack != null) (albumName ?: "Artista non indicato") else if (remotePlayingName != null) "Dal telefono · cache temporanea" else "Scegli un brano dalla libreria",
                                     fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
                                     overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                 Text(if (isPlaying) "IN RIPRODUZIONE" else if (playerPrepared) "IN PAUSA" else "PRONTO",
@@ -280,8 +289,8 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             item {
-                                Card(onClick = { currentPage = 2; refreshLibrary() }, modifier = Modifier.fillMaxWidth()) {
-                                    Text(if (selectedTrack == null) "SCEGLI UN BRANO  ›" else "CAMBIA BRANO  ›",
+                                Card(onClick = { currentPage = if (remotePlayingName != null) 3 else 2; refreshLibrary() }, modifier = Modifier.fillMaxWidth()) {
+                                    Text(if (selectedTrack == null && remotePlayingName == null) "SCEGLI UN BRANO  ›" else "CAMBIA BRANO  ›",
                                         modifier = Modifier.fillMaxWidth().padding(11.dp), fontSize = 10.sp, fontWeight = FontWeight.Bold,
                                         textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                 }
@@ -298,6 +307,39 @@ class MainActivity : ComponentActivity() {
                                 Text(status, fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                             }
+                        }
+                        3 -> LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(start = 27.dp, end = 27.dp, top = 12.dp, bottom = 26.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            item {
+                                Card(onClick = { currentPage = 0 }) { Text("‹ MENU", modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp), fontSize = 9.sp) }
+                                Text("MUSICA TELEFONO", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                Text("I file restano sul telefono", fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            if (remoteTracks.isEmpty()) {
+                                item {
+                                    Card(onClick = { requestRemoteLibrary() }, modifier = Modifier.fillMaxWidth()) {
+                                        Text("Aggiorna libreria remota", modifier = Modifier.fillMaxWidth().padding(10.dp), fontSize = 10.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                    }
+                                }
+                            } else {
+                                items(remoteTracks, key = { "remote-" + it.id }) { track ->
+                                    Card(onClick = { playRemoteTrack(track); currentPage = 1 }, modifier = Modifier.fillMaxWidth()) {
+                                        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Text("▣", fontSize = 16.sp, color = MaterialTheme.colorScheme.primary)
+                                            Column(Modifier.weight(1f).padding(start = 7.dp)) {
+                                                Text(track.name, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                Text(formatSize(track.size), fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                            Text("▶", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary)
+                                        }
+                                    }
+                                }
+                            }
+                            item { Card(onClick = { requestRemoteLibrary() }, modifier = Modifier.fillMaxWidth()) { Text("AGGIORNA ELENCO", modifier = Modifier.fillMaxWidth().padding(9.dp), fontSize = 9.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center) } }
                         }
                         else -> LazyColumn(
                             modifier = Modifier.fillMaxSize(),
