@@ -350,10 +350,12 @@ class MainActivity : ComponentActivity() {
                                     horizontalDrag += dragAmount
                                 },
                                 onDragEnd = {
-                                    if (horizontalDrag > 38.dp.toPx()) {
+                                    if (horizontalDrag < -38.dp.toPx()) {
                                         refreshLibrary()
                                         requestRemoteLibrary()
                                         navigateTo(4)
+                                    } else if (horizontalDrag > 38.dp.toPx()) {
+                                        goBack()
                                     }
                                     horizontalDrag = 0f
                                 }
@@ -379,13 +381,9 @@ class MainActivity : ComponentActivity() {
                                         .clickable { goBack() }, contentAlignment = Alignment.Center) {
                                         Text("‹", fontSize = 18.sp, color = Color.White)
                                     }
-                                    Text("WRISTPIPE", fontSize = 9.sp, fontWeight = FontWeight.Bold,
-                                        color = Color(0xFF72CFFF))
-                                    Box(Modifier.size(28.dp).clip(CircleShape).background(Color(0xFF167EBB))
-                                        .clickable { refreshLibrary(); requestRemoteLibrary(); navigateTo(4) },
-                                        contentAlignment = Alignment.Center) {
-                                        Text("+", fontSize = 17.sp, color = Color.White)
-                                    }
+                                    Text("WRISTPIPE", modifier = Modifier.weight(1f), fontSize = 9.sp, fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF72CFFF), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+
                                 }
                                 Box(Modifier.size(42.dp).clip(RoundedCornerShape(11.dp))
                                     .background(Brush.linearGradient(listOf(Color(0xFF4968C9), Color(0xFF9B79E8), Color(0xFF21A9D4)))),
@@ -403,7 +401,7 @@ class MainActivity : ComponentActivity() {
                                         color = Color.White)
                                     Text(artistName ?: if (selectedTrack != null) (albumName ?: "Artista non indicato")
                                         else if (remotePlayingName != null) "Dal telefono · cache temporanea"
-                                        else "Tocca + per scegliere un brano",
+                                        else "Scorri a sinistra o premi + per scegliere",
                                         fontSize = 7.sp, color = Color(0xFFC1CBE2), maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         textAlign = androidx.compose.ui.text.style.TextAlign.Center)
@@ -431,16 +429,23 @@ class MainActivity : ComponentActivity() {
                                     Text("🔀", fontSize = 16.sp, color = Color.White)
                                 }
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Center) {
-                                    Text("VOL", fontSize = 7.sp, color = Color(0xFF78CFFF), fontWeight = FontWeight.Bold)
-                                    Box(Modifier.size(20.dp).clip(CircleShape).background(Color(0x553F5D9C))
-                                        .clickable { adjustVolume(-1) }, contentAlignment = Alignment.Center) {
-                                        Text("−", fontSize = 13.sp, color = Color.White)
+                                    horizontalArrangement = Arrangement.SpaceEvenly) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text("VOL", fontSize = 7.sp, color = Color(0xFF78CFFF), fontWeight = FontWeight.Bold)
+                                        Box(Modifier.size(20.dp).clip(CircleShape).background(Color(0x553F5D9C))
+                                            .clickable { adjustVolume(-1) }, contentAlignment = Alignment.Center) {
+                                            Text("−", fontSize = 13.sp, color = Color.White)
+                                        }
+                                        Text("$volumePercent%", fontSize = 6.sp, color = Color(0xFFD4DDF5))
+                                        Box(Modifier.size(20.dp).clip(CircleShape).background(Color(0xFF167EBB))
+                                            .clickable { adjustVolume(1) }, contentAlignment = Alignment.Center) {
+                                            Text("+", fontSize = 13.sp, color = Color.White)
+                                        }
                                     }
-                                    Text("$volumePercent%", fontSize = 6.sp, color = Color(0xFFD4DDF5))
-                                    Box(Modifier.size(20.dp).clip(CircleShape).background(Color(0xFF167EBB))
-                                        .clickable { adjustVolume(1) }, contentAlignment = Alignment.Center) {
-                                        Text("+", fontSize = 13.sp, color = Color.White)
+                                    Box(Modifier.size(30.dp).clip(CircleShape).background(Color(0xFF167EBB))
+                                        .clickable { refreshLibrary(); requestRemoteLibrary(); navigateTo(4) },
+                                        contentAlignment = Alignment.Center) {
+                                        Text("+", fontSize = 19.sp, color = Color.White)
                                     }
                                 }
                                 if (cacheSavePromptVisible && pendingSaveCacheFile != null) {
