@@ -123,6 +123,7 @@ class MainActivity : ComponentActivity() {
     private var returnToPlaylistAfterLibrary by mutableStateOf(false)
     private var playlistStatus by mutableStateOf("Seleziona brani dalle due librerie.")
     private var playlistShuffle by mutableStateOf(false)
+    private var shuffleEnabled by mutableStateOf(false)
     private var savedPlaylists by mutableStateOf<List<JSONObject>>(emptyList())
     private var activePlaylistQueue by mutableStateOf<List<PlaylistItem>>(emptyList())
     private var activePlaylistIndex by mutableStateOf(-1)
@@ -343,88 +344,93 @@ class MainActivity : ComponentActivity() {
                             val art = albumArt
                             if (art != null) {
                                 Image(bitmap = art, contentDescription = null,
-                                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.30f; scaleX = 1.18f; scaleY = 1.18f },
+                                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.27f; scaleX = 1.22f; scaleY = 1.22f },
                                     contentScale = ContentScale.Crop)
                             }
                             Box(Modifier.fillMaxSize().background(
                                 Brush.verticalGradient(listOf(Color(0xB8070B16), Color(0xE8070B16), Color(0xF5070B16)))
                             ))
                             Column(
-                                modifier = Modifier.fillMaxSize().padding(start = 38.dp, end = 38.dp, top = 8.dp, bottom = 10.dp),
+                                modifier = Modifier.fillMaxSize().padding(start = 29.dp, end = 29.dp, top = 5.dp, bottom = 5.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(5.dp)
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Box(Modifier.size(28.dp).clip(CircleShape).background(Color(0x552D3C62))
+                                    Box(Modifier.size(24.dp).clip(CircleShape).background(Color(0x552D3C62))
                                         .clickable { goBack() }, contentAlignment = Alignment.Center) {
-                                        Text("‹", fontSize = 21.sp, color = Color.White)
+                                        Text("‹", fontSize = 18.sp, color = Color.White)
                                     }
                                     Text("WRISTPIPE", fontSize = 9.sp, fontWeight = FontWeight.Bold,
                                         color = Color(0xFF72CFFF))
-                                    Text("$volumePercent%", fontSize = 8.sp, color = Color(0xFFD4DDF5))
+                                    Box(Modifier.size(25.dp).clip(CircleShape).background(Color(0xFF167EBB))
+                                        .clickable { refreshLibrary(); requestRemoteLibrary(); navigateTo(4) },
+                                        contentAlignment = Alignment.Center) {
+                                        Text("+", fontSize = 18.sp, color = Color.White)
+                                    }
                                 }
-                                Spacer(Modifier.weight(0.25f))
-                                Box(Modifier.size(86.dp).clip(RoundedCornerShape(19.dp))
+                                Box(Modifier.size(54.dp).clip(RoundedCornerShape(13.dp))
                                     .background(Brush.linearGradient(listOf(Color(0xFF4968C9), Color(0xFF9B79E8), Color(0xFF21A9D4)))),
                                     contentAlignment = Alignment.Center) {
                                     if (art != null) Image(bitmap = art, contentDescription = "Copertina album",
                                         modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                                    else Text("♫", fontSize = 39.sp, color = Color.White)
+                                    else Text("♫", fontSize = 27.sp, color = Color.White)
                                 }
                                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    verticalArrangement = Arrangement.spacedBy(1.dp)) {
                                     Text(selectedTrack?.name ?: remotePlayingName ?: "Nessun brano selezionato",
-                                        fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 2,
+                                        fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
                                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                         color = Color.White)
                                     Text(artistName ?: if (selectedTrack != null) (albumName ?: "Artista non indicato")
                                         else if (remotePlayingName != null) "Dal telefono · cache temporanea"
-                                        else "Scegli un brano dalla libreria",
-                                        fontSize = 8.sp, color = Color(0xFFC1CBE2), maxLines = 1,
+                                        else "Tocca + per scegliere un brano",
+                                        fontSize = 7.sp, color = Color(0xFFC1CBE2), maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                                    Text(if (isPlaying) "IN RIPRODUZIONE" else if (playerPrepared) "IN PAUSA" else "PRONTO",
-                                        fontSize = 7.sp, color = Color(0xFF67D8F4), fontWeight = FontWeight.SemiBold)
                                 }
-                                Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Box(Modifier.size(38.dp).clip(CircleShape).background(Color(0x553F5D9C))
+                                Row(horizontalArrangement = Arrangement.spacedBy(15.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.size(32.dp).clip(CircleShape).background(Color(0x553F5D9C))
                                         .clickable(enabled = playerPrepared) { playPrevious() }, contentAlignment = Alignment.Center) {
-                                        Text("|◀", fontSize = 13.sp, color = Color.White)
+                                        Text("|◀", fontSize = 11.sp, color = Color.White)
                                     }
-                                    Box(Modifier.size(50.dp).clip(CircleShape)
+                                    Box(Modifier.size(42.dp).clip(CircleShape)
                                         .background(Brush.linearGradient(listOf(Color(0xFF667FE0), Color(0xFF9D78E8))))
                                         .clickable(enabled = playerPrepared) { toggleCurrentPlayback() }, contentAlignment = Alignment.Center) {
-                                        Text(if (isPlaying) "Ⅱ" else "▶", fontSize = 21.sp, color = Color.White)
+                                        Text(if (isPlaying) "Ⅱ" else "▶", fontSize = 18.sp, color = Color.White)
                                     }
-                                    Box(Modifier.size(38.dp).clip(CircleShape).background(Color(0x553F5D9C))
+                                    Box(Modifier.size(32.dp).clip(CircleShape).background(Color(0x553F5D9C))
                                         .clickable(enabled = if (remotePlayingName != null) remoteTracks.isNotEmpty() else tracks.isNotEmpty()) { playNext() },
                                         contentAlignment = Alignment.Center) {
-                                        Text("▶|", fontSize = 13.sp, color = Color.White)
+                                        Text("▶|", fontSize = 11.sp, color = Color.White)
                                     }
+                                }
+                                Box(Modifier.clip(RoundedCornerShape(20.dp))
+                                    .background(if (shuffleEnabled) Color(0xFF247C67) else Color(0x553F5D9C))
+                                    .clickable { shuffleEnabled = !shuffleEnabled }
+                                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                                    contentAlignment = Alignment.Center) {
+                                    Text(if (shuffleEnabled) "🔀 CASUALE ON" else "🔀 CASUALE OFF",
+                                        fontSize = 7.sp, color = Color.White, fontWeight = FontWeight.Bold)
                                 }
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                    Text("◖))", fontSize = 10.sp, color = Color(0xFF78CFFF))
-                                    Slider(value = volumePercent.toFloat(),
-                                        onValueChange = { applyVolumePercent(it.roundToInt()) },
-                                        steps = 0, valueRange = 0f..100f, modifier = Modifier.weight(1f))
-                                    Box(Modifier.size(23.dp).clip(CircleShape).background(Color(0xFF167EBB))
+                                    Text("VOL", fontSize = 7.sp, color = Color(0xFF78CFFF), fontWeight = FontWeight.Bold)
+                                    Box(Modifier.size(22.dp).clip(CircleShape).background(Color(0x553F5D9C))
+                                        .clickable { adjustVolume(-1) }, contentAlignment = Alignment.Center) {
+                                        Text("−", fontSize = 13.sp, color = Color.White)
+                                    }
+                                    Text("$volumePercent%", fontSize = 7.sp, color = Color(0xFFD4DDF5))
+                                    Box(Modifier.size(22.dp).clip(CircleShape).background(Color(0xFF167EBB))
                                         .clickable { adjustVolume(1) }, contentAlignment = Alignment.Center) {
                                         Text("+", fontSize = 13.sp, color = Color.White)
                                     }
                                 }
-                                Spacer(Modifier.weight(0.15f))
                                 if (cacheSavePromptVisible && pendingSaveCacheFile != null) {
-                                    Card(modifier = Modifier.fillMaxWidth()) {
-                                        Column(Modifier.fillMaxWidth().padding(5.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                            Text("SALVARE IL BRANO OFFLINE?", fontSize = 7.sp, fontWeight = FontWeight.Bold)
-                                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                                Button(onClick = ::saveCachedRemoteToLibrary, modifier = Modifier.weight(1f)) { Text("SALVA", fontSize = 7.sp) }
-                                                Button(onClick = ::dismissCacheSavePrompt, modifier = Modifier.weight(1f)) { Text("DOPO", fontSize = 7.sp) }
-                                            }
-                                        }
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Button(onClick = ::saveCachedRemoteToLibrary, modifier = Modifier.weight(1f)) { Text("SALVA", fontSize = 7.sp) }
+                                        Button(onClick = ::dismissCacheSavePrompt, modifier = Modifier.weight(1f)) { Text("DOPO", fontSize = 7.sp) }
                                     }
                                 }
                             }
@@ -439,9 +445,9 @@ class MainActivity : ComponentActivity() {
                                 Card(onClick = { goBack() }) {
                                     Text("‹  INDIETRO", modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp), fontSize = 9.sp)
                                 }
-                                Text("CREA PLAYLIST", fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                                Text("BRANI E PLAYLIST", fontSize = 13.sp, fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary)
-                                Text("Scegli brani dal Watch e dal Phone", fontSize = 8.sp,
+                                Text("Seleziona brani, riproduci o crea una playlist", fontSize = 8.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             item {
@@ -486,6 +492,8 @@ class MainActivity : ComponentActivity() {
                                                 color = MaterialTheme.colorScheme.primary)
                                             Text(track.name, modifier = Modifier.weight(1f).padding(start = 8.dp),
                                                 fontSize = 9.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                            Text("▶", modifier = Modifier.clickable { playTrack(track); navigateTo(1) }.padding(5.dp),
+                                                fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
                                         }
                                     }
                                 }
@@ -518,6 +526,8 @@ class MainActivity : ComponentActivity() {
                                             Text("Sul telefono · ${formatSize(track.size)}", fontSize = 8.sp,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
+                                        Text("▶", modifier = Modifier.clickable { playRemoteTrack(track); navigateTo(1) }.padding(5.dp),
+                                            fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
                                     }
                                 }
                             }
@@ -1711,15 +1721,23 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun playNext() {
-        if (activePlaylistQueue.isNotEmpty()) { advancePlaylist(); return }
+        if (activePlaylistQueue.isNotEmpty()) {
+            if (shuffleEnabled) {
+                val choices = activePlaylistQueue.indices.filter { it != activePlaylistIndex }
+                if (choices.isNotEmpty()) playPlaylistItem(choices.random()) else advancePlaylist()
+            } else advancePlaylist()
+            return
+        }
         if (remotePlayingName != null) {
             val index = remoteTracks.indexOfFirst { it.id == remotePlayingId }
-            val next = if (index < 0) remoteTracks.firstOrNull() else remoteTracks.getOrNull(index + 1)
+            val next = if (shuffleEnabled) remoteTracks.filter { it.id != remotePlayingId }.randomOrNull()
+                else if (index < 0) remoteTracks.firstOrNull() else remoteTracks.getOrNull(index + 1)
             if (next == null) status = "Fine della libreria remota." else playRemoteTrack(next)
             return
         }
         val currentIndex = tracks.indexOfFirst { it.name == playingName }
-        val next = if (currentIndex < 0) tracks.firstOrNull() else tracks.getOrNull(currentIndex + 1)
+        val next = if (shuffleEnabled) tracks.filter { it.name != playingName }.randomOrNull()
+            else if (currentIndex < 0) tracks.firstOrNull() else tracks.getOrNull(currentIndex + 1)
         if (next == null) status = "Non ci sono altri brani." else playTrack(next)
     }
 
