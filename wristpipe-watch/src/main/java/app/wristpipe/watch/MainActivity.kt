@@ -477,8 +477,8 @@ class MainActivity : ComponentActivity() {
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             item {
-                                Card(onClick = { navigateTo(0) }) {
-                                    Text("‹  MENU", modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp), fontSize = 9.sp)
+                                Card(onClick = { goBack() }) {
+                                    Text("‹  INDIETRO", modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp), fontSize = 9.sp)
                                 }
                                 Text("LISTA WATCH · ${tracks.size}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                             }
