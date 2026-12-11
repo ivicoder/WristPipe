@@ -243,7 +243,7 @@ class PhoneWearableListenerService : WearableListenerService() {
         val requestId = request.optString("requestId")
         val offset = request.optLong("offset", 0L).coerceAtLeast(0L)
         if (documentId.isBlank() || requestId.isBlank()) return
-        val requestKey = requestId + ":" + offset
+        val requestKey = requestId
         if (!activeRequests.add(requestKey)) return
         beginForegroundTransfer(request.optString("name", "brano audio"))
         var channel: com.google.android.gms.wearable.ChannelClient.Channel? = null
