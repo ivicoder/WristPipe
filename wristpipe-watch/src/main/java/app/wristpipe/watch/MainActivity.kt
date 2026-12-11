@@ -129,6 +129,8 @@ class MainActivity : ComponentActivity() {
     private val remoteRequestHandler = Handler(Looper.getMainLooper())
     private var remoteRequestTimeout: Runnable? = null
     private var remoteTempFile: File? = null
+    private var temporaryCacheSize by mutableStateOf(0L)
+    private var showClearCacheConfirmation by mutableStateOf(false)
     private var progressiveAudioSource: ProgressiveAudioDataSource? = null
     private var selectedTrack by mutableStateOf<MusicTrack?>(null)
     private var pendingDelete by mutableStateOf<MusicTrack?>(null)
@@ -236,46 +238,70 @@ class MainActivity : ComponentActivity() {
                     when (currentPage) {
                         0 -> LazyColumn(
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(start = 28.dp, end = 28.dp, top = 24.dp, bottom = 28.dp),
+                            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 14.dp, bottom = 18.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             item {
-                                Text("WRISTPIPE", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                                Text("MUSICA AL POLSO", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text("WRISTPIPE", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                    Text("MUSICA AL POLSO", fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                             }
                             item {
                                 Card(onClick = { navigateTo(1) }, modifier = Modifier.fillMaxWidth()) {
-                                    Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Text("▶", fontSize = 25.sp, color = MaterialTheme.colorScheme.primary)
-                                        Text("LETTORE", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                        Text(selectedTrack?.name ?: "Apri il lettore e scegli un brano", fontSize = 9.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                    Row(Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically) {
+                                        Text("▶", fontSize = 18.sp, color = MaterialTheme.colorScheme.primary)
+                                        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                                            Text("LETTORE", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                            Text(selectedTrack?.name ?: "Apri il lettore", fontSize = 8.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
                                     }
                                 }
                             }
                             item {
                                 Card(onClick = { navigateTo(2); refreshLibrary() }, modifier = Modifier.fillMaxWidth()) {
-                                    Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Text("♫", fontSize = 25.sp, color = MaterialTheme.colorScheme.primary)
-                                        Text("BRANI OFFLINE", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                        Text("${tracks.size} brani sul Watch", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Row(Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically) {
+                                        Text("♫", fontSize = 18.sp, color = MaterialTheme.colorScheme.primary)
+                                        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                                            Text("BRANI OFFLINE", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                            Text("${tracks.size} brani sul Watch", fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
                                     }
                                 }
                             }
                             item {
-                                Card(onClick = { requestRemoteLibrary() }, modifier = Modifier.fillMaxWidth()) {
-                                    Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Text("▣", fontSize = 25.sp, color = MaterialTheme.colorScheme.primary)
-                                        Text("MUSICA TELEFONO", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                        Text("${remoteTracks.size} brani remoti · aggiorna", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Card(onClick = { navigateTo(3); requestRemoteLibrary() }, modifier = Modifier.fillMaxWidth()) {
+                                    Row(Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically) {
+                                        Text("▣", fontSize = 18.sp, color = MaterialTheme.colorScheme.primary)
+                                        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                                            Text("MUSICA TELEFONO", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                            Text("${remoteTracks.size} brani remoti", fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
+                                }
+                            }
+                            item {
+                                Card(onClick = { navigateTo(5); refreshTemporaryCacheInfo() }, modifier = Modifier.fillMaxWidth()) {
+                                    Row(Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically) {
+                                        Text("⋯", fontSize = 18.sp, color = MaterialTheme.colorScheme.primary)
+                                        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                                            Text("ALTRO", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                            Text("Manutenzione e spazio sul Watch", fontSize = 8.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        Text("›", fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
                             }
                             item {
                                 Text(status, fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 3, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                    maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                             }
                         }
                         1 -> LazyColumn(
@@ -477,6 +503,63 @@ class MainActivity : ComponentActivity() {
                             }
                             item { Card(onClick = { requestRemoteLibrary() }, modifier = Modifier.fillMaxWidth()) { Text("AGGIORNA ELENCO", modifier = Modifier.fillMaxWidth().padding(9.dp), fontSize = 9.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center) } }
                         }
+                        5 -> LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            item {
+                                Card(onClick = { goBack() }) {
+                                    Text("‹ INDIETRO", modifier = Modifier.padding(horizontal = 13.dp, vertical = 6.dp), fontSize = 9.sp)
+                                }
+                                Text("ALTRO", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                            }
+                            item {
+                                Card(modifier = Modifier.fillMaxWidth()) {
+                                    Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text("CACHE TEMPORANEA", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                        Text("Spazio attualmente occupato: ${formatSize(temporaryCacheSize)}",
+                                            fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("Serve a conservare temporaneamente i file riprodotti dal telefono. Svuotarla libera spazio sul Watch; non elimina i brani salvati nella libreria offline.",
+                                            fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            lineHeight = 11.sp)
+                                    }
+                                }
+                            }
+                            item {
+                                Card(onClick = { showClearCacheConfirmation = true }, modifier = Modifier.fillMaxWidth()) {
+                                    Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 9.dp),
+                                        verticalAlignment = Alignment.CenterVertically) {
+                                        Text("⌫", fontSize = 16.sp, color = MaterialTheme.colorScheme.error)
+                                        Text("SVUOTA CACHE", modifier = Modifier.weight(1f).padding(start = 9.dp),
+                                            fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                        Text("›", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                            if (showClearCacheConfirmation) {
+                                item {
+                                    Card(modifier = Modifier.fillMaxWidth()) {
+                                        Column(Modifier.fillMaxWidth().padding(9.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                            Text("Confermi di svuotare la cache temporanea?", fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+                                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                Button(onClick = ::clearTemporaryCache, modifier = Modifier.weight(1f)) {
+                                                    Text("Conferma", fontSize = 9.sp)
+                                                }
+                                                Button(onClick = { showClearCacheConfirmation = false }, modifier = Modifier.weight(1f)) {
+                                                    Text("Annulla", fontSize = 9.sp)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            item {
+                                Text(status, fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 3, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            }
+                        }
                         else -> LazyColumn(
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(start = 27.dp, end = 27.dp, top = 12.dp, bottom = 26.dp),
@@ -600,6 +683,38 @@ class MainActivity : ComponentActivity() {
             .joinToString("") { "%02x".format(it) }
         val extension = File(track.name).extension.lowercase().takeIf { it in setOf("mp3", "m4a") } ?: "audio"
         return File(cacheDir, "wristpipe_remote_" + key + "." + extension)
+    }
+
+    private fun temporaryCacheFiles(): List<File> =
+        cacheDir.listFiles()?.filter { it.isFile && it.name.startsWith("wristpipe_remote_") } ?: emptyList()
+
+    private fun refreshTemporaryCacheInfo() {
+        temporaryCacheSize = temporaryCacheFiles().sumOf { it.length() }
+    }
+
+    private fun clearTemporaryCache() {
+        showClearCacheConfirmation = false
+        if (pendingRemoteRequestId != null) {
+            status = "Attendi la fine del trasferimento prima di svuotare la cache."
+            return
+        }
+        val files = temporaryCacheFiles()
+        val bytes = files.sumOf { it.length() }
+        if (remotePlayingName != null) {
+            releasePlayer()
+            remoteTempFile = null
+            remotePlayingName = null
+            remotePlayingId = null
+            remoteExpectedSize = 0L
+            remoteReceivedBytes = 0L
+        }
+        val deleted = files.count { file -> try { file.delete() } catch (_: Exception) { false } }
+        refreshTemporaryCacheInfo()
+        status = if (deleted == files.size) {
+            "Cache temporanea svuotata: ${formatSize(bytes)} liberati."
+        } else {
+            "Eliminati ${deleted} di ${files.size} file temporanei."
+        }
     }
 
     private fun createPlaylist() {
