@@ -27,6 +27,8 @@ private const val SERVICE_PLAY_FAILED = "/wristpipe/remote/play/failed"
 private const val SERVICE_CHANNEL_PREFIX = "/wristpipe/remote/play/data/"
 private const val SERVICE_TREE_PREF = "phone_music_tree_uri"
 private const val SERVICE_PLAYLIST_SYNC = "/wristpipe/playlist/sync"
+private const val SERVICE_ACCEPT = "/wristpipe/transfer/accept"
+private const val SERVICE_TRANSFER_STATUS = "/wristpipe/transfer/status"
 private const val SERVICE_BUFFER_SIZE = 512 * 1024
 
 /** Handles Data Layer requests independently of the companion Activity lifecycle. */
@@ -94,8 +96,78 @@ class PhoneWearableListenerService : WearableListenerService() {
             SERVICE_LIBRARY_REQUEST -> sendRemoteLibrary(event.sourceNodeId)
             SERVICE_PLAY_REQUEST -> sendRemoteTrack(event.sourceNodeId, event.data)
             SERVICE_PLAYLIST_SYNC -> savePlaylists(event.data)
+            SERVICE_ACCEPT -> sendOfflineTransfer(event.sourceNodeId, event.data)
             else -> super.onMessageReceived(event)
         }
+    }
+
+    private fun sendOfflineTransfer(nodeId: String, data: ByteArray) {
+        val accepted = try { JSONObject(String(data, Charsets.UTF_8)) } catch (_: Exception) { return }
+        if (!accepted.optBoolean("accepted")) {
+            getSharedPreferences("wristpipe_phone", MODE_PRIVATE).edit()
+                .remove("pending_offline_transfer").apply()
+            return
+        }
+        val prefs = getSharedPreferences("wristpipe_phone", MODE_PRIVATE)
+        val pending = try { JSONObject(prefs.getString("pending_offline_transfer", null) ?: return) }
+            catch (_: Exception) { return }
+        val transferId = pending.optString("id")
+        if (transferId.isBlank() || accepted.optString("id") != transferId) return
+        val requestKey = "offline:" + transferId
+        if (!activeRequests.add(requestKey)) return
+        beginForegroundTransfer(pending.optString("name", "file audio"))
+        var channel: com.google.android.gms.wearable.ChannelClient.Channel? = null
+        try {
+            val uri = Uri.parse(pending.getString("uri"))
+            val expectedSize = pending.getLong("size")
+            val client = Wearable.getChannelClient(this)
+            channel = Tasks.await(client.openChannel(nodeId, "/wristpipe/transfer/data/" + transferId))
+                ?: error("Impossibile aprire il canale di trasferimento.")
+            val rawOutput = Tasks.await(client.getOutputStream(channel))
+            BufferedOutputStream(rawOutput, SERVICE_BUFFER_SIZE).use { output ->
+                contentResolver.openInputStream(uri).use { rawInput ->
+                    val input = requireNotNull(rawInput) { "Il file originale non è più accessibile." }
+                    BufferedInputStream(input, SERVICE_BUFFER_SIZE).use { source ->
+                        val buffer = ByteArray(SERVICE_BUFFER_SIZE)
+                        var sent = 0L
+                        while (true) {
+                            val count = source.read(buffer)
+                            if (count < 0) break
+                            output.write(buffer, 0, count)
+                            sent += count
+                        }
+                        output.flush()
+                        require(sent == expectedSize) { "Trasferimento incompleto: $sent / $expectedSize byte." }
+                    }
+                }
+            }
+            prefs.edit().remove("pending_offline_transfer").apply()
+            val manager = getSystemService(NotificationManager::class.java)
+            manager.notify(notificationId, buildTransferNotification("File inviato: " + pending.optString("name")))
+        } catch (error: Exception) {
+            try { channel?.let { Wearable.getChannelClient(this).close(it) } } catch (_: Exception) { }
+            val manager = getSystemService(NotificationManager::class.java)
+            manager.notify(notificationId, buildTransferNotification(
+                "Trasferimento non completato: " + (error.cause?.localizedMessage ?: error.localizedMessage)
+            ))
+        } finally {
+            activeRequests.remove(requestKey)
+            endForegroundTransferIfIdle()
+        }
+    }
+
+    private fun buildTransferNotification(message: String): Notification {
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(this, notificationChannelId)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+        }
+        return builder.setSmallIcon(android.R.drawable.stat_sys_upload)
+            .setContentTitle("WristPipe · trasferimento")
+            .setContentText(message)
+            .setOnlyAlertOnce(true)
+            .build()
     }
 
     private fun savePlaylists(data: ByteArray) {
