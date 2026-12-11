@@ -61,9 +61,12 @@ import com.google.android.gms.wearable.MessageClient
 import com.google.android.gms.wearable.MessageEvent
 import com.google.android.gms.wearable.Wearable
 import org.json.JSONObject
+import org.json.JSONArray
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
 import java.security.MessageDigest
 import java.util.concurrent.Executors
 import kotlin.math.roundToInt
@@ -79,7 +82,10 @@ private const val REMOTE_PLAY_REQUEST = "/wristpipe/remote/play/request"
 private const val REMOTE_PLAY_READY = "/wristpipe/remote/play/ready"
 private const val REMOTE_PLAY_FAILED = "/wristpipe/remote/play/failed"
 private const val REMOTE_CHANNEL_PREFIX = "/wristpipe/remote/play/data/"
-private const val BUFFER_SIZE = 256 * 1024
+private const val PLAYLIST_SYNC_PATH = "/wristpipe/playlist/sync"
+private const val PLAYLIST_PREFS = "wristpipe_playlists"
+private const val PLAYLIST_KEY = "items"
+private const val BUFFER_SIZE = 512 * 1024
 private const val PROGRESS_UPDATE_BYTES = 1024L * 1024L
 private const val PROGRESS_UPDATE_MS = 400L
 
@@ -92,6 +98,7 @@ private data class IncomingOffer(
 )
 
 private data class RemoteMusicTrack(val id: String, val name: String, val size: Long)
+private data class PlaylistItem(val source: String, val id: String, val name: String, val size: Long)
 
 private data class MusicTrack(val file: File) {
     val name: String get() = file.name
@@ -104,6 +111,8 @@ class MainActivity : ComponentActivity() {
     private var offer by mutableStateOf<IncomingOffer?>(null)
     private var tracks by mutableStateOf<List<MusicTrack>>(emptyList())
     private var remoteTracks by mutableStateOf<List<RemoteMusicTrack>>(emptyList())
+    private var playlistSelection by mutableStateOf<Set<String>>(emptySet())
+    private var playlistStatus by mutableStateOf("Seleziona brani dalle due librerie.")
     private var remotePlayingName by mutableStateOf<String?>(null)
     private var remotePlayingId by mutableStateOf<String?>(null)
     private var remoteExpectedSize by mutableStateOf(0L)
@@ -300,23 +309,115 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             item {
-                                Card(onClick = { currentPage = if (remotePlayingName != null) 3 else 2; refreshLibrary() }, modifier = Modifier.fillMaxWidth()) {
-                                    Text(if (selectedTrack == null && remotePlayingName == null) "SCEGLI UN BRANO  ›" else "CAMBIA BRANO  ›",
+                                Card(onClick = { currentPage = 2; refreshLibrary() }, modifier = Modifier.fillMaxWidth()) {
+                                    Text("LISTA WATCH  ·  BRANI OFFLINE",
                                         modifier = Modifier.fillMaxWidth().padding(11.dp), fontSize = 10.sp, fontWeight = FontWeight.Bold,
                                         textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                 }
                             }
-                            if (selectedTrack == null) {
-                                items(tracks.take(4), key = { "pick-${it.name}" }) { track ->
-                                    Card(onClick = { playTrack(track) }, modifier = Modifier.fillMaxWidth()) {
-                                        Text(track.name, modifier = Modifier.fillMaxWidth().padding(9.dp), fontSize = 9.sp,
-                                            maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    }
+                            item {
+                                Card(onClick = { requestRemoteLibrary() }, modifier = Modifier.fillMaxWidth()) {
+                                    Text("LISTA PHONE  ·  BRANI SUL TELEFONO",
+                                        modifier = Modifier.fillMaxWidth().padding(11.dp), fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                }
+                            }
+                            item {
+                                Card(onClick = { playlistSelection = emptySet(); playlistStatus = "Seleziona brani dalle due librerie."; currentPage = 4 },
+                                    modifier = Modifier.fillMaxWidth()) {
+                                    Text("＋  CREA PLAYLIST",
+                                        modifier = Modifier.fillMaxWidth().padding(11.dp), fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                 }
                             }
                             item {
                                 Text(status, fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            }
+                        }
+                        4 -> LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 28.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            item {
+                                Card(onClick = { currentPage = 1 }) {
+                                    Text("‹  LETTORE", modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp), fontSize = 9.sp)
+                                }
+                                Text("CREA PLAYLIST", fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary)
+                                Text("Scegli brani dal Watch e dal Phone", fontSize = 8.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            item {
+                                Card(modifier = Modifier.fillMaxWidth()) {
+                                    Column(Modifier.fillMaxWidth().padding(9.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text("LISTA WATCH", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                        Text("${tracks.size} brani offline disponibili", fontSize = 8.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                            if (tracks.isEmpty()) {
+                                item { Text("Nessun brano offline sul Watch.", fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                            } else {
+                                items(tracks, key = { "playlist-watch-${it.name}" }) { track ->
+                                    val key = "watch:" + track.name
+                                    val chosen = playlistSelection.contains(key)
+                                    Card(onClick = {
+                                        playlistSelection = if (chosen) playlistSelection - key else playlistSelection + key
+                                    }, modifier = Modifier.fillMaxWidth()) {
+                                        Row(Modifier.fillMaxWidth().padding(9.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Text(if (chosen) "☑" else "□", fontSize = 16.sp,
+                                                color = MaterialTheme.colorScheme.primary)
+                                            Text(track.name, modifier = Modifier.weight(1f).padding(start = 8.dp),
+                                                fontSize = 9.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        }
+                                    }
+                                }
+                            }
+                            item {
+                                Card(modifier = Modifier.fillMaxWidth()) {
+                                    Column(Modifier.fillMaxWidth().padding(9.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text("LISTA PHONE", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                        Text("${remoteTracks.size} brani remoti disponibili", fontSize = 8.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        if (remoteTracks.isEmpty()) {
+                                            Button(onClick = { requestRemoteLibrary() }, modifier = Modifier.fillMaxWidth()) {
+                                                Text("CARICA LISTA PHONE", fontSize = 9.sp)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            items(remoteTracks, key = { "playlist-phone-${it.id}" }) { track ->
+                                val key = "phone:" + track.id
+                                val chosen = playlistSelection.contains(key)
+                                Card(onClick = {
+                                    playlistSelection = if (chosen) playlistSelection - key else playlistSelection + key
+                                }, modifier = Modifier.fillMaxWidth()) {
+                                    Row(Modifier.fillMaxWidth().padding(9.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(if (chosen) "☑" else "□", fontSize = 16.sp,
+                                            color = MaterialTheme.colorScheme.primary)
+                                        Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                                            Text(track.name, fontSize = 9.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                            Text("Sul telefono · ${formatSize(track.size)}", fontSize = 8.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
+                                }
+                            }
+                            item {
+                                Card(modifier = Modifier.fillMaxWidth()) {
+                                    Column(Modifier.fillMaxWidth().padding(9.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        Text("${playlistSelection.size} brani selezionati", fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                        Button(onClick = ::createPlaylist, enabled = playlistSelection.isNotEmpty(),
+                                            modifier = Modifier.fillMaxWidth()) { Text("SALVA E SINCRONIZZA", fontSize = 9.sp) }
+                                        Text(playlistStatus, fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 3, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
                             }
                         }
                         3 -> LazyColumn(
@@ -469,6 +570,66 @@ class MainActivity : ComponentActivity() {
     }
 
 
+    private fun remoteCacheFile(track: RemoteMusicTrack): File {
+        val key = MessageDigest.getInstance("SHA-256")
+            .digest(track.id.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        val extension = File(track.name).extension.lowercase().takeIf { it in setOf("mp3", "m4a") } ?: "audio"
+        return File(cacheDir, "wristpipe_remote_" + key + "." + extension)
+    }
+
+    private fun createPlaylist() {
+        val selected = mutableListOf<PlaylistItem>()
+        tracks.forEach { track ->
+            if (playlistSelection.contains("watch:" + track.name)) {
+                selected.add(PlaylistItem("watch", track.name, track.name, track.size))
+            }
+        }
+        remoteTracks.forEach { track ->
+            if (playlistSelection.contains("phone:" + track.id)) {
+                selected.add(PlaylistItem("phone", track.id, track.name, track.size))
+            }
+        }
+        if (selected.isEmpty()) {
+            playlistStatus = "Seleziona almeno un brano."
+            return
+        }
+        try {
+            val prefs = getSharedPreferences(PLAYLIST_PREFS, MODE_PRIVATE)
+            val existing = JSONArray(prefs.getString(PLAYLIST_KEY, "[]") ?: "[]")
+            val entries = JSONArray()
+            selected.forEach { item ->
+                entries.put(JSONObject().put("source", item.source).put("id", item.id)
+                    .put("name", item.name).put("size", item.size))
+            }
+            val playlistName = "Playlist " + (existing.length() + 1)
+            existing.put(JSONObject().put("id", java.util.UUID.randomUUID().toString())
+                .put("name", playlistName).put("createdAt", System.currentTimeMillis())
+                .put("tracks", entries))
+            val root = JSONObject().put("version", 1).put("playlists", existing)
+            prefs.edit().putString(PLAYLIST_KEY, existing.toString()).apply()
+            Wearable.getNodeClient(this).connectedNodes.addOnSuccessListener { nodes ->
+                if (nodes.isNotEmpty()) {
+                    Wearable.getMessageClient(this).sendMessage(
+                        nodes.first().id, PLAYLIST_SYNC_PATH, root.toString().toByteArray(Charsets.UTF_8),
+                        MessageClient.SEND_MESSAGE_PRIORITY_HIGH
+                    ).addOnSuccessListener {
+                        playlistStatus = "$playlistName salvata e sincronizzata con il telefono."
+                        playlistSelection = emptySet()
+                    }.addOnFailureListener { error ->
+                        playlistStatus = "$playlistName salvata sul Watch; sincronizzazione fallita: ${error.localizedMessage}"
+                    }
+                } else {
+                    playlistStatus = "$playlistName salvata sul Watch. Telefono non collegato: sincronizza quando si riconnetterà."
+                }
+            }.addOnFailureListener { error ->
+                playlistStatus = "$playlistName salvata sul Watch; telefono non raggiungibile: ${error.localizedMessage}"
+            }
+        } catch (error: Exception) {
+            playlistStatus = "Errore nel salvataggio playlist: ${error.localizedMessage}"
+        }
+    }
+
     private fun requestRemoteLibrary() {
         status = "Richiedo libreria musicale del telefono…"
         Wearable.getNodeClient(this).connectedNodes.addOnSuccessListener { nodes ->
@@ -499,6 +660,21 @@ class MainActivity : ComponentActivity() {
     private fun playRemoteTrack(track: RemoteMusicTrack) {
         releasePlayer()
         if (!requestAudioFocus()) { status = "Impossibile ottenere il controllo audio."; return }
+        val cached = remoteCacheFile(track)
+        if (cached.exists() && cached.length() == track.size && track.size > 0L) {
+            remotePlayingName = track.name
+            remotePlayingId = track.id
+            remoteExpectedSize = track.size
+            remoteReceivedBytes = track.size
+            selectedTrack = null
+            playingName = null
+            pendingRemoteRequestId = null
+            clearRemoteRequestTimeout()
+            status = "Brano già in cache. Avvio immediato…"
+            remoteTempFile = cached
+            startRemoteTempPlayback(cached)
+            return
+        }
         val requestId = java.util.UUID.randomUUID().toString()
         pendingRemoteRequestId = requestId
         scheduleRemoteRequestTimeout(requestId)
@@ -514,7 +690,7 @@ class MainActivity : ComponentActivity() {
         Wearable.getNodeClient(this).connectedNodes.addOnSuccessListener { nodes ->
             if (nodes.isEmpty()) { status = "Telefono non collegato."; return@addOnSuccessListener }
             val payload = JSONObject().put("id", track.id).put("requestId", requestId).toString().toByteArray(Charsets.UTF_8)
-            Wearable.getMessageClient(this).sendMessage(nodes.first().id, REMOTE_PLAY_REQUEST, payload)
+            Wearable.getMessageClient(this).sendMessage(nodes.first().id, REMOTE_PLAY_REQUEST, payload, MessageClient.SEND_MESSAGE_PRIORITY_HIGH)
                 .addOnSuccessListener { status = "Avvio trasferimento audio temporaneo…" }
                 .addOnFailureListener { error ->
                     clearRemoteRequestTimeout()
@@ -576,10 +752,15 @@ class MainActivity : ComponentActivity() {
     private fun receiveRemoteAudioChannel(channel: ChannelClient.Channel, requestId: String) {
         var temp: File? = null
         try {
-            val input = Tasks.await(Wearable.getChannelClient(this).getInputStream(channel))
+            val channelInput = Tasks.await(Wearable.getChannelClient(this).getInputStream(channel))
+            val input = BufferedInputStream(channelInput, BUFFER_SIZE)
             val safeExtension = File(remotePlayingName ?: "audio.mp3").extension.lowercase().takeIf { it in setOf("mp3", "m4a") } ?: "audio"
-            temp = File(cacheDir, "wristpipe_remote_" + requestId + "." + safeExtension)
-            FileOutputStream(temp).use { output ->
+            val cacheKey = MessageDigest.getInstance("SHA-256")
+                .digest((remotePlayingId ?: requestId).toByteArray(Charsets.UTF_8))
+                .joinToString("") { "%02x".format(it) }
+            temp = File(cacheDir, "wristpipe_remote_" + cacheKey + "." + safeExtension + ".part")
+            val finalCache = File(cacheDir, "wristpipe_remote_" + cacheKey + "." + safeExtension)
+            BufferedOutputStream(FileOutputStream(temp), BUFFER_SIZE).use { output ->
                 val buffer = ByteArray(BUFFER_SIZE)
                 var lastReportedBytes = 0L
                 var lastReportAt = SystemClock.elapsedRealtime()
@@ -604,11 +785,21 @@ class MainActivity : ComponentActivity() {
             }
             input.close()
             if (requestId != pendingRemoteRequestId) { temp.delete(); return }
+            val completedTemp = temp
+            val cacheKey = MessageDigest.getInstance("SHA-256")
+                .digest((remotePlayingId ?: requestId).toByteArray(Charsets.UTF_8))
+                .joinToString("") { "%02x".format(it) }
+            val safeExtension = File(remotePlayingName ?: "audio.mp3").extension.lowercase().takeIf { it in setOf("mp3", "m4a") } ?: "audio"
+            val finalCache = File(cacheDir, "wristpipe_remote_" + cacheKey + "." + safeExtension)
+            if (finalCache.exists()) finalCache.delete()
+            if (!completedTemp.renameTo(finalCache)) {
+                completedTemp.copyTo(finalCache, overwrite = true)
+                completedTemp.delete()
+            }
             runOnUiThread {
-                remoteTempFile?.let { try { it.delete() } catch (_: Exception) {} }
-                remoteTempFile = temp
-                status = "File ricevuto. Preparazione lettore…"
-                startRemoteTempPlayback(temp)
+                remoteTempFile = finalCache
+                status = "File in cache. Preparazione lettore…"
+                startRemoteTempPlayback(finalCache)
             }
         } catch (error: Exception) {
             temp?.let { try { it.delete() } catch (_: Exception) {} }
