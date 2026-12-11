@@ -20,6 +20,10 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -48,6 +52,8 @@ private const val REMOTE_LIBRARY_RESPONSE = "/wristpipe/remote/library/response"
 private const val REMOTE_PLAY_REQUEST = "/wristpipe/remote/play/request"
 private const val REMOTE_PLAY_READY = "/wristpipe/remote/play/ready"
 private const val REMOTE_CHANNEL_PREFIX = "/wristpipe/remote/play/data/"
+private const val PLAYLIST_SYNC_PATH = "/wristpipe/playlist/sync"
+private const val PLAYLIST_REQUEST_PATH = "/wristpipe/playlist/request"
 private const val MUSIC_TREE_PREF = "phone_music_tree_uri"
 private const val BUFFER_SIZE = 256 * 1024
 private const val PROGRESS_UPDATE_BYTES = 1024L * 1024L
@@ -69,6 +75,12 @@ class MainActivity : ComponentActivity() {
     private var musicTreeUri: Uri? = null
     private var playlistSummary by mutableStateOf("Nessuna playlist ancora sincronizzata.")
     private var playlistCount by mutableStateOf(0)
+    private var phoneTracks by mutableStateOf<List<PhoneMusicDocument>>(emptyList())
+    private var playlistSelection by mutableStateOf<Set<String>>(emptySet())
+    private var playlistNameInput by mutableStateOf("")
+    private var playlistShuffle by mutableStateOf(false)
+    private var playlistsJson by mutableStateOf("[]")
+    private var playlistStatus by mutableStateOf("Seleziona brani e crea una playlist.")
     private val executor = Executors.newSingleThreadExecutor()
 
     private val picker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -115,6 +127,8 @@ class MainActivity : ComponentActivity() {
                     .addOnFailureListener { error -> status = "Errore ping: ${error.localizedMessage}" }
             }
             PONG_PATH -> status = "Connessione bidirezionale verificata con l'orologio."
+            PLAYLIST_SYNC_PATH -> mergeIncomingPlaylists(event.data)
+            PLAYLIST_REQUEST_PATH -> syncPlaylistsToWatch(event.sourceNodeId)
         }
     }
 
@@ -122,6 +136,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         musicTreeUri = getSharedPreferences("wristpipe_phone", MODE_PRIVATE).getString(MUSIC_TREE_PREF, null)?.let(Uri::parse)
         refreshPlaylists()
+        refreshPhoneTracks()
         setContent {
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -168,14 +183,49 @@ class MainActivity : ComponentActivity() {
                         }
                         Card(modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("PLAYLIST DEL WATCH", style = MaterialTheme.typography.titleMedium)
+                                Text("PLAYLIST CONDIVISE", style = MaterialTheme.typography.titleMedium)
                                 Text("$playlistCount playlist sincronizzate", style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.primary)
                                 Text(playlistSummary, style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                OutlinedButton(onClick = ::refreshPlaylists, modifier = Modifier.fillMaxWidth()) {
-                                    Text("Aggiorna playlist")
+                                OutlinedButton(onClick = ::syncPlaylistsWithWatch, modifier = Modifier.fillMaxWidth()) {
+                                    Text("Sincronizza con Watch")
                                 }
+                                OutlinedButton(onClick = ::refreshPlaylists, modifier = Modifier.fillMaxWidth()) {
+                                    Text("Aggiorna elenco")
+                                }
+                                Text("CREA PLAYLIST DAL TELEFONO", style = MaterialTheme.typography.titleSmall)
+                                OutlinedTextField(value = playlistNameInput, onValueChange = { playlistNameInput = it },
+                                    label = { Text("Nome playlist") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("Riproduzione casuale")
+                                    Spacer(Modifier.weight(1f))
+                                    androidx.compose.material3.Switch(checked = playlistShuffle, onCheckedChange = { playlistShuffle = it })
+                                }
+                                OutlinedButton(onClick = ::refreshPhoneTracks, modifier = Modifier.fillMaxWidth()) {
+                                    Text("Aggiorna brani Phone")
+                                }
+                                Text("${playlistSelection.size} brani selezionati", style = MaterialTheme.typography.labelMedium)
+                                phoneTracks.forEach { track ->
+                                    Row(Modifier.fillMaxWidth().clickable {
+                                        val key = track.id
+                                        playlistSelection = if (playlistSelection.contains(key)) playlistSelection - key else playlistSelection + key
+                                    }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        androidx.compose.material3.Checkbox(checked = playlistSelection.contains(track.id),
+                                            onCheckedChange = { checked ->
+                                                playlistSelection = if (checked) playlistSelection + track.id else playlistSelection - track.id
+                                            })
+                                        Column(Modifier.weight(1f)) {
+                                            Text(track.name, style = MaterialTheme.typography.bodyMedium)
+                                            Text("${track.size} byte", style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
+                                }
+                                Button(onClick = ::createPhonePlaylist, enabled = playlistSelection.isNotEmpty(),
+                                    modifier = Modifier.fillMaxWidth()) { Text("Crea e sincronizza playlist") }
+                                Text(playlistStatus, style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                         Card(modifier = Modifier.fillMaxWidth()) {
@@ -224,10 +274,96 @@ class MainActivity : ComponentActivity() {
                     lines.add("   $source · " + song.optString("name"))
                 }
             }
+            playlistsJson = playlists.toString()
             playlistSummary = if (lines.isEmpty()) "Nessuna playlist ancora sincronizzata." else lines.joinToString("\n")
         } catch (_: Exception) {
             playlistCount = 0
             playlistSummary = "Non riesco a leggere le playlist sincronizzate."
+        }
+    }
+
+    private fun refreshPhoneTracks() {
+        executor.execute {
+            try {
+                val found = listPhoneMusic()
+                runOnUiThread { phoneTracks = found }
+            } catch (error: Exception) {
+                runOnUiThread { playlistStatus = "Errore lettura libreria Phone: ${error.localizedMessage}" }
+            }
+        }
+    }
+
+    private fun savePhonePlaylists(array: JSONArray) {
+        val root = JSONObject().put("version", 1).put("playlists", array)
+        getSharedPreferences("wristpipe_phone", MODE_PRIVATE).edit()
+            .putString("wristpipe_playlists_json", root.toString()).apply()
+        playlistsJson = array.toString()
+        refreshPlaylists()
+    }
+
+    private fun mergeIncomingPlaylists(data: ByteArray) {
+        try {
+            val root = JSONObject(String(data, Charsets.UTF_8))
+            val incoming = root.optJSONArray("playlists") ?: JSONArray()
+            val existing = JSONArray(playlistsJson)
+            val merged = LinkedHashMap<String, JSONObject>()
+            for (i in 0 until existing.length()) existing.optJSONObject(i)?.let { merged[it.optString("id")] = it }
+            for (i in 0 until incoming.length()) incoming.optJSONObject(i)?.let { merged[it.optString("id")] = it }
+            val combined = JSONArray()
+            merged.values.forEach { combined.put(it) }
+            savePhonePlaylists(combined)
+            playlistStatus = "Ricevute e unite ${incoming.length()} playlist dal Watch."
+        } catch (error: Exception) {
+            playlistStatus = "Sincronizzazione ricevuta non valida: ${error.localizedMessage}"
+        }
+    }
+
+    private fun syncPlaylistsToWatch(nodeId: String? = null) {
+        val payload = JSONObject().put("version", 1).put("playlists", JSONArray(playlistsJson))
+            .toString().toByteArray(Charsets.UTF_8)
+        if (nodeId != null) {
+            Wearable.getMessageClient(this).sendMessage(nodeId, PLAYLIST_SYNC_PATH, payload)
+                .addOnSuccessListener { runOnUiThread { playlistStatus = "Playlist inviate al Watch." } }
+                .addOnFailureListener { error -> runOnUiThread { playlistStatus = "Invio playlist fallito: ${error.localizedMessage}" } }
+            return
+        }
+        Wearable.getNodeClient(this).connectedNodes.addOnSuccessListener { nodes ->
+            if (nodes.isEmpty()) { playlistStatus = "Watch non collegato."; return@addOnSuccessListener }
+            nodes.forEach { node -> syncPlaylistsToWatch(node.id) }
+        }.addOnFailureListener { error -> playlistStatus = "Watch non raggiungibile: ${error.localizedMessage}" }
+    }
+
+    private fun syncPlaylistsWithWatch() {
+        playlistStatus = "Sincronizzazione in corso…"
+        syncPlaylistsToWatch()
+        Wearable.getNodeClient(this).connectedNodes.addOnSuccessListener { nodes ->
+            nodes.forEach { node ->
+                Wearable.getMessageClient(this).sendMessage(node.id, PLAYLIST_REQUEST_PATH, byteArrayOf(1))
+            }
+        }
+    }
+
+    private fun createPhonePlaylist() {
+        if (playlistSelection.isEmpty()) { playlistStatus = "Seleziona almeno un brano."; return }
+        try {
+            val existing = JSONArray(playlistsJson)
+            val tracksArray = JSONArray()
+            phoneTracks.filter { playlistSelection.contains(it.id) }.forEach { track ->
+                tracksArray.put(JSONObject().put("source", "phone").put("id", track.id)
+                    .put("name", track.name).put("size", track.size))
+            }
+            val name = playlistNameInput.trim().ifBlank { "Playlist ${existing.length()+1}" }
+            existing.put(JSONObject().put("id", UUID.randomUUID().toString()).put("name", name)
+                .put("createdAt", System.currentTimeMillis())
+                .put("mode", if (playlistShuffle) "shuffle" else "linear").put("tracks", tracksArray))
+            savePhonePlaylists(existing)
+            playlistSelection = emptySet()
+            playlistNameInput = ""
+            playlistShuffle = false
+            playlistStatus = "Playlist '$name' salvata sul Phone. Invio al Watch…"
+            syncPlaylistsToWatch()
+        } catch (error: Exception) {
+            playlistStatus = "Creazione playlist fallita: ${error.localizedMessage}"
         }
     }
 
