@@ -18,6 +18,7 @@ import com.google.android.gms.wearable.WearableListenerService
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 
 private const val SERVICE_LIBRARY_REQUEST = "/wristpipe/remote/library/request"
 private const val SERVICE_LIBRARY_RESPONSE = "/wristpipe/remote/library/response"
@@ -35,6 +36,7 @@ private const val SERVICE_BUFFER_SIZE = 512 * 1024
 class PhoneWearableListenerService : WearableListenerService() {
     private data class MusicDocument(val id: String, val name: String, val size: Long, val uri: Uri)
     private val activeRequests = ConcurrentHashMap.newKeySet<String>()
+    private val transferExecutor = Executors.newFixedThreadPool(2)
     private var transferWakeLock: PowerManager.WakeLock? = null
     private val notificationId = 7314
     private val notificationChannelId = "wristpipe_audio_transfer"
@@ -92,6 +94,7 @@ class PhoneWearableListenerService : WearableListenerService() {
     }
 
     override fun onDestroy() {
+        transferExecutor.shutdownNow()
         try { transferWakeLock?.let { if (it.isHeld) it.release() } } catch (_: Exception) { }
         transferWakeLock = null
         super.onDestroy()
@@ -99,10 +102,21 @@ class PhoneWearableListenerService : WearableListenerService() {
 
     override fun onMessageReceived(event: MessageEvent) {
         when (event.path) {
-            SERVICE_LIBRARY_REQUEST -> sendRemoteLibrary(event.sourceNodeId)
-            SERVICE_PLAY_REQUEST -> sendRemoteTrack(event.sourceNodeId, event.data)
+            SERVICE_LIBRARY_REQUEST -> {
+                val nodeId = event.sourceNodeId
+                transferExecutor.execute { sendRemoteLibrary(nodeId) }
+            }
+            SERVICE_PLAY_REQUEST -> {
+                val nodeId = event.sourceNodeId
+                val payload = event.data.copyOf()
+                transferExecutor.execute { sendRemoteTrack(nodeId, payload) }
+            }
             SERVICE_PLAYLIST_SYNC -> savePlaylists(event.data)
-            SERVICE_ACCEPT -> sendOfflineTransfer(event.sourceNodeId, event.data)
+            SERVICE_ACCEPT -> {
+                val nodeId = event.sourceNodeId
+                val payload = event.data.copyOf()
+                transferExecutor.execute { sendOfflineTransfer(nodeId, payload) }
+            }
             else -> super.onMessageReceived(event)
         }
     }
