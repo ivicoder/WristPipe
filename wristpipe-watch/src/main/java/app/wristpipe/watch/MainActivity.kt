@@ -20,6 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
@@ -140,6 +141,8 @@ class MainActivity : ComponentActivity() {
     private var remoteTempFile: File? = null
     private var temporaryCacheSize by mutableStateOf(0L)
     private var showClearCacheConfirmation by mutableStateOf(false)
+    private var pendingCacheActionFile by mutableStateOf<File?>(null)
+    private var pendingCacheAction by mutableStateOf("")
     private var cacheSavePromptVisible by mutableStateOf(false)
     private var progressiveAudioSource: ProgressiveAudioDataSource? = null
     private var selectedTrack by mutableStateOf<MusicTrack?>(null)
@@ -336,103 +339,94 @@ class MainActivity : ComponentActivity() {
                                     maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                             }
                         }
-                        1 -> Box(modifier = Modifier.fillMaxSize()) {
+                        1 -> Box(Modifier.fillMaxSize()) {
                             val art = albumArt
                             if (art != null) {
                                 Image(bitmap = art, contentDescription = null,
-                                    modifier = Modifier.fillMaxSize().graphicsLayer {
-                                        alpha = 0.28f
-                                        scaleX = 1.22f
-                                        scaleY = 1.22f
-                                    }, contentScale = ContentScale.Crop)
+                                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.30f; scaleX = 1.18f; scaleY = 1.18f },
+                                    contentScale = ContentScale.Crop)
                             }
                             Box(Modifier.fillMaxSize().background(
                                 Brush.verticalGradient(listOf(Color(0xB8070B16), Color(0xE8070B16), Color(0xF5070B16)))
                             ))
                             Column(
-                                modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 7.dp),
+                                modifier = Modifier.fillMaxSize().padding(start = 38.dp, end = 38.dp, top = 8.dp, bottom = 10.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.SpaceEvenly
+                                verticalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically) {
-                                    Button(onClick = { goBack() }) { Text("‹", fontSize = 20.sp) }
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Box(Modifier.size(28.dp).clip(CircleShape).background(Color(0x552D3C62))
+                                        .clickable { goBack() }, contentAlignment = Alignment.Center) {
+                                        Text("‹", fontSize = 21.sp, color = Color.White)
+                                    }
                                     Text("WRISTPIPE", fontSize = 9.sp, fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary)
-                                    Text("$volumePercent%", fontSize = 9.sp, fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        color = Color(0xFF72CFFF))
+                                    Text("$volumePercent%", fontSize = 8.sp, color = Color(0xFFD4DDF5))
                                 }
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                    verticalAlignment = Alignment.CenterVertically) {
-                                    Text("◖))", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
-                                    Slider(value = volumePercent.toFloat(),
-                                        onValueChange = { applyVolumePercent(it.roundToInt()) },
-                                        steps = 0, valueRange = 0f..100f, modifier = Modifier.weight(1f))
-                                    Button(onClick = { adjustVolume(1) }) { Text("+", fontSize = 12.sp) }
-                                }
-                                Box(Modifier.size(94.dp).clip(RoundedCornerShape(22.dp))
-                                    .background(Brush.linearGradient(listOf(Color(0xFF647BCE), Color(0xFFB18BFF), Color(0xFF38B9D7)))),
+                                Spacer(Modifier.weight(0.25f))
+                                Box(Modifier.size(86.dp).clip(RoundedCornerShape(19.dp))
+                                    .background(Brush.linearGradient(listOf(Color(0xFF4968C9), Color(0xFF9B79E8), Color(0xFF21A9D4)))),
                                     contentAlignment = Alignment.Center) {
                                     if (art != null) Image(bitmap = art, contentDescription = "Copertina album",
                                         modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                                    else Text("♫", fontSize = 43.sp, color = Color.White)
+                                    else Text("♫", fontSize = 39.sp, color = Color.White)
                                 }
                                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(selectedTrack?.name ?: remotePlayingName ?: "Nessun brano selezionato",
-                                        fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 2,
+                                        fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
-                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                        color = Color.White)
                                     Text(artistName ?: if (selectedTrack != null) (albumName ?: "Artista non indicato")
                                         else if (remotePlayingName != null) "Dal telefono · cache temporanea"
                                         else "Scegli un brano dalla libreria",
-                                        fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                        fontSize = 8.sp, color = Color(0xFFC1CBE2), maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                         textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                     Text(if (isPlaying) "IN RIPRODUZIONE" else if (playerPrepared) "IN PAUSA" else "PRONTO",
-                                        fontSize = 8.sp, color = MaterialTheme.colorScheme.tertiary,
-                                        fontWeight = FontWeight.SemiBold)
+                                        fontSize = 7.sp, color = Color(0xFF67D8F4), fontWeight = FontWeight.SemiBold)
                                 }
-                                Row(horizontalArrangement = Arrangement.spacedBy(13.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Button(onClick = ::playPrevious, enabled = playerPrepared) { Text("|◀", fontSize = 14.sp) }
-                                    Button(onClick = ::toggleCurrentPlayback, enabled = playerPrepared) {
-                                        Text(if (isPlaying) "Ⅱ" else "▶", fontSize = 20.sp)
+                                Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.size(38.dp).clip(CircleShape).background(Color(0x553F5D9C))
+                                        .clickable(enabled = playerPrepared) { playPrevious() }, contentAlignment = Alignment.Center) {
+                                        Text("|◀", fontSize = 13.sp, color = Color.White)
                                     }
-                                    Button(onClick = ::playNext,
-                                        enabled = if (remotePlayingName != null) remoteTracks.isNotEmpty() else tracks.isNotEmpty()) {
-                                        Text("▶|", fontSize = 14.sp)
+                                    Box(Modifier.size(50.dp).clip(CircleShape)
+                                        .background(Brush.linearGradient(listOf(Color(0xFF667FE0), Color(0xFF9D78E8))))
+                                        .clickable(enabled = playerPrepared) { toggleCurrentPlayback() }, contentAlignment = Alignment.Center) {
+                                        Text(if (isPlaying) "Ⅱ" else "▶", fontSize = 21.sp, color = Color.White)
+                                    }
+                                    Box(Modifier.size(38.dp).clip(CircleShape).background(Color(0x553F5D9C))
+                                        .clickable(enabled = if (remotePlayingName != null) remoteTracks.isNotEmpty() else tracks.isNotEmpty()) { playNext() },
+                                        contentAlignment = Alignment.Center) {
+                                        Text("▶|", fontSize = 13.sp, color = Color.White)
                                     }
                                 }
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically) {
-                                    Button(onClick = { navigateTo(2); refreshLibrary() }, modifier = Modifier.weight(1f)) {
-                                        Text("♫  BRANI", fontSize = 8.sp)
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    Text("◖))", fontSize = 10.sp, color = Color(0xFF78CFFF))
+                                    Slider(value = volumePercent.toFloat(),
+                                        onValueChange = { applyVolumePercent(it.roundToInt()) },
+                                        steps = 0, valueRange = 0f..100f, modifier = Modifier.weight(1f))
+                                    Box(Modifier.size(23.dp).clip(CircleShape).background(Color(0xFF167EBB))
+                                        .clickable { adjustVolume(1) }, contentAlignment = Alignment.Center) {
+                                        Text("+", fontSize = 13.sp, color = Color.White)
                                     }
-                                    Button(onClick = {
-                                        playlistSelection = emptySet()
-                                        playlistStatus = "Seleziona brani dalle due librerie."
-                                        navigateTo(4)
-                                    }, modifier = Modifier.weight(1f)) { Text("☷  PLAYLIST", fontSize = 8.sp) }
                                 }
+                                Spacer(Modifier.weight(0.15f))
                                 if (cacheSavePromptVisible && pendingSaveCacheFile != null) {
                                     Card(modifier = Modifier.fillMaxWidth()) {
-                                        Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp),
-                                            verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                            Text("BRANO COMPLETATO · SALVARE OFFLINE?", fontSize = 8.sp, fontWeight = FontWeight.Bold)
-                                            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                                Button(onClick = ::saveCachedRemoteToLibrary, modifier = Modifier.weight(1f)) {
-                                                    Text("SALVA", fontSize = 8.sp)
-                                                }
-                                                Button(onClick = ::dismissCacheSavePrompt, modifier = Modifier.weight(1f)) {
-                                                    Text("DOPO", fontSize = 8.sp)
-                                                }
+                                        Column(Modifier.fillMaxWidth().padding(5.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text("SALVARE IL BRANO OFFLINE?", fontSize = 7.sp, fontWeight = FontWeight.Bold)
+                                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                Button(onClick = ::saveCachedRemoteToLibrary, modifier = Modifier.weight(1f)) { Text("SALVA", fontSize = 7.sp) }
+                                                Button(onClick = ::dismissCacheSavePrompt, modifier = Modifier.weight(1f)) { Text("DOPO", fontSize = 7.sp) }
                                             }
                                         }
                                     }
                                 }
-                                Text(status, fontSize = 7.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                             }
                         }
                         4 -> LazyColumn(
@@ -714,14 +708,39 @@ class MainActivity : ComponentActivity() {
                                                 maxLines = 2, overflow = TextOverflow.Ellipsis)
                                             Text("${formatSize(cacheFile.length())} · scadenza automatica tra circa ${remainingHours} h",
                                                 fontSize = 7.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                                Button(onClick = { saveCacheFileToLibrary(cacheFile, cacheName) },
-                                                    modifier = Modifier.weight(1f)) {
-                                                    Text("SALVA SUL WATCH", fontSize = 7.sp)
+                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End,
+                                                verticalAlignment = Alignment.CenterVertically) {
+                                                Box(Modifier.size(34.dp).clip(CircleShape).background(Color(0xFF176B58))
+                                                    .clickable { pendingCacheActionFile = cacheFile; pendingCacheAction = "save" },
+                                                    contentAlignment = Alignment.Center) {
+                                                    Text("↓", fontSize = 20.sp, color = Color.White)
                                                 }
-                                                Button(onClick = { deleteTemporaryCacheFile(cacheFile) },
-                                                    modifier = Modifier.weight(1f)) {
-                                                    Text("ELIMINA", fontSize = 7.sp)
+                                                Spacer(Modifier.size(10.dp))
+                                                Box(Modifier.size(34.dp).clip(CircleShape).background(Color(0xFF9D3548))
+                                                    .clickable { pendingCacheActionFile = cacheFile; pendingCacheAction = "delete" },
+                                                    contentAlignment = Alignment.Center) {
+                                                    Text("×", fontSize = 20.sp, color = Color.White)
+                                                }
+                                            }
+                                            if (pendingCacheActionFile == cacheFile) {
+                                                Column(Modifier.fillMaxWidth().background(Color(0x332D3D60), RoundedCornerShape(10.dp)).padding(6.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                    Text(if (pendingCacheAction == "save") "Salvare questo brano nella libreria offline del Watch?"
+                                                        else "Eliminare definitivamente questo file temporaneo?",
+                                                        fontSize = 8.sp, fontWeight = FontWeight.SemiBold,
+                                                        color = MaterialTheme.colorScheme.onSurface)
+                                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                                        Button(onClick = {
+                                                            if (pendingCacheAction == "save") saveCacheFileToLibrary(cacheFile, cacheName)
+                                                            else deleteTemporaryCacheFile(cacheFile)
+                                                            pendingCacheActionFile = null
+                                                            pendingCacheAction = ""
+                                                        }, modifier = Modifier.weight(1f)) {
+                                                            Text(if (pendingCacheAction == "save") "CONFERMA SALVATAGGIO" else "CONFERMA ELIMINAZIONE", fontSize = 7.sp)
+                                                        }
+                                                        Button(onClick = { pendingCacheActionFile = null; pendingCacheAction = "" },
+                                                            modifier = Modifier.weight(1f)) { Text("ANNULLA", fontSize = 7.sp) }
+                                                    }
                                                 }
                                             }
                                         }
