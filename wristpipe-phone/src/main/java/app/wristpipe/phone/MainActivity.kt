@@ -277,10 +277,10 @@ class MainActivity : ComponentActivity() {
                 val payload = JSONObject().put("version", 1).put("tracks", array)
                     .toString().toByteArray(Charsets.UTF_8)
                 Wearable.getMessageClient(this).sendMessage(nodeId, REMOTE_LIBRARY_RESPONSE, payload)
-                    .addOnSuccessListener { status = "Libreria telefono inviata al Watch: \${tracks.size} MP3." }
-                    .addOnFailureListener { error -> status = "Invio libreria remota fallito: \${error.localizedMessage}" }
+                    .addOnSuccessListener { status = "Libreria telefono inviata al Watch: ${tracks.size} MP3." }
+                    .addOnFailureListener { error -> status = "Invio libreria remota fallito: ${error.localizedMessage}" }
             } catch (error: Exception) {
-                runOnUiThread { status = "Errore lettura cartella musica: \${error.localizedMessage}" }
+                runOnUiThread { status = "Errore lettura cartella musica: ${error.localizedMessage}" }
             }
         }
     }
@@ -290,13 +290,16 @@ class MainActivity : ComponentActivity() {
         val documentId = request.optString("id")
         val requestId = request.optString("requestId")
         if (documentId.isBlank() || requestId.isBlank()) return
+        runOnUiThread { status = "Richiesta audio ricevuta. Preparo il brano dal telefono…" }
         executor.execute {
             var channel: ChannelClient.Channel? = null
             try {
+                runOnUiThread { status = "Ricerca del file nella cartella collegata…" }
                 val track = listPhoneMusic().firstOrNull { it.id == documentId }
                     ?: error("Il brano non è più disponibile nella cartella del telefono.")
                 val ready = JSONObject().put("requestId", requestId).put("name", track.name).put("size", track.size)
                     .toString().toByteArray(Charsets.UTF_8)
+                runOnUiThread { status = "File trovato: ${track.name}. Apro il canale verso il Watch…" }
                 Tasks.await(Wearable.getMessageClient(this).sendMessage(nodeId, REMOTE_PLAY_READY, ready))
                 val client = Wearable.getChannelClient(this)
                 channel = Tasks.await(client.openChannel(nodeId, REMOTE_CHANNEL_PREFIX + requestId))
@@ -307,13 +310,17 @@ class MainActivity : ComponentActivity() {
                     output.use { out ->
                         val buffer = ByteArray(BUFFER_SIZE)
                         var sent = 0L
+                        runOnUiThread { status = "Trasferimento di ${track.name}: 0% · ${track.size} byte" }
                         while (true) {
                             val count = input.read(buffer)
                             if (count < 0) break
                             out.write(buffer, 0, count)
                             sent += count
                             val progress = sent
-                            runOnUiThread { status = "Audio remoto inviato: $progress byte di \${track.size}." }
+                            runOnUiThread {
+                                val percent = if (track.size > 0) (progress * 100 / track.size).toInt().coerceIn(0, 100) else 0
+                                status = "Trasferimento ${track.name}: $percent% · $progress / ${track.size} byte"
+                            }
                         }
                         out.flush()
                     }
@@ -321,7 +328,7 @@ class MainActivity : ComponentActivity() {
                 runOnUiThread { status = "Audio remoto inviato al Watch (cache temporanea)." }
             } catch (error: Exception) {
                 channel?.let { Wearable.getChannelClient(this).close(it) }
-                runOnUiThread { status = "Riproduzione remota fallita: \${error.cause?.localizedMessage ?: error.localizedMessage}" }
+                runOnUiThread { status = "Invio audio remoto fallito: ${error.cause?.localizedMessage ?: error.localizedMessage}" }
             }
         }
     }
