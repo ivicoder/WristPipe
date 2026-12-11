@@ -3,6 +3,7 @@ package app.wristpipe.phone
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
+import android.provider.DocumentsContract
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -26,6 +27,7 @@ import com.google.android.gms.wearable.MessageClient
 import com.google.android.gms.wearable.MessageEvent
 import com.google.android.gms.wearable.Wearable
 import org.json.JSONObject
+import org.json.JSONArray
 import java.io.InputStream
 import java.security.MessageDigest
 import java.util.UUID
@@ -36,6 +38,12 @@ private const val PONG_PATH = "/wristpipe/connection/pong"
 private const val OFFER_PATH = "/wristpipe/transfer/offer"
 private const val ACCEPT_PATH = "/wristpipe/transfer/accept"
 private const val CHANNEL_PREFIX = "/wristpipe/transfer/data/"
+private const val REMOTE_LIBRARY_REQUEST = "/wristpipe/remote/library/request"
+private const val REMOTE_LIBRARY_RESPONSE = "/wristpipe/remote/library/response"
+private const val REMOTE_PLAY_REQUEST = "/wristpipe/remote/play/request"
+private const val REMOTE_PLAY_READY = "/wristpipe/remote/play/ready"
+private const val REMOTE_CHANNEL_PREFIX = "/wristpipe/remote/play/data/"
+private const val MUSIC_TREE_PREF = "phone_music_tree_uri"
 private const val BUFFER_SIZE = 64 * 1024
 
 private data class PendingSend(
@@ -51,10 +59,25 @@ class MainActivity : ComponentActivity() {
     private var status by mutableStateOf("Seleziona un MP3 per inviarlo all'orologio.")
     private var listenerRegistered = false
     private var pendingSend: PendingSend? = null
+    private var musicTreeUri: Uri? = null
     private val executor = Executors.newSingleThreadExecutor()
 
     private val picker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) prepareTransfer(uri)
+    }
+
+    private val musicFolderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            try {
+                contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                musicTreeUri = uri
+                getSharedPreferences("wristpipe_phone", MODE_PRIVATE).edit().putString(MUSIC_TREE_PREF, uri.toString()).apply()
+                val count = listPhoneMusic().size
+                status = "Cartella musica collegata: $count MP3 disponibili sul telefono."
+            } catch (error: Exception) {
+                status = "Non posso accedere alla cartella: ${error.localizedMessage}"
+            }
+        }
     }
 
     private val channelCallback = object : ChannelClient.ChannelCallback() {
@@ -84,11 +107,14 @@ class MainActivity : ComponentActivity() {
             }
             PONG_PATH -> status = "Connessione bidirezionale verificata con l'orologio."
             ACCEPT_PATH -> handleAcceptance(event)
+            REMOTE_LIBRARY_REQUEST -> sendRemoteLibrary(event.sourceNodeId)
+            REMOTE_PLAY_REQUEST -> sendRemoteTrack(event.sourceNodeId, event.data)
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        musicTreeUri = getSharedPreferences("wristpipe_phone", MODE_PRIVATE).getString(MUSIC_TREE_PREF, null)?.let(Uri::parse)
         setContent {
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
@@ -100,8 +126,14 @@ class MainActivity : ComponentActivity() {
                         Text("WristPipe")
                         Text("Companion phone")
                         Text(status, modifier = Modifier.padding(vertical = 16.dp))
-                        Button(onClick = { picker.launch(arrayOf("audio/mpeg", "audio/*")) }) {
-                            Text("Scegli MP3 da inviare")
+                        Button(onClick = { musicFolderPicker.launch(musicTreeUri) }) {
+                            Text(if (musicTreeUri == null) "Collega cartella musica" else "Cambia cartella musica")
+                        }
+                        Button(onClick = { status = "Cartella telefono: ${listPhoneMusic().size} brani. Apri WristPipe sul Watch e scegli Musica telefono." }, modifier = Modifier.padding(top = 8.dp)) {
+                            Text("Aggiorna libreria telefono")
+                        }
+                        Button(onClick = { picker.launch(arrayOf("audio/mpeg", "audio/*")) }, modifier = Modifier.padding(top = 8.dp)) {
+                            Text("Scegli MP3 da inviare offline")
                         }
                         Button(onClick = ::sendPing, modifier = Modifier.padding(top = 8.dp)) {
                             Text("Verifica connessione")
@@ -202,6 +234,97 @@ class MainActivity : ComponentActivity() {
         contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
             if (cursor.moveToFirst()) cursor.getString(0) else null
         }
+
+    private data class PhoneMusicDocument(val id: String, val name: String, val size: Long, val uri: Uri)
+
+    private fun listPhoneMusic(): List<PhoneMusicDocument> {
+        val tree = musicTreeUri ?: return emptyList()
+        val rootId = DocumentsContract.getTreeDocumentId(tree)
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, rootId)
+        val projection = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_SIZE,
+            DocumentsContract.Document.COLUMN_MIME_TYPE
+        )
+        val found = mutableListOf<PhoneMusicDocument>()
+        contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+            val idCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+            val nameCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+            val sizeCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
+            val mimeCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+            while (cursor.moveToNext() && found.size < 120) {
+                val id = cursor.getString(idCol)
+                val name = cursor.getString(nameCol) ?: continue
+                val mime = if (mimeCol >= 0) cursor.getString(mimeCol) else null
+                if (!name.endsWith(".mp3", ignoreCase = true) && mime != "audio/mpeg") continue
+                val size = if (sizeCol >= 0 && !cursor.isNull(sizeCol)) cursor.getLong(sizeCol) else 0L
+                val documentUri = DocumentsContract.buildDocumentUriUsingTree(tree, id)
+                found.add(PhoneMusicDocument(id, name, size, documentUri))
+            }
+        }
+        return found.sortedBy { it.name.lowercase() }
+    }
+
+    private fun sendRemoteLibrary(nodeId: String) {
+        executor.execute {
+            try {
+                val tracks = listPhoneMusic()
+                val array = JSONArray()
+                tracks.forEach { track ->
+                    array.put(JSONObject().put("id", track.id).put("name", track.name).put("size", track.size))
+                }
+                val payload = JSONObject().put("version", 1).put("tracks", array)
+                    .toString().toByteArray(Charsets.UTF_8)
+                Wearable.getMessageClient(this).sendMessage(nodeId, REMOTE_LIBRARY_RESPONSE, payload)
+                    .addOnSuccessListener { status = "Libreria telefono inviata al Watch: \${tracks.size} MP3." }
+                    .addOnFailureListener { error -> status = "Invio libreria remota fallito: \${error.localizedMessage}" }
+            } catch (error: Exception) {
+                runOnUiThread { status = "Errore lettura cartella musica: \${error.localizedMessage}" }
+            }
+        }
+    }
+
+    private fun sendRemoteTrack(nodeId: String, data: ByteArray) {
+        val request = try { JSONObject(String(data, Charsets.UTF_8)) } catch (_: Exception) { return }
+        val documentId = request.optString("id")
+        val requestId = request.optString("requestId")
+        if (documentId.isBlank() || requestId.isBlank()) return
+        executor.execute {
+            var channel: ChannelClient.Channel? = null
+            try {
+                val track = listPhoneMusic().firstOrNull { it.id == documentId }
+                    ?: error("Il brano non è più disponibile nella cartella del telefono.")
+                val ready = JSONObject().put("requestId", requestId).put("name", track.name).put("size", track.size)
+                    .toString().toByteArray(Charsets.UTF_8)
+                Tasks.await(Wearable.getMessageClient(this).sendMessage(nodeId, REMOTE_PLAY_READY, ready))
+                val client = Wearable.getChannelClient(this)
+                channel = Tasks.await(client.openChannel(nodeId, REMOTE_CHANNEL_PREFIX + requestId))
+                    ?: error("Impossibile aprire il canale audio.")
+                val output = Tasks.await(client.getOutputStream(channel))
+                contentResolver.openInputStream(track.uri).use { input ->
+                    requireNotNull(input) { "File sorgente non leggibile." }
+                    output.use { out ->
+                        val buffer = ByteArray(BUFFER_SIZE)
+                        var sent = 0L
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            out.write(buffer, 0, count)
+                            sent += count
+                            val progress = sent
+                            runOnUiThread { status = "Audio remoto inviato: $progress byte di \${track.size}." }
+                        }
+                        out.flush()
+                    }
+                }
+                runOnUiThread { status = "Audio remoto inviato al Watch (cache temporanea)." }
+            } catch (error: Exception) {
+                channel?.let { Wearable.getChannelClient(this).close(it) }
+                runOnUiThread { status = "Riproduzione remota fallita: \${error.cause?.localizedMessage ?: error.localizedMessage}" }
+            }
+        }
+    }
 
     private fun handleAcceptance(event: MessageEvent) {
         val accepted = try { JSONObject(String(event.data, Charsets.UTF_8)) } catch (_: Exception) { return }
