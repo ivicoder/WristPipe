@@ -91,6 +91,12 @@ class PhoneWearableListenerService : WearableListenerService() {
         }
     }
 
+    override fun onDestroy() {
+        try { transferWakeLock?.let { if (it.isHeld) it.release() } } catch (_: Exception) { }
+        transferWakeLock = null
+        super.onDestroy()
+    }
+
     override fun onMessageReceived(event: MessageEvent) {
         when (event.path) {
             SERVICE_LIBRARY_REQUEST -> sendRemoteLibrary(event.sourceNodeId)
