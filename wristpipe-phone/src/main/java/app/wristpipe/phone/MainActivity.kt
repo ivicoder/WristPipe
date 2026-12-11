@@ -54,6 +54,8 @@ private const val REMOTE_PLAY_READY = "/wristpipe/remote/play/ready"
 private const val REMOTE_CHANNEL_PREFIX = "/wristpipe/remote/play/data/"
 private const val PLAYLIST_SYNC_PATH = "/wristpipe/playlist/sync"
 private const val PLAYLIST_REQUEST_PATH = "/wristpipe/playlist/request"
+private const val WATCH_LIBRARY_REQUEST_PATH = "/wristpipe/playlist/library/request"
+private const val WATCH_LIBRARY_RESPONSE_PATH = "/wristpipe/playlist/library/response"
 private const val MUSIC_TREE_PREF = "phone_music_tree_uri"
 private const val BUFFER_SIZE = 256 * 1024
 private const val PROGRESS_UPDATE_BYTES = 1024L * 1024L
@@ -76,6 +78,7 @@ class MainActivity : ComponentActivity() {
     private var playlistSummary by mutableStateOf("Nessuna playlist ancora sincronizzata.")
     private var playlistCount by mutableStateOf(0)
     private var phoneTracks by mutableStateOf<List<PhoneMusicDocument>>(emptyList())
+    private var watchTracks by mutableStateOf<List<PhoneMusicDocument>>(emptyList())
     private var playlistSelection by mutableStateOf<Set<String>>(emptySet())
     private var playlistNameInput by mutableStateOf("")
     private var playlistShuffle by mutableStateOf(false)
@@ -130,6 +133,7 @@ class MainActivity : ComponentActivity() {
             PONG_PATH -> status = "Connessione bidirezionale verificata con l'orologio."
             PLAYLIST_SYNC_PATH -> mergeIncomingPlaylists(event.data)
             PLAYLIST_REQUEST_PATH -> syncPlaylistsToWatch(event.sourceNodeId)
+            WATCH_LIBRARY_RESPONSE_PATH -> receiveWatchLibrary(event.data)
         }
     }
 
@@ -206,6 +210,24 @@ class MainActivity : ComponentActivity() {
                                 OutlinedButton(onClick = ::refreshPhoneTracks, modifier = Modifier.fillMaxWidth()) {
                                     Text("Aggiorna brani Phone")
                                 }
+                                Text("BRANI DEL WATCH", style = MaterialTheme.typography.titleSmall)
+                                watchTracks.forEach { track ->
+                                    val key = "watch:" + track.id
+                                    Row(Modifier.fillMaxWidth().clickable {
+                                        playlistSelection = if (playlistSelection.contains(key)) playlistSelection - key else playlistSelection + key
+                                    }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        androidx.compose.material3.Checkbox(checked = playlistSelection.contains(key),
+                                            onCheckedChange = { checked ->
+                                                playlistSelection = if (checked) playlistSelection + key else playlistSelection - key
+                                            })
+                                        Column(Modifier.weight(1f)) {
+                                            Text(track.name, style = MaterialTheme.typography.bodyMedium)
+                                            Text("Sul Watch · ${track.size} byte", style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
+                                }
+                                Text("BRANI DEL PHONE", style = MaterialTheme.typography.titleSmall)
                                 Text("${playlistSelection.size} brani selezionati", style = MaterialTheme.typography.labelMedium)
                                 phoneTracks.forEach { track ->
                                     Row(Modifier.fillMaxWidth().clickable {
@@ -283,6 +305,23 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun receiveWatchLibrary(data: ByteArray) {
+        try {
+            val root = JSONObject(String(data, Charsets.UTF_8))
+            val array = root.optJSONArray("tracks") ?: JSONArray()
+            val found = mutableListOf<PhoneMusicDocument>()
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i) ?: continue
+                found.add(PhoneMusicDocument(item.optString("id"), item.optString("name"),
+                    item.optLong("size"), Uri.EMPTY))
+            }
+            watchTracks = found
+            playlistStatus = "Libreria Watch aggiornata: ${found.size} brani."
+        } catch (error: Exception) {
+            playlistStatus = "Risposta libreria Watch non valida: ${error.localizedMessage}"
+        }
+    }
+
     private fun refreshPhoneTracks() {
         executor.execute {
             try {
@@ -340,6 +379,7 @@ class MainActivity : ComponentActivity() {
         Wearable.getNodeClient(this).connectedNodes.addOnSuccessListener { nodes ->
             nodes.forEach { node ->
                 Wearable.getMessageClient(this).sendMessage(node.id, PLAYLIST_REQUEST_PATH, byteArrayOf(1))
+                Wearable.getMessageClient(this).sendMessage(node.id, WATCH_LIBRARY_REQUEST_PATH, byteArrayOf(1))
             }
         }
     }
@@ -349,6 +389,10 @@ class MainActivity : ComponentActivity() {
         try {
             val existing = JSONArray(playlistsJson)
             val tracksArray = JSONArray()
+            watchTracks.filter { playlistSelection.contains("watch:" + it.id) }.forEach { track ->
+                tracksArray.put(JSONObject().put("source", "watch").put("id", track.id)
+                    .put("name", track.name).put("size", track.size))
+            }
             phoneTracks.filter { playlistSelection.contains(it.id) }.forEach { track ->
                 tracksArray.put(JSONObject().put("source", "phone").put("id", track.id)
                     .put("name", track.name).put("size", track.size))
