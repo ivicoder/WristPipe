@@ -794,10 +794,6 @@ class MainActivity : ComponentActivity() {
             require(remoteExpectedSize <= 0L || remoteReceivedBytes == remoteExpectedSize) {
                 "Ricezione incompleta: $remoteReceivedBytes di $remoteExpectedSize byte."
             }
-            val cacheKey = MessageDigest.getInstance("SHA-256")
-                .digest((remotePlayingId ?: requestId).toByteArray(Charsets.UTF_8))
-                .joinToString("") { "%02x".format(it) }
-            val safeExtension = File(remotePlayingName ?: "audio.mp3").extension.lowercase().takeIf { it in setOf("mp3", "m4a") } ?: "audio"
             val finalCache = File(cacheDir, "wristpipe_remote_" + cacheKey + "." + safeExtension)
             if (finalCache.exists()) finalCache.delete()
             if (!completedTemp.renameTo(finalCache)) {
