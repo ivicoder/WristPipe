@@ -1,6 +1,8 @@
 package app.wristpipe.phone
 
 import android.net.Uri
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
 import android.provider.DocumentsContract
 import com.google.android.gms.tasks.Tasks
 import com.google.android.gms.wearable.MessageEvent
@@ -17,7 +19,8 @@ private const val SERVICE_PLAY_READY = "/wristpipe/remote/play/ready"
 private const val SERVICE_PLAY_FAILED = "/wristpipe/remote/play/failed"
 private const val SERVICE_CHANNEL_PREFIX = "/wristpipe/remote/play/data/"
 private const val SERVICE_TREE_PREF = "phone_music_tree_uri"
-private const val SERVICE_BUFFER_SIZE = 256 * 1024
+private const val SERVICE_PLAYLIST_SYNC = "/wristpipe/playlist/sync"
+private const val SERVICE_BUFFER_SIZE = 512 * 1024
 
 /** Handles Data Layer requests independently of the companion Activity lifecycle. */
 class PhoneWearableListenerService : WearableListenerService() {
@@ -28,7 +31,19 @@ class PhoneWearableListenerService : WearableListenerService() {
         when (event.path) {
             SERVICE_LIBRARY_REQUEST -> sendRemoteLibrary(event.sourceNodeId)
             SERVICE_PLAY_REQUEST -> sendRemoteTrack(event.sourceNodeId, event.data)
+            SERVICE_PLAYLIST_SYNC -> savePlaylists(event.data)
             else -> super.onMessageReceived(event)
+        }
+    }
+
+    private fun savePlaylists(data: ByteArray) {
+        try {
+            val json = JSONObject(String(data, Charsets.UTF_8))
+            require(json.optJSONArray("playlists") != null) { "Formato playlist non valido." }
+            getSharedPreferences("wristpipe_phone", MODE_PRIVATE).edit()
+                .putString("wristpipe_playlists_json", json.toString()).apply()
+        } catch (_: Exception) {
+            // Invalid or incomplete playlist payloads are ignored; the Watch retains its local copy.
         }
     }
 
@@ -98,14 +113,16 @@ class PhoneWearableListenerService : WearableListenerService() {
             val client = Wearable.getChannelClient(this)
             channel = Tasks.await(client.openChannel(nodeId, SERVICE_CHANNEL_PREFIX + requestId))
                 ?: error("Impossibile aprire il canale verso il Watch.")
-            val output = Tasks.await(client.getOutputStream(channel))
-            contentResolver.openInputStream(track.uri).use { input ->
-                requireNotNull(input) { "Il telefono non riesce a leggere il file selezionato." }
+            val rawOutput = Tasks.await(client.getOutputStream(channel))
+            val output = BufferedOutputStream(rawOutput, SERVICE_BUFFER_SIZE)
+            contentResolver.openInputStream(track.uri).use { rawInput ->
+                val input = requireNotNull(rawInput) { "Il telefono non riesce a leggere il file selezionato." }
+                val bufferedInput = BufferedInputStream(input, SERVICE_BUFFER_SIZE)
                 output.use { out ->
                     val buffer = ByteArray(SERVICE_BUFFER_SIZE)
                     var sent = 0L
                     while (true) {
-                        val count = input.read(buffer)
+                        val count = bufferedInput.read(buffer)
                         if (count < 0) break
                         out.write(buffer, 0, count)
                         sent += count
