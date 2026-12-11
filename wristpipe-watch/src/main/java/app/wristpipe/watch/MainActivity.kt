@@ -860,6 +860,7 @@ class MainActivity : ComponentActivity() {
                 source = progressiveAudioSource
             }
             val activeSource = source ?: throw java.io.IOException("Sorgente audio non disponibile.")
+            activeSource.resumeAfterRetry()
             val offsetAtStart = activeSource.availableBytes()
             remoteReceivedBytes = offsetAtStart
 
@@ -912,7 +913,7 @@ class MainActivity : ComponentActivity() {
             }
         } catch (error: Exception) {
             if (requestId == pendingRemoteRequestId) {
-                source?.fail(error)
+                source?.pauseForRetry()
                 scheduleRemoteRetry(requestId, error.localizedMessage ?: "Canale audio interrotto.")
             } else {
                 temp?.let { try { it.delete() } catch (_: Exception) { } }
