@@ -195,6 +195,7 @@ class MainActivity : ComponentActivity() {
             REMOTE_PLAY_READY -> receiveRemotePlayReady(event.data)
             REMOTE_PLAY_FAILED -> receiveRemotePlayFailure(event.data)
             PLAYLIST_SYNC_PATH -> receivePlaylistSync(event.data)
+            "/wristpipe/playlist/request" -> sendWatchPlaylists(event.sourceNodeId)
             OFFER_PATH -> receiveOffer(event)
         }
     }
@@ -430,6 +431,25 @@ class MainActivity : ComponentActivity() {
                                     Column(Modifier.fillMaxWidth().padding(9.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                         Text("NOME PLAYLIST", fontSize = 9.sp, fontWeight = FontWeight.Bold)
                                         BasicTextField(value = playlistNameInput, onValueChange = { playlistNameInput = it },
+                                            singleLine = true,
+                                            textStyle = androidx.compose.ui.text.TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 10.sp),
+                                            decorationBox = { inner ->
+                                                if (playlistNameInput.isBlank()) Text("Es. Preferiti", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                inner()
+                                            })
+                                        Button(onClick = { playlistShuffle = !playlistShuffle }, modifier = Modifier.fillMaxWidth()) {
+                                            Text(if (playlistShuffle) "MODALITÀ: CASUALE" else "MODALITÀ: LINEARE", fontSize = 9.sp)
+                                        }
+                                        Text(if (playlistShuffle) "Ordine casuale a ogni avvio." else "Riproduzione nell'ordine della lista.",
+                                            fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                            item {
+                                Card(modifier = Modifier.fillMaxWidth()) {
+                                    Column(Modifier.fillMaxWidth().padding(9.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        Text("NOME PLAYLIST", fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                        BasicTextField(value = playlistNameInput, onValueChange = { playlistNameInput = it },
                                             singleLine = true, textStyle = androidx.compose.ui.text.TextStyle(
                                                 color = MaterialTheme.colorScheme.onSurface, fontSize = 10.sp),
                                             decorationBox = { inner ->
@@ -498,6 +518,25 @@ class MainActivity : ComponentActivity() {
                                             Text(track.name, fontSize = 9.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                             Text("Sul telefono · ${formatSize(track.size)}", fontSize = 8.sp,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
+                                }
+                            }
+                            if (savedPlaylists.isNotEmpty()) {
+                                item {
+                                    Text("PLAYLIST SALVATE", fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary)
+                                }
+                                items(savedPlaylists, key = { "saved-playlist-" + it.optString("id") }) { playlist ->
+                                    Card(onClick = { playSavedPlaylist(playlist) }, modifier = Modifier.fillMaxWidth()) {
+                                        Row(Modifier.fillMaxWidth().padding(9.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text(playlist.optString("name", "Playlist"), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                                val count = playlist.optJSONArray("tracks")?.length() ?: 0
+                                                Text("$count brani · " + if (playlist.optString("mode") == "shuffle") "Casuale" else "Lineare",
+                                                    fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                            Text("▶", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
                                         }
                                     }
                                 }
@@ -757,7 +796,7 @@ class MainActivity : ComponentActivity() {
     private fun pruneExpiredTemporaryCache() {
         val now = System.currentTimeMillis()
         temporaryCacheFiles().forEach { file ->
-            if (file != remoteTempFile && now - file.lastModified() > TEMP_CACHE_TTL_MS) {
+            if ((file != remoteTempFile || !isPlaying) && now - file.lastModified() > TEMP_CACHE_TTL_MS) {
                 try { file.delete() } catch (_: Exception) { }
             }
         }
@@ -828,6 +867,13 @@ class MainActivity : ComponentActivity() {
             val array = JSONArray(raw)
             (0 until array.length()).mapNotNull { array.optJSONObject(it) }
         } catch (_: Exception) { emptyList() }
+    }
+
+    private fun sendWatchPlaylists(nodeId: String) {
+        val raw = getSharedPreferences(PLAYLIST_PREFS, MODE_PRIVATE).getString(PLAYLIST_KEY, "[]") ?: "[]"
+        val payload = JSONObject().put("version", 1).put("playlists", JSONArray(raw))
+            .toString().toByteArray(Charsets.UTF_8)
+        Wearable.getMessageClient(this).sendMessage(nodeId, PLAYLIST_SYNC_PATH, payload)
     }
 
     private fun receivePlaylistSync(data: ByteArray) {
