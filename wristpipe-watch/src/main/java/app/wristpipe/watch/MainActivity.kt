@@ -194,7 +194,10 @@ class MainActivity : ComponentActivity() {
             REMOTE_LIBRARY_RESPONSE -> receiveRemoteLibrary(event.data)
             REMOTE_PLAY_READY -> receiveRemotePlayReady(event.data)
             REMOTE_PLAY_FAILED -> receiveRemotePlayFailure(event.data)
-            PLAYLIST_SYNC_PATH -> receivePlaylistSync(event.data)
+            PLAYLIST_SYNC_PATH -> {
+                receivePlaylistSync(event.data)
+                runOnUiThread { sendWatchPlaylists(event.sourceNodeId) }
+            }
             "/wristpipe/playlist/request" -> sendWatchPlaylists(event.sourceNodeId)
             OFFER_PATH -> receiveOffer(event)
         }
