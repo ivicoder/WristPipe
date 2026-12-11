@@ -67,6 +67,8 @@ class MainActivity : ComponentActivity() {
     private var listenerRegistered = false
     private var pendingSend: PendingSend? = null
     private var musicTreeUri: Uri? = null
+    private var playlistSummary by mutableStateOf("Nessuna playlist ancora sincronizzata.")
+    private var playlistCount by mutableStateOf(0)
     private val executor = Executors.newSingleThreadExecutor()
 
     private val picker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -120,6 +122,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         musicTreeUri = getSharedPreferences("wristpipe_phone", MODE_PRIVATE).getString(MUSIC_TREE_PREF, null)?.let(Uri::parse)
+        refreshPlaylists()
         setContent {
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -166,6 +169,18 @@ class MainActivity : ComponentActivity() {
                         }
                         Card(modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("PLAYLIST DEL WATCH", style = MaterialTheme.typography.titleMedium)
+                                Text("$playlistCount playlist sincronizzate", style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary)
+                                Text(playlistSummary, style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                OutlinedButton(onClick = ::refreshPlaylists, modifier = Modifier.fillMaxWidth()) {
+                                    Text("Aggiorna playlist")
+                                }
+                            }
+                        }
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("STATO", style = MaterialTheme.typography.titleMedium)
                                 Text(status, style = MaterialTheme.typography.bodyMedium)
                                 OutlinedButton(onClick = ::sendPing, modifier = Modifier.fillMaxWidth()) {
@@ -179,6 +194,41 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshPlaylists()
+    }
+
+    private fun refreshPlaylists() {
+        try {
+            val raw = getSharedPreferences("wristpipe_phone", MODE_PRIVATE)
+                .getString("wristpipe_playlists_json", null)
+            if (raw.isNullOrBlank()) {
+                playlistCount = 0
+                playlistSummary = "Crea una playlist dal Watch: comparirà qui automaticamente."
+                return
+            }
+            val root = JSONObject(raw)
+            val playlists = root.optJSONArray("playlists") ?: JSONArray()
+            playlistCount = playlists.length()
+            val lines = mutableListOf<String>()
+            for (i in 0 until playlists.length()) {
+                val playlist = playlists.optJSONObject(i) ?: continue
+                val songs = playlist.optJSONArray("tracks") ?: JSONArray()
+                lines.add("• " + playlist.optString("name", "Playlist") + " (" + songs.length() + " brani)")
+                for (j in 0 until songs.length()) {
+                    val song = songs.optJSONObject(j) ?: continue
+                    val source = if (song.optString("source") == "phone") "Phone" else "Watch"
+                    lines.add("   $source · " + song.optString("name"))
+                }
+            }
+            playlistSummary = if (lines.isEmpty()) "Nessuna playlist ancora sincronizzata." else lines.joinToString("\n")
+        } catch (_: Exception) {
+            playlistCount = 0
+            playlistSummary = "Non riesco a leggere le playlist sincronizzate."
         }
     }
 
