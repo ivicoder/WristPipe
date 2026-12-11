@@ -611,8 +611,7 @@ class MainActivity : ComponentActivity() {
             Wearable.getNodeClient(this).connectedNodes.addOnSuccessListener { nodes ->
                 if (nodes.isNotEmpty()) {
                     Wearable.getMessageClient(this).sendMessage(
-                        nodes.first().id, PLAYLIST_SYNC_PATH, root.toString().toByteArray(Charsets.UTF_8),
-                        MessageClient.SEND_MESSAGE_PRIORITY_HIGH
+                        nodes.first().id, PLAYLIST_SYNC_PATH, root.toString().toByteArray(Charsets.UTF_8)
                     ).addOnSuccessListener {
                         playlistStatus = "$playlistName salvata e sincronizzata con il telefono."
                         playlistSelection = emptySet()
@@ -690,7 +689,7 @@ class MainActivity : ComponentActivity() {
         Wearable.getNodeClient(this).connectedNodes.addOnSuccessListener { nodes ->
             if (nodes.isEmpty()) { status = "Telefono non collegato."; return@addOnSuccessListener }
             val payload = JSONObject().put("id", track.id).put("requestId", requestId).toString().toByteArray(Charsets.UTF_8)
-            Wearable.getMessageClient(this).sendMessage(nodes.first().id, REMOTE_PLAY_REQUEST, payload, MessageClient.SEND_MESSAGE_PRIORITY_HIGH)
+            Wearable.getMessageClient(this).sendMessage(nodes.first().id, REMOTE_PLAY_REQUEST, payload)
                 .addOnSuccessListener { status = "Avvio trasferimento audio temporaneo…" }
                 .addOnFailureListener { error ->
                     clearRemoteRequestTimeout()
@@ -759,7 +758,6 @@ class MainActivity : ComponentActivity() {
                 .digest((remotePlayingId ?: requestId).toByteArray(Charsets.UTF_8))
                 .joinToString("") { "%02x".format(it) }
             temp = File(cacheDir, "wristpipe_remote_" + cacheKey + "." + safeExtension + ".part")
-            val finalCache = File(cacheDir, "wristpipe_remote_" + cacheKey + "." + safeExtension)
             BufferedOutputStream(FileOutputStream(temp), BUFFER_SIZE).use { output ->
                 val buffer = ByteArray(BUFFER_SIZE)
                 var lastReportedBytes = 0L
