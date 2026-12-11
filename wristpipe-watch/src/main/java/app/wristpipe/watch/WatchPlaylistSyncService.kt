@@ -10,6 +10,8 @@ private const val WATCH_PLAYLIST_SYNC_PATH = "/wristpipe/playlist/sync"
 private const val WATCH_PLAYLIST_REQUEST_PATH = "/wristpipe/playlist/request"
 private const val WATCH_PLAYLIST_PREFS = "wristpipe_playlists"
 private const val WATCH_PLAYLIST_KEY = "items"
+private const val WATCH_LIBRARY_REQUEST_PATH = "/wristpipe/playlist/library/request"
+private const val WATCH_LIBRARY_RESPONSE_PATH = "/wristpipe/playlist/library/response"
 
 /** Keeps playlist synchronization available even when the Watch app UI is not open. */
 class WatchPlaylistSyncService : WearableListenerService() {
@@ -17,6 +19,7 @@ class WatchPlaylistSyncService : WearableListenerService() {
         when (event.path) {
             WATCH_PLAYLIST_SYNC_PATH -> mergePlaylists(event.data)
             WATCH_PLAYLIST_REQUEST_PATH -> sendPlaylists(event.sourceNodeId)
+            WATCH_LIBRARY_REQUEST_PATH -> sendWatchLibrary(event.sourceNodeId)
             else -> super.onMessageReceived(event)
         }
     }
@@ -39,6 +42,23 @@ class WatchPlaylistSyncService : WearableListenerService() {
             prefs.edit().putString(WATCH_PLAYLIST_KEY, combined.toString()).apply()
         } catch (_: Exception) {
             // Keep the last valid local playlist set if a payload is malformed.
+        }
+    }
+
+    private fun sendWatchLibrary(nodeId: String) {
+        try {
+            val library = java.io.File(filesDir, "music")
+            val tracks = org.json.JSONArray()
+            library.listFiles()?.filter { file ->
+                file.isFile && file.extension.lowercase() in setOf("mp3", "m4a")
+            }?.sortedBy { it.name.lowercase() }?.forEach { file ->
+                tracks.put(JSONObject().put("id", file.name).put("name", file.name).put("size", file.length()))
+            }
+            val payload = JSONObject().put("version", 1).put("tracks", tracks)
+                .toString().toByteArray(Charsets.UTF_8)
+            Wearable.getMessageClient(this).sendMessage(nodeId, WATCH_LIBRARY_RESPONSE_PATH, payload)
+        } catch (_: Exception) {
+            // Keep the existing phone-side library view if the watch library cannot be read.
         }
     }
 
