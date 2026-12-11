@@ -15,6 +15,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.Image
@@ -51,6 +52,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.input.rotary.onRotaryScrollEvent
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -340,7 +342,23 @@ class MainActivity : ComponentActivity() {
                                     maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                             }
                         }
-                        1 -> Box(Modifier.fillMaxSize()) {
+                        1 -> Box(Modifier.fillMaxSize().pointerInput(currentPage) {
+                            var horizontalDrag = 0f
+                            detectHorizontalDragGestures(
+                                onHorizontalDrag = { change, dragAmount ->
+                                    change.consume()
+                                    horizontalDrag += dragAmount
+                                },
+                                onDragEnd = {
+                                    if (horizontalDrag > 38.dp.toPx()) {
+                                        refreshLibrary()
+                                        requestRemoteLibrary()
+                                        navigateTo(4)
+                                    }
+                                    horizontalDrag = 0f
+                                }
+                            )
+                        }) {
                             val art = albumArt
                             if (art != null) {
                                 Image(bitmap = art, contentDescription = null,
@@ -363,10 +381,10 @@ class MainActivity : ComponentActivity() {
                                     }
                                     Text("WRISTPIPE", fontSize = 9.sp, fontWeight = FontWeight.Bold,
                                         color = Color(0xFF72CFFF))
-                                    Box(Modifier.size(18.dp).clip(CircleShape).background(Color(0xFF167EBB))
+                                    Box(Modifier.size(28.dp).clip(CircleShape).background(Color(0xFF167EBB))
                                         .clickable { refreshLibrary(); requestRemoteLibrary(); navigateTo(4) },
                                         contentAlignment = Alignment.Center) {
-                                        Text("+", fontSize = 18.sp, color = Color.White)
+                                        Text("+", fontSize = 17.sp, color = Color.White)
                                     }
                                 }
                                 Box(Modifier.size(42.dp).clip(RoundedCornerShape(11.dp))
@@ -390,39 +408,37 @@ class MainActivity : ComponentActivity() {
                                         overflow = TextOverflow.Ellipsis,
                                         textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                 }
-                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Box(Modifier.size(28.dp).clip(CircleShape).background(Color(0x553F5D9C))
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.size(30.dp).clip(CircleShape).background(Color(0x553F5D9C))
                                         .clickable(enabled = playerPrepared) { playPrevious() }, contentAlignment = Alignment.Center) {
                                         Text("|◀", fontSize = 11.sp, color = Color.White)
                                     }
-                                    Box(Modifier.size(36.dp).clip(CircleShape)
+                                    Box(Modifier.size(40.dp).clip(CircleShape)
                                         .background(Brush.linearGradient(listOf(Color(0xFF667FE0), Color(0xFF9D78E8))))
                                         .clickable(enabled = playerPrepared) { toggleCurrentPlayback() }, contentAlignment = Alignment.Center) {
                                         Text(if (isPlaying) "Ⅱ" else "▶", fontSize = 18.sp, color = Color.White)
                                     }
-                                    Box(Modifier.size(32.dp).clip(CircleShape).background(Color(0x553F5D9C))
+                                    Box(Modifier.size(30.dp).clip(CircleShape).background(Color(0x553F5D9C))
                                         .clickable(enabled = if (remotePlayingName != null) remoteTracks.isNotEmpty() else tracks.isNotEmpty()) { playNext() },
                                         contentAlignment = Alignment.Center) {
                                         Text("▶|", fontSize = 11.sp, color = Color.White)
                                     }
                                 }
-                                Box(Modifier.clip(RoundedCornerShape(20.dp))
-                                    .background(if (shuffleEnabled) Color(0xFF247C67) else Color(0x553F5D9C))
-                                    .clickable { shuffleEnabled = !shuffleEnabled }
-                                    .padding(horizontal = 10.dp, vertical = 3.dp),
+                                Box(Modifier.size(30.dp).clip(CircleShape)
+                                    .background(if (shuffleEnabled) Color(0xFF168B68) else Color(0x553F5D9C))
+                                    .clickable { shuffleEnabled = !shuffleEnabled },
                                     contentAlignment = Alignment.Center) {
-                                    Text(if (shuffleEnabled) "⤨ CASUALE ON" else "⤨ CASUALE OFF",
-                                        fontSize = 6.sp, color = Color.White, fontWeight = FontWeight.Bold)
+                                    Text("🔀", fontSize = 16.sp, color = Color.White)
                                 }
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    horizontalArrangement = Arrangement.Center) {
                                     Text("VOL", fontSize = 7.sp, color = Color(0xFF78CFFF), fontWeight = FontWeight.Bold)
-                                    Box(Modifier.size(22.dp).clip(CircleShape).background(Color(0x553F5D9C))
+                                    Box(Modifier.size(20.dp).clip(CircleShape).background(Color(0x553F5D9C))
                                         .clickable { adjustVolume(-1) }, contentAlignment = Alignment.Center) {
                                         Text("−", fontSize = 13.sp, color = Color.White)
                                     }
                                     Text("$volumePercent%", fontSize = 6.sp, color = Color(0xFFD4DDF5))
-                                    Box(Modifier.size(22.dp).clip(CircleShape).background(Color(0xFF167EBB))
+                                    Box(Modifier.size(20.dp).clip(CircleShape).background(Color(0xFF167EBB))
                                         .clickable { adjustVolume(1) }, contentAlignment = Alignment.Center) {
                                         Text("+", fontSize = 13.sp, color = Color.White)
                                     }
