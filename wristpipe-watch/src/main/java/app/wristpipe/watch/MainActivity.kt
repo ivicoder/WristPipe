@@ -1618,6 +1618,10 @@ class MainActivity : ComponentActivity() {
         resumeAfterFocusGain = false
         ducked = false
         playingName = null
+        remotePlayingName = null
+        remotePlayingId = null
+        remoteExpectedSize = 0L
+        remoteReceivedBytes = 0L
         artistName = null
         albumName = null
         albumArt = null
