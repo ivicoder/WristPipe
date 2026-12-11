@@ -890,6 +890,11 @@ class MainActivity : ComponentActivity() {
             merged.values.forEach { combined.put(it) }
             prefs.edit().putString(PLAYLIST_KEY, combined.toString()).apply()
             refreshSavedPlaylists()
+            val reply = JSONObject().put("version", 1).put("playlists", combined)
+                .toString().toByteArray(Charsets.UTF_8)
+            Wearable.getNodeClient(this).connectedNodes.addOnSuccessListener { nodes ->
+                nodes.firstOrNull()?.let { Wearable.getMessageClient(this).sendMessage(it.id, PLAYLIST_SYNC_PATH, reply) }
+            }
             status = "Playlist sincronizzate dal telefono: ${incoming.length()} ricevute."
         } catch (error: Exception) {
             status = "Sincronizzazione playlist non valida: ${error.localizedMessage}"
@@ -973,6 +978,9 @@ class MainActivity : ComponentActivity() {
             val root = JSONObject().put("version", 1).put("playlists", existing)
             prefs.edit().putString(PLAYLIST_KEY, existing.toString()).apply()
             refreshSavedPlaylists()
+            playlistSelection = emptySet()
+            playlistNameInput = ""
+            playlistShuffle = false
             Wearable.getNodeClient(this).connectedNodes.addOnSuccessListener { nodes ->
                 if (nodes.isNotEmpty()) {
                     Wearable.getMessageClient(this).sendMessage(
