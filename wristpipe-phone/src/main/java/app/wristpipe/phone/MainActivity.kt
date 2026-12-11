@@ -115,7 +115,6 @@ class MainActivity : ComponentActivity() {
                     .addOnFailureListener { error -> status = "Errore ping: ${error.localizedMessage}" }
             }
             PONG_PATH -> status = "Connessione bidirezionale verificata con l'orologio."
-            ACCEPT_PATH -> handleAcceptance(event)
         }
     }
 
@@ -302,6 +301,16 @@ class MainActivity : ComponentActivity() {
                     val node = nodes.first()
                     val transfer = PendingSend(UUID.randomUUID().toString(), uri, node.id, name, size, sha)
                     pendingSend = transfer
+                    getSharedPreferences("wristpipe_phone", MODE_PRIVATE).edit()
+                        .putString("pending_offline_transfer", JSONObject()
+                            .put("id", transfer.id)
+                            .put("uri", transfer.uri.toString())
+                            .put("nodeId", transfer.nodeId)
+                            .put("name", transfer.name)
+                            .put("size", transfer.size)
+                            .put("sha256", transfer.sha256)
+                            .toString())
+                        .apply()
                     val offer = JSONObject()
                         .put("version", 1)
                         .put("id", transfer.id)
