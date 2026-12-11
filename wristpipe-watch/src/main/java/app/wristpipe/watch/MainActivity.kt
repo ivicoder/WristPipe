@@ -670,7 +670,8 @@ class MainActivity : ComponentActivity() {
             status = "Libreria telefono aggiornata: " + found.size + " brani."
             if (returnToPlaylistAfterLibrary) {
                 returnToPlaylistAfterLibrary = false
-                navigateTo(4)
+                if (pageHistory.lastOrNull() == 4) pageHistory.removeAt(pageHistory.lastIndex)
+                currentPage = 4
             }
         } catch (error: Exception) {
             status = "Risposta libreria telefono non valida: " + error.localizedMessage
