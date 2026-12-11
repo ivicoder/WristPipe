@@ -35,7 +35,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.runtime.getValue
@@ -235,11 +237,27 @@ class MainActivity : ComponentActivity() {
         refreshTemporaryCacheInfo()
         updateVolumeLabel()
         setContent {
-            MaterialTheme {
+            MaterialTheme(
+                colorScheme = androidx.wear.compose.material3.darkColorScheme(
+                    primary = Color(0xFF9AAEFF),
+                    onPrimary = Color(0xFF10172B),
+                    secondary = Color(0xFFB7A7FF),
+                    onSecondary = Color(0xFF171329),
+                    tertiary = Color(0xFF65D7F2),
+                    background = Color(0xFF070B16),
+                    onBackground = Color(0xFFF4F6FF),
+                    surface = Color(0xE8172033),
+                    onSurface = Color(0xFFF4F6FF),
+                    surfaceVariant = Color(0xCC202B43),
+                    onSurfaceVariant = Color(0xFFB6C0D8),
+                    error = Color(0xFFFF7185)
+                )
+            ) {
                 BackHandler(enabled = currentPage != 0) { goBack() }
                 LaunchedEffect(Unit) { rotaryFocusRequester.requestFocus() }
                 Box(
                     modifier = Modifier.fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background)
                         .focusRequester(rotaryFocusRequester)
                         .onRotaryScrollEvent { event ->
                             if (currentPage != 1) return@onRotaryScrollEvent false
@@ -319,100 +337,103 @@ class MainActivity : ComponentActivity() {
                                     maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                             }
                         }
-                        1 -> LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 10.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            item {
-                                Card(onClick = { goBack() }) {
-                                    Text("‹", modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp), fontSize = 16.sp)
-                                }
+                        1 -> Box(modifier = Modifier.fillMaxSize()) {
+                            val art = albumArt
+                            if (art != null) {
+                                Image(bitmap = art, contentDescription = null,
+                                    modifier = Modifier.fillMaxSize().graphicsLayer {
+                                        alpha = 0.28f
+                                        scaleX = 1.22f
+                                        scaleY = 1.22f
+                                    }, contentScale = ContentScale.Crop)
                             }
-                            item {
-                                Box(Modifier.size(78.dp).clip(RoundedCornerShape(18.dp))
-                                    .background(Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary))),
+                            Box(Modifier.fillMaxSize().background(
+                                Brush.verticalGradient(listOf(Color(0xB8070B16), Color(0xE8070B16), Color(0xF5070B16)))
+                            ))
+                            Column(
+                                modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 7.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.SpaceEvenly
+                            ) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically) {
+                                    Button(onClick = { goBack() }) { Text("‹", fontSize = 20.sp) }
+                                    Text("WRISTPIPE", fontSize = 9.sp, fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary)
+                                    Text("$volumePercent%", fontSize = 9.sp, fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    verticalAlignment = Alignment.CenterVertically) {
+                                    Text("◖))", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+                                    Slider(value = volumePercent.toFloat(),
+                                        onValueChange = { applyVolumePercent(it.roundToInt()) },
+                                        steps = 0, valueRange = 0f..100f, modifier = Modifier.weight(1f))
+                                    Button(onClick = { adjustVolume(1) }) { Text("+", fontSize = 12.sp) }
+                                }
+                                Box(Modifier.size(94.dp).clip(RoundedCornerShape(22.dp))
+                                    .background(Brush.linearGradient(listOf(Color(0xFF647BCE), Color(0xFFB18BFF), Color(0xFF38B9D7)))),
                                     contentAlignment = Alignment.Center) {
-                                    val art = albumArt
                                     if (art != null) Image(bitmap = art, contentDescription = "Copertina album",
                                         modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                                    else Text("♫", fontSize = 36.sp, color = MaterialTheme.colorScheme.onPrimary)
+                                    else Text("♫", fontSize = 43.sp, color = Color.White)
                                 }
-                            }
-                            item {
-                                Text(selectedTrack?.name ?: remotePlayingName ?: "Nessun brano selezionato", fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                                    maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                                Text(artistName ?: if (selectedTrack != null) (albumName ?: "Artista non indicato") else if (remotePlayingName != null) "Dal telefono · cache temporanea" else "Scegli un brano dalla libreria",
-                                    fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                                Text(if (isPlaying) "IN RIPRODUZIONE" else if (playerPrepared) "IN PAUSA" else "PRONTO",
-                                    fontSize = 8.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-                            }
-                            item {
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Button(onClick = ::playPrevious, enabled = playerPrepared) { Text("|◀", fontSize = 13.sp) }
-                                    Button(onClick = ::toggleCurrentPlayback, enabled = playerPrepared) { Text(if (isPlaying) "Ⅱ" else "▶", fontSize = 17.sp) }
-                                    Button(onClick = ::playNext, enabled = if (remotePlayingName != null) remoteTracks.isNotEmpty() else tracks.isNotEmpty()) { Text("▶|", fontSize = 13.sp) }
+                                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text(selectedTrack?.name ?: remotePlayingName ?: "Nessun brano selezionato",
+                                        fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                    Text(artistName ?: if (selectedTrack != null) (albumName ?: "Artista non indicato")
+                                        else if (remotePlayingName != null) "Dal telefono · cache temporanea"
+                                        else "Scegli un brano dalla libreria",
+                                        fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                    Text(if (isPlaying) "IN RIPRODUZIONE" else if (playerPrepared) "IN PAUSA" else "PRONTO",
+                                        fontSize = 8.sp, color = MaterialTheme.colorScheme.tertiary,
+                                        fontWeight = FontWeight.SemiBold)
                                 }
-                            }
-                            item {
-                                Card(modifier = Modifier.fillMaxWidth()) {
-                                    Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                            Text("VOLUME", fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                                            Text("$volumePercent%", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                                        }
-                                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                            Button(onClick = { adjustVolume(-1) }) { Text("−", fontSize = 12.sp) }
-                                            Slider(value = volumePercent.toFloat(), onValueChange = { applyVolumePercent(it.roundToInt()) },
-                                                steps = 0, valueRange = 0f..100f, modifier = Modifier.weight(1f))
-                                            Button(onClick = { adjustVolume(1) }) { Text("+", fontSize = 12.sp) }
-                                        }
-                                        Text("Regola anche con la corona", fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Row(horizontalArrangement = Arrangement.spacedBy(13.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Button(onClick = ::playPrevious, enabled = playerPrepared) { Text("|◀", fontSize = 14.sp) }
+                                    Button(onClick = ::toggleCurrentPlayback, enabled = playerPrepared) {
+                                        Text(if (isPlaying) "Ⅱ" else "▶", fontSize = 20.sp)
+                                    }
+                                    Button(onClick = ::playNext,
+                                        enabled = if (remotePlayingName != null) remoteTracks.isNotEmpty() else tracks.isNotEmpty()) {
+                                        Text("▶|", fontSize = 14.sp)
                                     }
                                 }
-                            }
-                            item {
-                                Card(onClick = { navigateTo(2); refreshLibrary() }, modifier = Modifier.fillMaxWidth()) {
-                                    Text("LISTA WATCH  ·  BRANI OFFLINE",
-                                        modifier = Modifier.fillMaxWidth().padding(11.dp), fontSize = 10.sp, fontWeight = FontWeight.Bold,
-                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically) {
+                                    Button(onClick = { navigateTo(2); refreshLibrary() }, modifier = Modifier.weight(1f)) {
+                                        Text("♫  BRANI", fontSize = 8.sp)
+                                    }
+                                    Button(onClick = {
+                                        playlistSelection = emptySet()
+                                        playlistStatus = "Seleziona brani dalle due librerie."
+                                        navigateTo(4)
+                                    }, modifier = Modifier.weight(1f)) { Text("☷  PLAYLIST", fontSize = 8.sp) }
                                 }
-                            }
-                            item {
-                                Card(onClick = { navigateTo(3); requestRemoteLibrary() }, modifier = Modifier.fillMaxWidth()) {
-                                    Text("LISTA PHONE  ·  BRANI SUL TELEFONO",
-                                        modifier = Modifier.fillMaxWidth().padding(11.dp), fontSize = 10.sp, fontWeight = FontWeight.Bold,
-                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                                }
-                            }
-                            item {
-                                Card(onClick = { playlistSelection = emptySet(); playlistStatus = "Seleziona brani dalle due librerie."; navigateTo(4) },
-                                    modifier = Modifier.fillMaxWidth()) {
-                                    Text("＋  CREA PLAYLIST",
-                                        modifier = Modifier.fillMaxWidth().padding(11.dp), fontSize = 10.sp, fontWeight = FontWeight.Bold,
-                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                                }
-                            }
-                            if (cacheSavePromptVisible && pendingSaveCacheFile != null) {
-                                item {
+                                if (cacheSavePromptVisible && pendingSaveCacheFile != null) {
                                     Card(modifier = Modifier.fillMaxWidth()) {
-                                        Column(Modifier.fillMaxWidth().padding(9.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                            Text("BRANO COMPLETATO", fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                                            Text("Vuoi salvarlo nella libreria offline del Watch? Se scegli No, resterà nella cache temporanea per un massimo di 24 ore.",
-                                                fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp),
+                                            verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                            Text("BRANO COMPLETATO · SALVARE OFFLINE?", fontSize = 8.sp, fontWeight = FontWeight.Bold)
                                             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                                Button(onClick = ::saveCachedRemoteToLibrary, modifier = Modifier.weight(1f)) { Text("SALVA", fontSize = 8.sp) }
-                                                Button(onClick = ::dismissCacheSavePrompt, modifier = Modifier.weight(1f)) { Text("NO, GRAZIE", fontSize = 8.sp) }
+                                                Button(onClick = ::saveCachedRemoteToLibrary, modifier = Modifier.weight(1f)) {
+                                                    Text("SALVA", fontSize = 8.sp)
+                                                }
+                                                Button(onClick = ::dismissCacheSavePrompt, modifier = Modifier.weight(1f)) {
+                                                    Text("DOPO", fontSize = 8.sp)
+                                                }
                                             }
                                         }
                                     }
                                 }
-                            }
-                            item {
-                                Text(status, fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                Text(status, fontSize = 7.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                             }
                         }
                         4 -> LazyColumn(
@@ -592,37 +613,99 @@ class MainActivity : ComponentActivity() {
                         }
                         5 -> LazyColumn(
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 20.dp),
+                            contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 12.dp, bottom = 20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(9.dp)
+                        ) {
+                            item {
+                                Card(onClick = { goBack() }) {
+                                    Text("‹  INDIETRO", modifier = Modifier.padding(horizontal = 13.dp, vertical = 6.dp), fontSize = 9.sp)
+                                }
+                                Text("GESTIONE SPAZIO", fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary)
+                            }
+                            item {
+                                Card(onClick = { refreshTemporaryCacheInfo(); navigateTo(6) }, modifier = Modifier.fillMaxWidth()) {
+                                    Row(Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically) {
+                                        Text("◷", fontSize = 20.sp, color = MaterialTheme.colorScheme.primary)
+                                        Column(Modifier.weight(1f).padding(start = 9.dp)) {
+                                            Text("CACHE TEMPORANEA", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                            Text("File temporanei · ${formatSize(temporaryCacheSize)} occupati · Apri elenco",
+                                                fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        }
+                                        Text("›", fontSize = 17.sp, color = MaterialTheme.colorScheme.primary)
+                                    }
+                                }
+                            }
+                            item {
+                                Card(onClick = { showClearCacheConfirmation = true }, modifier = Modifier.fillMaxWidth()) {
+                                    Row(Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically) {
+                                        Text("⌫", fontSize = 18.sp, color = MaterialTheme.colorScheme.error)
+                                        Column(Modifier.weight(1f).padding(start = 9.dp)) {
+                                            Text("SVUOTA CACHE", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                            Text("Libera spazio senza eliminare i brani offline",
+                                                fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        Text("›", fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                            if (showClearCacheConfirmation) {
+                                item {
+                                    Card(modifier = Modifier.fillMaxWidth()) {
+                                        Column(Modifier.fillMaxWidth().padding(9.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                            Text("Confermi di svuotare la cache temporanea?", fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+                                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                Button(onClick = ::clearTemporaryCache, modifier = Modifier.weight(1f)) {
+                                                    Text("CONFERMA", fontSize = 8.sp)
+                                                }
+                                                Button(onClick = { showClearCacheConfirmation = false }, modifier = Modifier.weight(1f)) {
+                                                    Text("ANNULLA", fontSize = 8.sp)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            item {
+                                Text(status, fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            }
+                        }
+                        6 -> LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 10.dp, bottom = 20.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(7.dp)
                         ) {
                             item {
                                 Card(onClick = { goBack() }) {
-                                    Text("‹ INDIETRO", modifier = Modifier.padding(horizontal = 13.dp, vertical = 6.dp), fontSize = 9.sp)
+                                    Text("‹  INDIETRO", modifier = Modifier.padding(horizontal = 13.dp, vertical = 6.dp), fontSize = 9.sp)
                                 }
-                                Text("ALTRO", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                Text("CACHE TEMPORANEA", fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary)
+                                Text("I file scadono automaticamente dopo 24 ore",
+                                    fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            item {
-                                Card(modifier = Modifier.fillMaxWidth()) {
-                                    Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Text("CACHE TEMPORANEA", fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                        Text("Spazio attualmente occupato: ${formatSize(temporaryCacheSize)}",
-                                            fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        Text("Serve a conservare temporaneamente i file riprodotti dal telefono. Svuotarla libera spazio sul Watch; non elimina i brani salvati nella libreria offline.",
-                                            fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            lineHeight = 11.sp)
-                                    }
-                                }
-                            }
-                            if (temporaryCacheFiles().isEmpty()) {
+                            val cacheFiles = temporaryCacheFiles()
+                            if (cacheFiles.isEmpty()) {
                                 item {
                                     Card(modifier = Modifier.fillMaxWidth()) {
-                                        Text("Nessun file nella cache temporanea.", modifier = Modifier.padding(10.dp),
-                                            fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Column(Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Text("◷", fontSize = 26.sp, color = MaterialTheme.colorScheme.primary)
+                                            Text("Cache vuota", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                            Text("I brani riprodotti dal telefono compariranno qui.",
+                                                fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                        }
                                     }
                                 }
                             } else {
-                                items(temporaryCacheFiles(), key = { it.name }) { cacheFile ->
+                                items(cacheFiles, key = { it.name }) { cacheFile ->
                                     val cacheName = temporaryCacheDisplayName(cacheFile)
                                     val remainingHours = ((TEMP_CACHE_TTL_MS - (System.currentTimeMillis() - cacheFile.lastModified()))
                                         .coerceAtLeast(0L) / 3_600_000L)
@@ -647,36 +730,8 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             item {
-                                Card(onClick = { showClearCacheConfirmation = true }, modifier = Modifier.fillMaxWidth()) {
-                                    Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 9.dp),
-                                        verticalAlignment = Alignment.CenterVertically) {
-                                        Text("⌫", fontSize = 16.sp, color = MaterialTheme.colorScheme.error)
-                                        Text("SVUOTA CACHE", modifier = Modifier.weight(1f).padding(start = 9.dp),
-                                            fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                        Text("›", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
-                                }
-                            }
-                            if (showClearCacheConfirmation) {
-                                item {
-                                    Card(modifier = Modifier.fillMaxWidth()) {
-                                        Column(Modifier.fillMaxWidth().padding(9.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                            Text("Confermi di svuotare la cache temporanea?", fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
-                                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                Button(onClick = ::clearTemporaryCache, modifier = Modifier.weight(1f)) {
-                                                    Text("Conferma", fontSize = 9.sp)
-                                                }
-                                                Button(onClick = { showClearCacheConfirmation = false }, modifier = Modifier.weight(1f)) {
-                                                    Text("Annulla", fontSize = 9.sp)
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            item {
-                                Text(status, fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 3, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                Text("Spazio occupato: ${formatSize(temporaryCacheSize)}", fontSize = 8.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                         else -> LazyColumn(
