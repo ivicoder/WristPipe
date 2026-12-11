@@ -7,6 +7,8 @@ import android.media.MediaPlayer
 import android.media.MediaMetadataRetriever
 import android.graphics.BitmapFactory
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -75,6 +77,7 @@ private const val REMOTE_LIBRARY_REQUEST = "/wristpipe/remote/library/request"
 private const val REMOTE_LIBRARY_RESPONSE = "/wristpipe/remote/library/response"
 private const val REMOTE_PLAY_REQUEST = "/wristpipe/remote/play/request"
 private const val REMOTE_PLAY_READY = "/wristpipe/remote/play/ready"
+private const val REMOTE_PLAY_FAILED = "/wristpipe/remote/play/failed"
 private const val REMOTE_CHANNEL_PREFIX = "/wristpipe/remote/play/data/"
 private const val BUFFER_SIZE = 256 * 1024
 private const val PROGRESS_UPDATE_BYTES = 1024L * 1024L
@@ -106,6 +109,8 @@ class MainActivity : ComponentActivity() {
     private var remoteExpectedSize by mutableStateOf(0L)
     private var remoteReceivedBytes by mutableStateOf(0L)
     private var pendingRemoteRequestId by mutableStateOf<String?>(null)
+    private val remoteRequestHandler = Handler(Looper.getMainLooper())
+    private var remoteRequestTimeout: Runnable? = null
     private var remoteTempFile: File? = null
     private var selectedTrack by mutableStateOf<MusicTrack?>(null)
     private var pendingDelete by mutableStateOf<MusicTrack?>(null)
@@ -149,9 +154,8 @@ class MainActivity : ComponentActivity() {
             PONG_PATH -> status = "Connessione bidirezionale verificata con il telefono."
             REMOTE_LIBRARY_RESPONSE -> receiveRemoteLibrary(event.data)
             REMOTE_PLAY_READY -> receiveRemotePlayReady(event.data)
+            REMOTE_PLAY_FAILED -> receiveRemotePlayFailure(event.data)
             OFFER_PATH -> receiveOffer(event)
-            REMOTE_LIBRARY_RESPONSE -> receiveRemoteLibrary(event.data)
-            REMOTE_PLAY_READY -> receiveRemotePlayReady(event.data)
         }
     }
 
@@ -159,6 +163,7 @@ class MainActivity : ComponentActivity() {
         override fun onChannelOpened(channel: ChannelClient.Channel) {
             if (channel.path.startsWith(REMOTE_CHANNEL_PREFIX)) {
                 val requestId = channel.path.removePrefix(REMOTE_CHANNEL_PREFIX)
+                clearRemoteRequestTimeout()
                 if (requestId != pendingRemoteRequestId) { Wearable.getChannelClient(this@MainActivity).close(channel); return }
                 executor.execute { receiveRemoteAudioChannel(channel, requestId) }
                 return
@@ -457,6 +462,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        clearRemoteRequestTimeout()
         releasePlayer()
         executor.shutdown()
         super.onDestroy()
@@ -495,6 +501,7 @@ class MainActivity : ComponentActivity() {
         if (!requestAudioFocus()) { status = "Impossibile ottenere il controllo audio."; return }
         val requestId = java.util.UUID.randomUUID().toString()
         pendingRemoteRequestId = requestId
+        scheduleRemoteRequestTimeout(requestId)
         remotePlayingName = track.name
         remotePlayingId = track.id
         remoteExpectedSize = track.size
@@ -517,10 +524,45 @@ class MainActivity : ComponentActivity() {
         try {
             val response = JSONObject(String(data, Charsets.UTF_8))
             if (response.optString("requestId") != pendingRemoteRequestId) return
+            pendingRemoteRequestId?.let { scheduleRemoteRequestTimeout(it) }
             remoteExpectedSize = response.optLong("size", remoteExpectedSize)
             remoteReceivedBytes = 0L
             status = "Ricezione audio: 0% · " + response.optString("name")
         } catch (_: Exception) { }
+    }
+
+    private fun receiveRemotePlayFailure(data: ByteArray) {
+        try {
+            val response = JSONObject(String(data, Charsets.UTF_8))
+            if (response.optString("requestId") != pendingRemoteRequestId) return
+            clearRemoteRequestTimeout()
+            pendingRemoteRequestId = null
+            remoteExpectedSize = 0L
+            remoteReceivedBytes = 0L
+            status = "Download temporaneo non avviato: " +
+                response.optString("message", "errore dal telefono")
+        } catch (_: Exception) {
+            status = "Il telefono ha segnalato un errore durante la richiesta audio."
+        }
+    }
+
+    private fun scheduleRemoteRequestTimeout(requestId: String) {
+        clearRemoteRequestTimeout()
+        val timeout = Runnable {
+            if (pendingRemoteRequestId == requestId) {
+                pendingRemoteRequestId = null
+                remoteExpectedSize = 0L
+                remoteReceivedBytes = 0L
+                status = "Il telefono non ha avviato il trasferimento. Riprova a selezionare il brano."
+            }
+        }
+        remoteRequestTimeout = timeout
+        remoteRequestHandler.postDelayed(timeout, 20_000L)
+    }
+
+    private fun clearRemoteRequestTimeout() {
+        remoteRequestTimeout?.let { remoteRequestHandler.removeCallbacks(it) }
+        remoteRequestTimeout = null
     }
 
     private fun receiveRemoteAudioChannel(channel: ChannelClient.Channel, requestId: String) {
