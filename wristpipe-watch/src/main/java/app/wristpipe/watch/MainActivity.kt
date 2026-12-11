@@ -163,8 +163,8 @@ class MainActivity : ComponentActivity() {
         override fun onChannelOpened(channel: ChannelClient.Channel) {
             if (channel.path.startsWith(REMOTE_CHANNEL_PREFIX)) {
                 val requestId = channel.path.removePrefix(REMOTE_CHANNEL_PREFIX)
-                clearRemoteRequestTimeout()
                 if (requestId != pendingRemoteRequestId) { Wearable.getChannelClient(this@MainActivity).close(channel); return }
+                clearRemoteRequestTimeout()
                 executor.execute { receiveRemoteAudioChannel(channel, requestId) }
                 return
             }
@@ -516,8 +516,16 @@ class MainActivity : ComponentActivity() {
             val payload = JSONObject().put("id", track.id).put("requestId", requestId).toString().toByteArray(Charsets.UTF_8)
             Wearable.getMessageClient(this).sendMessage(nodes.first().id, REMOTE_PLAY_REQUEST, payload)
                 .addOnSuccessListener { status = "Avvio trasferimento audio temporaneo…" }
-                .addOnFailureListener { error -> status = "Richiesta audio fallita: " + error.localizedMessage }
-        }.addOnFailureListener { error -> status = "Telefono non raggiungibile: " + error.localizedMessage }
+                .addOnFailureListener { error ->
+                    clearRemoteRequestTimeout()
+                    pendingRemoteRequestId = null
+                    status = "Richiesta audio fallita: " + error.localizedMessage
+                }
+        }.addOnFailureListener { error ->
+            clearRemoteRequestTimeout()
+            pendingRemoteRequestId = null
+            status = "Telefono non raggiungibile: " + error.localizedMessage
+        }
     }
 
     private fun receiveRemotePlayReady(data: ByteArray) {
