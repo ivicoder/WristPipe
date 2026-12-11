@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.Card
+import androidx.wear.compose.material3.ColorScheme
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Slider
 import androidx.wear.compose.material3.Text
@@ -238,7 +239,7 @@ class MainActivity : ComponentActivity() {
         updateVolumeLabel()
         setContent {
             MaterialTheme(
-                colorScheme = androidx.wear.compose.material3.darkColorScheme(
+                colorScheme = ColorScheme(
                     primary = Color(0xFF9AAEFF),
                     onPrimary = Color(0xFF10172B),
                     secondary = Color(0xFFB7A7FF),
