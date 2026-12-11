@@ -307,4 +307,5 @@ class PhoneWearableListenerService : WearableListenerService() {
             activeRequests.remove(requestKey)
             endForegroundTransferIfIdle()
         }
-    }}
+    }
+}
