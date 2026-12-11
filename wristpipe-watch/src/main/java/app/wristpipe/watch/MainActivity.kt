@@ -4,6 +4,7 @@ import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
+import android.media.MediaDataSource
 import android.media.MediaMetadataRetriever
 import android.graphics.BitmapFactory
 import android.os.Bundle
@@ -124,6 +125,7 @@ class MainActivity : ComponentActivity() {
     private val remoteRequestHandler = Handler(Looper.getMainLooper())
     private var remoteRequestTimeout: Runnable? = null
     private var remoteTempFile: File? = null
+    private var progressiveAudioSource: ProgressiveAudioDataSource? = null
     private var selectedTrack by mutableStateOf<MusicTrack?>(null)
     private var pendingDelete by mutableStateOf<MusicTrack?>(null)
     private var playingName by mutableStateOf<String?>(null)
@@ -142,6 +144,18 @@ class MainActivity : ComponentActivity() {
     private var mediaPlayer: MediaPlayer? = null
     private val audioManager by lazy { getSystemService(AUDIO_SERVICE) as AudioManager }
     private val rotaryFocusRequester = FocusRequester()
+    private val pageHistory = mutableListOf<Int>()
+
+    private fun navigateTo(page: Int) {
+        if (currentPage != page) {
+            pageHistory.add(currentPage)
+            currentPage = page
+        }
+    }
+
+    private fun goBack() {
+        currentPage = if (pageHistory.isNotEmpty()) pageHistory.removeAt(pageHistory.lastIndex) else 0
+    }
 
     private val mediaAudioAttributes = AudioAttributes.Builder()
         .setUsage(AudioAttributes.USAGE_MEDIA)
@@ -198,7 +212,7 @@ class MainActivity : ComponentActivity() {
         updateVolumeLabel()
         setContent {
             MaterialTheme {
-                BackHandler(enabled = currentPage != 0) { currentPage = 0 }
+                BackHandler(enabled = currentPage != 0) { goBack() }
                 LaunchedEffect(Unit) { rotaryFocusRequester.requestFocus() }
                 Box(
                     modifier = Modifier.fillMaxSize()
@@ -224,7 +238,7 @@ class MainActivity : ComponentActivity() {
                                 Text("MUSICA AL POLSO", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             item {
-                                Card(onClick = { currentPage = 1 }, modifier = Modifier.fillMaxWidth()) {
+                                Card(onClick = { navigateTo(1) }, modifier = Modifier.fillMaxWidth()) {
                                     Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                         Text("▶", fontSize = 25.sp, color = MaterialTheme.colorScheme.primary)
                                         Text("LETTORE", fontSize = 14.sp, fontWeight = FontWeight.Bold)
@@ -235,7 +249,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             item {
-                                Card(onClick = { currentPage = 2; refreshLibrary() }, modifier = Modifier.fillMaxWidth()) {
+                                Card(onClick = { navigateTo(2); refreshLibrary() }, modifier = Modifier.fillMaxWidth()) {
                                     Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                         Text("♫", fontSize = 25.sp, color = MaterialTheme.colorScheme.primary)
                                         Text("BRANI OFFLINE", fontSize = 14.sp, fontWeight = FontWeight.Bold)
@@ -264,8 +278,8 @@ class MainActivity : ComponentActivity() {
                             verticalArrangement = Arrangement.spacedBy(7.dp)
                         ) {
                             item {
-                                Card(onClick = { currentPage = 0 }) {
-                                    Text("‹  MENU", modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp), fontSize = 9.sp)
+                                Card(onClick = { goBack() }) {
+                                    Text("‹  INDIETRO", modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp), fontSize = 9.sp)
                                 }
                             }
                             item {
@@ -312,21 +326,21 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             item {
-                                Card(onClick = { currentPage = 2; refreshLibrary() }, modifier = Modifier.fillMaxWidth()) {
+                                Card(onClick = { navigateTo(2); refreshLibrary() }, modifier = Modifier.fillMaxWidth()) {
                                     Text("LISTA WATCH  ·  BRANI OFFLINE",
                                         modifier = Modifier.fillMaxWidth().padding(11.dp), fontSize = 10.sp, fontWeight = FontWeight.Bold,
                                         textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                 }
                             }
                             item {
-                                Card(onClick = { currentPage = 3; requestRemoteLibrary() }, modifier = Modifier.fillMaxWidth()) {
+                                Card(onClick = { navigateTo(3); requestRemoteLibrary() }, modifier = Modifier.fillMaxWidth()) {
                                     Text("LISTA PHONE  ·  BRANI SUL TELEFONO",
                                         modifier = Modifier.fillMaxWidth().padding(11.dp), fontSize = 10.sp, fontWeight = FontWeight.Bold,
                                         textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                 }
                             }
                             item {
-                                Card(onClick = { playlistSelection = emptySet(); playlistStatus = "Seleziona brani dalle due librerie."; currentPage = 4 },
+                                Card(onClick = { playlistSelection = emptySet(); playlistStatus = "Seleziona brani dalle due librerie."; navigateTo(4) },
                                     modifier = Modifier.fillMaxWidth()) {
                                     Text("＋  CREA PLAYLIST",
                                         modifier = Modifier.fillMaxWidth().padding(11.dp), fontSize = 10.sp, fontWeight = FontWeight.Bold,
@@ -345,8 +359,8 @@ class MainActivity : ComponentActivity() {
                             verticalArrangement = Arrangement.spacedBy(7.dp)
                         ) {
                             item {
-                                Card(onClick = { currentPage = 1 }) {
-                                    Text("‹  LETTORE", modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp), fontSize = 9.sp)
+                                Card(onClick = { goBack() }) {
+                                    Text("‹  INDIETRO", modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp), fontSize = 9.sp)
                                 }
                                 Text("CREA PLAYLIST", fontSize = 13.sp, fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary)
@@ -387,7 +401,7 @@ class MainActivity : ComponentActivity() {
                                         Text("${remoteTracks.size} brani remoti disponibili", fontSize = 8.sp,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         if (remoteTracks.isEmpty()) {
-                                            Button(onClick = { returnToPlaylistAfterLibrary = true; currentPage = 3; requestRemoteLibrary() }, modifier = Modifier.fillMaxWidth()) {
+                                            Button(onClick = { returnToPlaylistAfterLibrary = true; navigateTo(3); requestRemoteLibrary() }, modifier = Modifier.fillMaxWidth()) {
                                                 Text("CARICA LISTA PHONE", fontSize = 9.sp)
                                             }
                                         }
@@ -430,7 +444,7 @@ class MainActivity : ComponentActivity() {
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             item {
-                                Card(onClick = { currentPage = 0 }) { Text("‹ MENU", modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp), fontSize = 9.sp) }
+                                Card(onClick = { goBack() }) { Text("‹ INDIETRO", modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp), fontSize = 9.sp) }
                                 Text("LISTA PHONE", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                                 Text("I file restano sul telefono", fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
@@ -442,7 +456,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             } else {
                                 items(remoteTracks, key = { "remote-" + it.id }) { track ->
-                                    Card(onClick = { playRemoteTrack(track); currentPage = 1 }, modifier = Modifier.fillMaxWidth()) {
+                                    Card(onClick = { playRemoteTrack(track); navigateTo(1) }, modifier = Modifier.fillMaxWidth()) {
                                         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                                             Text("▣", fontSize = 16.sp, color = MaterialTheme.colorScheme.primary)
                                             Column(Modifier.weight(1f).padding(start = 7.dp)) {
@@ -463,7 +477,7 @@ class MainActivity : ComponentActivity() {
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             item {
-                                Card(onClick = { currentPage = 0 }) {
+                                Card(onClick = { navigateTo(0) }) {
                                     Text("‹  MENU", modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp), fontSize = 9.sp)
                                 }
                                 Text("LISTA WATCH · ${tracks.size}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
@@ -480,7 +494,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             } else {
                                 items(tracks, key = { it.name }) { track ->
-                                    Card(onClick = { playTrack(track); currentPage = 1 }, modifier = Modifier.fillMaxWidth()) {
+                                    Card(onClick = { playTrack(track); navigateTo(1) }, modifier = Modifier.fillMaxWidth()) {
                                         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                                             Text(if (playingName == track.name && isPlaying) "♫" else "♪", fontSize = 17.sp, color = MaterialTheme.colorScheme.primary)
                                             Column(Modifier.weight(1f).padding(start = 7.dp)) {
@@ -656,7 +670,7 @@ class MainActivity : ComponentActivity() {
             status = "Libreria telefono aggiornata: " + found.size + " brani."
             if (returnToPlaylistAfterLibrary) {
                 returnToPlaylistAfterLibrary = false
-                currentPage = 4
+                navigateTo(4)
             }
         } catch (error: Exception) {
             status = "Risposta libreria telefono non valida: " + error.localizedMessage
@@ -756,89 +770,119 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun receiveRemoteAudioChannel(channel: ChannelClient.Channel, requestId: String) {
+        var source: ProgressiveAudioDataSource? = null
         var temp: File? = null
         try {
             val channelInput = Tasks.await(Wearable.getChannelClient(this).getInputStream(channel))
-            val input = BufferedInputStream(channelInput, BUFFER_SIZE)
-            val safeExtension = File(remotePlayingName ?: "audio.mp3").extension.lowercase().takeIf { it in setOf("mp3", "m4a") } ?: "audio"
+            val safeExtension = File(remotePlayingName ?: "audio.mp3").extension.lowercase()
+                .takeIf { it in setOf("mp3", "m4a") } ?: "audio"
             val cacheKey = MessageDigest.getInstance("SHA-256")
                 .digest((remotePlayingId ?: requestId).toByteArray(Charsets.UTF_8))
                 .joinToString("") { "%02x".format(it) }
             temp = File(cacheDir, "wristpipe_remote_" + cacheKey + "." + safeExtension + ".part")
-            BufferedOutputStream(FileOutputStream(temp), BUFFER_SIZE).use { output ->
+            if (temp.exists()) temp.delete()
+            source = ProgressiveAudioDataSource(temp, remoteExpectedSize)
+            val activeSource = source!!
+            runOnUiThread {
+                if (requestId == pendingRemoteRequestId) {
+                    progressiveAudioSource = activeSource
+                    status = "Buffer iniziale in caricamento…"
+                    startRemoteStreamPlayback(activeSource)
+                } else {
+                    activeSource.close()
+                }
+            }
+
+            BufferedInputStream(channelInput, BUFFER_SIZE).use { input ->
                 val buffer = ByteArray(BUFFER_SIZE)
+                var received = 0L
                 var lastReportedBytes = 0L
                 var lastReportAt = SystemClock.elapsedRealtime()
                 while (true) {
                     val count = input.read(buffer)
                     if (count < 0) break
-                    output.write(buffer, 0, count)
-                    remoteReceivedBytes += count
+                    if (requestId != pendingRemoteRequestId) throw java.io.IOException("Riproduzione annullata.")
+                    activeSource.append(buffer, 0, count)
+                    received += count
+                    remoteReceivedBytes = received
                     val now = SystemClock.elapsedRealtime()
-                    if (remoteReceivedBytes - lastReportedBytes >= PROGRESS_UPDATE_BYTES || now - lastReportAt >= PROGRESS_UPDATE_MS) {
-                        val received = remoteReceivedBytes
+                    if (received - lastReportedBytes >= PROGRESS_UPDATE_BYTES || now - lastReportAt >= PROGRESS_UPDATE_MS) {
+                        val progress = received
                         val total = remoteExpectedSize
                         runOnUiThread {
-                            val percent = if (total > 0) (received * 100 / total).toInt().coerceIn(0, 100) else 0
-                            status = "Ricezione audio: $percent% · ${formatSize(received)} / ${formatSize(total)}"
+                            if (requestId == pendingRemoteRequestId) {
+                                val percent = if (total > 0) (progress * 100 / total).toInt().coerceIn(0, 100) else 0
+                                status = "Riproduzione + ricezione: $percent% · \${formatSize(progress)} / \${formatSize(total)}"
+                            }
                         }
-                        lastReportedBytes = remoteReceivedBytes
+                        lastReportedBytes = received
                         lastReportAt = now
                     }
                 }
-                output.flush()
-            }
-            input.close()
-            if (requestId != pendingRemoteRequestId) { temp.delete(); return }
-            val completedTemp = temp
-            require(remoteExpectedSize <= 0L || remoteReceivedBytes == remoteExpectedSize) {
-                "Ricezione incompleta: $remoteReceivedBytes di $remoteExpectedSize byte."
-            }
-            val finalCache = File(cacheDir, "wristpipe_remote_" + cacheKey + "." + safeExtension)
-            if (finalCache.exists()) finalCache.delete()
-            if (!completedTemp.renameTo(finalCache)) {
-                completedTemp.copyTo(finalCache, overwrite = true)
-                completedTemp.delete()
-            }
-            runOnUiThread {
-                remoteTempFile = finalCache
-                status = "File in cache. Preparazione lettore…"
-                startRemoteTempPlayback(finalCache)
+                require(remoteExpectedSize <= 0L || received == remoteExpectedSize) {
+                    "Ricezione incompleta: $received di $remoteExpectedSize byte."
+                }
+                activeSource.finish()
+                val finalCache = File(cacheDir, "wristpipe_remote_" + cacheKey + "." + safeExtension)
+                if (finalCache.exists()) finalCache.delete()
+                val partial = temp!!
+                if (!partial.renameTo(finalCache)) {
+                    partial.copyTo(finalCache, overwrite = true)
+                    partial.delete()
+                }
+                runOnUiThread {
+                    if (requestId == pendingRemoteRequestId) {
+                        remoteTempFile = finalCache
+                        status = "Brano completo nella cache. La riproduzione continua."
+                    }
+                }
             }
         } catch (error: Exception) {
-            temp?.let { try { it.delete() } catch (_: Exception) {} }
-            runOnUiThread { status = "Streaming audio telefono fallito: " + error.localizedMessage }
+            source?.fail(error)
+            temp?.let { try { it.delete() } catch (_: Exception) { } }
+            runOnUiThread {
+                if (requestId == pendingRemoteRequestId) {
+                    status = "Streaming audio telefono fallito: \${error.localizedMessage}"
+                }
+            }
         } finally {
             try { Wearable.getChannelClient(this).close(channel) } catch (_: Exception) { }
         }
     }
 
-    private fun startRemoteTempPlayback(file: File) {
+    private fun startRemoteStreamPlayback(source: ProgressiveAudioDataSource) {
         try {
             val player = MediaPlayer()
             mediaPlayer = player
             player.setAudioAttributes(mediaAudioAttributes)
-            player.setDataSource(file.absolutePath)
+            player.setDataSource(source)
             player.setOnPreparedListener { ready ->
                 if (mediaPlayer === ready) {
                     playerPrepared = true
-                    ready.start()
-                    isPlaying = true
-                    status = "Riproduzione dal telefono attiva (buffer temporaneo)."
+                    if (requestAudioFocus()) {
+                        ready.start()
+                        isPlaying = true
+                        status = "Riproduzione dal telefono · buffer progressivo attivo."
+                    } else {
+                        status = "Buffer pronto. Attendo disponibilità audio."
+                    }
                     updateVolumeLabel()
                 }
             }
             player.setOnCompletionListener {
-                if (mediaPlayer === player) { releasePlayer(); status = "Riproduzione remota terminata." }
+                if (mediaPlayer === player) {
+                    releasePlayer()
+                    status = "Riproduzione remota terminata."
+                }
             }
             player.setOnErrorListener { _, what, extra ->
-                status = "Errore audio remoto (" + what + "/" + extra + ")."
+                status = "Errore lettore remoto ($what/$extra)."
                 releasePlayer()
                 true
             }
             player.prepareAsync()
         } catch (error: Exception) {
-            status = "Impossibile riprodurre audio remoto: " + error.localizedMessage
+            status = "Impossibile avviare il flusso audio: \${error.localizedMessage}"
             releasePlayer()
         }
     }
@@ -1057,6 +1101,8 @@ class MainActivity : ComponentActivity() {
     private fun releasePlayer() {
         try { mediaPlayer?.release() } catch (_: Exception) { }
         mediaPlayer = null
+        try { progressiveAudioSource?.close() } catch (_: Exception) { }
+        progressiveAudioSource = null
         if (focusHeld) {
             try { audioManager.abandonAudioFocusRequest(audioFocusRequest) } catch (_: Exception) { }
         }
