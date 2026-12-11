@@ -1056,7 +1056,9 @@ class MainActivity : ComponentActivity() {
                     cancelRemoteChannelWatchdog()
                     activeRemoteChannel = null
                     remoteTempFile = finalCache
+                    pendingRemoteRequestId = null
                     status = "Brano completo nella cache. La riproduzione continua."
+                    refreshTemporaryCacheInfo()
                 }
             }
         } catch (error: Exception) {
