@@ -912,9 +912,9 @@ class MainActivity : ComponentActivity() {
             }
         } catch (error: Exception) {
             if (requestId == pendingRemoteRequestId) {
+                source?.fail(error)
                 scheduleRemoteRetry(requestId, error.localizedMessage ?: "Canale audio interrotto.")
             } else {
-                source?.fail(error)
                 temp?.let { try { it.delete() } catch (_: Exception) { } }
             }
         } finally {
