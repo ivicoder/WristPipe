@@ -247,9 +247,7 @@ class MainActivity : ComponentActivity() {
                     tertiary = Color(0xFF65D7F2),
                     background = Color(0xFF070B16),
                     onBackground = Color(0xFFF4F6FF),
-                    surface = Color(0xE8172033),
                     onSurface = Color(0xFFF4F6FF),
-                    surfaceVariant = Color(0xCC202B43),
                     onSurfaceVariant = Color(0xFFB6C0D8),
                     error = Color(0xFFFF7185)
                 )
