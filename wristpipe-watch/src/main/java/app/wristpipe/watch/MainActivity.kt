@@ -392,21 +392,22 @@ class MainActivity : ComponentActivity() {
                                         textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                 }
                             }
-                            item {
-                                if (cacheSavePromptVisible) {
-                                    item {
-                                        Card(modifier = Modifier.fillMaxWidth()) {
-                                            Column(Modifier.fillMaxWidth().padding(9.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                                Text("BRANO COMPLETAMENTE RICEVUTO", fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                                                Text("Vuoi conservarlo nella libreria offline del Watch?", fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                                    Button(onClick = ::saveCachedRemoteToLibrary, modifier = Modifier.weight(1f)) { Text("SALVA", fontSize = 8.sp) }
-                                                    Button(onClick = ::dismissCacheSavePrompt, modifier = Modifier.weight(1f)) { Text("NO, GRAZIE", fontSize = 8.sp) }
-                                                }
+                            if (cacheSavePromptVisible && pendingSaveCacheFile != null) {
+                                item {
+                                    Card(modifier = Modifier.fillMaxWidth()) {
+                                        Column(Modifier.fillMaxWidth().padding(9.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                            Text("BRANO COMPLETATO", fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                            Text("Vuoi salvarlo nella libreria offline del Watch? Se scegli No, resterà nella cache temporanea per un massimo di 24 ore.",
+                                                fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                                Button(onClick = ::saveCachedRemoteToLibrary, modifier = Modifier.weight(1f)) { Text("SALVA", fontSize = 8.sp) }
+                                                Button(onClick = ::dismissCacheSavePrompt, modifier = Modifier.weight(1f)) { Text("NO, GRAZIE", fontSize = 8.sp) }
                                             }
                                         }
                                     }
                                 }
+                            }
+                            item {
                                 Text(status, fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                             }
