@@ -2,6 +2,7 @@ package app.wristpipe.phone
 
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.OpenableColumns
 import android.provider.DocumentsContract
 import androidx.activity.ComponentActivity
@@ -44,7 +45,9 @@ private const val REMOTE_PLAY_REQUEST = "/wristpipe/remote/play/request"
 private const val REMOTE_PLAY_READY = "/wristpipe/remote/play/ready"
 private const val REMOTE_CHANNEL_PREFIX = "/wristpipe/remote/play/data/"
 private const val MUSIC_TREE_PREF = "phone_music_tree_uri"
-private const val BUFFER_SIZE = 64 * 1024
+private const val BUFFER_SIZE = 256 * 1024
+private const val PROGRESS_UPDATE_BYTES = 1024L * 1024L
+private const val PROGRESS_UPDATE_MS = 400L
 
 private data class PendingSend(
     val id: String,
@@ -132,8 +135,8 @@ class MainActivity : ComponentActivity() {
                         Button(onClick = { status = "Cartella telefono: ${listPhoneMusic().size} brani. Apri WristPipe sul Watch e scegli Musica telefono." }, modifier = Modifier.padding(top = 8.dp)) {
                             Text("Aggiorna libreria telefono")
                         }
-                        Button(onClick = { picker.launch(arrayOf("audio/mpeg", "audio/*")) }, modifier = Modifier.padding(top = 8.dp)) {
-                            Text("Scegli MP3 da inviare offline")
+                        Button(onClick = { picker.launch(arrayOf("audio/mpeg", "audio/mp4", "audio/*")) }, modifier = Modifier.padding(top = 8.dp)) {
+                            Text("Scegli MP3 o M4A da inviare offline")
                         }
                         Button(onClick = ::sendPing, modifier = Modifier.padding(top = 8.dp)) {
                             Text("Verifica connessione")
@@ -185,7 +188,8 @@ class MainActivity : ComponentActivity() {
         executor.execute {
             try {
                 val name = queryDisplayName(uri) ?: "audio.mp3"
-                require(name.lowercase().endsWith(".mp3")) { "Seleziona un file con estensione .mp3." }
+                val extension = name.substringAfterLast(".", "").lowercase()
+                require(extension in setOf("mp3", "m4a")) { "Formato non supportato: scegli un file MP3 o M4A." }
                 val digest = MessageDigest.getInstance("SHA-256")
                 var size = 0L
                 contentResolver.openInputStream(uri).use { input ->
@@ -217,7 +221,7 @@ class MainActivity : ComponentActivity() {
                         .put("version", 1)
                         .put("id", transfer.id)
                         .put("name", transfer.name)
-                        .put("mime", "audio/mpeg")
+                        .put("mime", if (transfer.name.lowercase().endsWith(".m4a")) "audio/mp4" else "audio/mpeg")
                         .put("size", transfer.size)
                         .put("sha256", transfer.sha256)
                     Wearable.getMessageClient(this).sendMessage(node.id, OFFER_PATH, offer.toString().toByteArray(Charsets.UTF_8))
@@ -257,7 +261,11 @@ class MainActivity : ComponentActivity() {
                 val id = cursor.getString(idCol)
                 val name = cursor.getString(nameCol) ?: continue
                 val mime = if (mimeCol >= 0) cursor.getString(mimeCol) else null
-                if (!name.endsWith(".mp3", ignoreCase = true) && mime != "audio/mpeg") continue
+                val lowerName = name.lowercase()
+                val lowerMime = mime?.lowercase()
+                val supportedByName = lowerName.endsWith(".mp3") || lowerName.endsWith(".m4a")
+                val supportedByMime = lowerMime in setOf("audio/mpeg", "audio/mp4", "audio/x-m4a", "audio/aac")
+                if (!supportedByName && !supportedByMime) continue
                 val size = if (sizeCol >= 0 && !cursor.isNull(sizeCol)) cursor.getLong(sizeCol) else 0L
                 val documentUri = DocumentsContract.buildDocumentUriUsingTree(tree, id)
                 found.add(PhoneMusicDocument(id, name, size, documentUri))
@@ -310,18 +318,27 @@ class MainActivity : ComponentActivity() {
                     output.use { out ->
                         val buffer = ByteArray(BUFFER_SIZE)
                         var sent = 0L
+                        var lastReportedBytes = 0L
+                        var lastReportAt = SystemClock.elapsedRealtime()
                         runOnUiThread { status = "Trasferimento di ${track.name}: 0% · ${track.size} byte" }
                         while (true) {
                             val count = input.read(buffer)
                             if (count < 0) break
                             out.write(buffer, 0, count)
                             sent += count
-                            val progress = sent
-                            runOnUiThread {
-                                val percent = if (track.size > 0) (progress * 100 / track.size).toInt().coerceIn(0, 100) else 0
-                                status = "Trasferimento ${track.name}: $percent% · $progress / ${track.size} byte"
+                            val now = SystemClock.elapsedRealtime()
+                            if (sent - lastReportedBytes >= PROGRESS_UPDATE_BYTES || now - lastReportAt >= PROGRESS_UPDATE_MS) {
+                                val progress = sent
+                                runOnUiThread {
+                                    val percent = if (track.size > 0) (progress * 100 / track.size).toInt().coerceIn(0, 100) else 0
+                                    status = "Trasferimento ${track.name}: $percent% · $progress / ${track.size} byte"
+                                }
+                                lastReportedBytes = sent
+                                lastReportAt = now
                             }
                         }
+                        val completed = sent
+                        runOnUiThread { status = "Trasferimento ${track.name}: 100% · $completed / ${track.size} byte" }
                         out.flush()
                     }
                 }
