@@ -321,23 +321,23 @@ class MainActivity : ComponentActivity() {
                         }
                         1 -> LazyColumn(
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(start = 27.dp, end = 27.dp, top = 12.dp, bottom = 26.dp),
+                            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 10.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(7.dp)
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             item {
                                 Card(onClick = { goBack() }) {
-                                    Text("‹  INDIETRO", modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp), fontSize = 9.sp)
+                                    Text("‹", modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp), fontSize = 16.sp)
                                 }
                             }
                             item {
-                                Box(Modifier.size(104.dp).clip(RoundedCornerShape(22.dp))
+                                Box(Modifier.size(78.dp).clip(RoundedCornerShape(18.dp))
                                     .background(Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary))),
                                     contentAlignment = Alignment.Center) {
                                     val art = albumArt
                                     if (art != null) Image(bitmap = art, contentDescription = "Copertina album",
                                         modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                                    else Text("♫", fontSize = 46.sp, color = MaterialTheme.colorScheme.onPrimary)
+                                    else Text("♫", fontSize = 36.sp, color = MaterialTheme.colorScheme.onPrimary)
                                 }
                             }
                             item {
@@ -445,25 +445,6 @@ class MainActivity : ComponentActivity() {
                                             Text(if (playlistShuffle) "MODALITÀ: CASUALE" else "MODALITÀ: LINEARE", fontSize = 9.sp)
                                         }
                                         Text(if (playlistShuffle) "Ordine casuale a ogni avvio." else "Riproduzione nell'ordine della lista.",
-                                            fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
-                                }
-                            }
-                            item {
-                                Card(modifier = Modifier.fillMaxWidth()) {
-                                    Column(Modifier.fillMaxWidth().padding(9.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                        Text("NOME PLAYLIST", fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                                        BasicTextField(value = playlistNameInput, onValueChange = { playlistNameInput = it },
-                                            singleLine = true, textStyle = androidx.compose.ui.text.TextStyle(
-                                                color = MaterialTheme.colorScheme.onSurface, fontSize = 10.sp),
-                                            decorationBox = { inner ->
-                                                if (playlistNameInput.isBlank()) Text("Es. Preferiti", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                inner()
-                                            })
-                                        Button(onClick = { playlistShuffle = !playlistShuffle }, modifier = Modifier.fillMaxWidth()) {
-                                            Text(if (playlistShuffle) "MODALITÀ: CASUALE" else "MODALITÀ: LINEARE", fontSize = 9.sp)
-                                        }
-                                        Text(if (playlistShuffle) "Ordine dei brani mescolato alla riproduzione." else "Riproduzione nell'ordine della lista.",
                                             fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
@@ -633,6 +614,38 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             }
+                            if (temporaryCacheFiles().isEmpty()) {
+                                item {
+                                    Card(modifier = Modifier.fillMaxWidth()) {
+                                        Text("Nessun file nella cache temporanea.", modifier = Modifier.padding(10.dp),
+                                            fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            } else {
+                                items(temporaryCacheFiles(), key = { it.name }) { cacheFile ->
+                                    val cacheName = temporaryCacheDisplayName(cacheFile)
+                                    val remainingHours = ((TEMP_CACHE_TTL_MS - (System.currentTimeMillis() - cacheFile.lastModified()))
+                                        .coerceAtLeast(0L) / 3_600_000L)
+                                    Card(modifier = Modifier.fillMaxWidth()) {
+                                        Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Text(cacheName, fontSize = 9.sp, fontWeight = FontWeight.SemiBold,
+                                                maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                            Text("${formatSize(cacheFile.length())} · scadenza automatica tra circa ${remainingHours} h",
+                                                fontSize = 7.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                                Button(onClick = { saveCacheFileToLibrary(cacheFile, cacheName) },
+                                                    modifier = Modifier.weight(1f)) {
+                                                    Text("SALVA SUL WATCH", fontSize = 7.sp)
+                                                }
+                                                Button(onClick = { deleteTemporaryCacheFile(cacheFile) },
+                                                    modifier = Modifier.weight(1f)) {
+                                                    Text("ELIMINA", fontSize = 7.sp)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                             item {
                                 Card(onClick = { showClearCacheConfirmation = true }, modifier = Modifier.fillMaxWidth()) {
                                     Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 9.dp),
@@ -795,13 +808,67 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun temporaryCacheFiles(): List<File> =
-        cacheDir.listFiles()?.filter { it.isFile && it.name.startsWith("wristpipe_remote_") } ?: emptyList()
+        cacheDir.listFiles()?.filter {
+            it.isFile && it.name.startsWith("wristpipe_remote_") &&
+                !it.name.endsWith(".part") && !it.name.endsWith(".meta")
+        } ?: emptyList()
+
+    private fun cacheMetadataFile(file: File): File = File(file.parentFile, file.name + ".meta")
+
+    private fun temporaryCacheDisplayName(file: File): String {
+        val metadata = cacheMetadataFile(file)
+        val storedName = try { if (metadata.exists()) metadata.readText(Charsets.UTF_8).trim() else "" }
+            catch (_: Exception) { "" }
+        return storedName.takeIf { it.isNotBlank() } ?: file.name
+            .removePrefix("wristpipe_remote_").substringBeforeLast('.').take(12)
+            .let { "Audio temporaneo ($it)" }
+    }
+
+    private fun saveCacheFileToLibrary(source: File, trackName: String) {
+        if (!source.exists()) {
+            status = "Il file temporaneo non è più disponibile."
+            refreshTemporaryCacheInfo()
+            return
+        }
+        try {
+            val library = File(filesDir, "music").apply { mkdirs() }
+            val safeName = File(trackName).name.replace(Regex("[^A-Za-z0-9._ -]"), "_")
+                .ifBlank { "audio.mp3" }
+            var destination = File(library, safeName)
+            if (destination.exists()) destination = File(library, System.currentTimeMillis().toString() + "_" + safeName)
+            source.copyTo(destination, overwrite = false)
+            refreshLibrary()
+            status = "Brano salvato nella libreria Watch: ${destination.name}"
+        } catch (error: Exception) {
+            status = "Salvataggio sul Watch non riuscito: ${error.localizedMessage}"
+        }
+    }
+
+    private fun deleteTemporaryCacheFile(file: File) {
+        if (pendingRemoteRequestId != null && file == remoteTempFile) {
+            status = "Attendi il completamento della ricezione prima di eliminare questo file."
+            return
+        }
+        if (file == remoteTempFile && (isPlaying || playerPrepared)) {
+            releasePlayer()
+            remoteTempFile = null
+        }
+        if (pendingSaveCacheFile == file) {
+            pendingSaveCacheFile = null
+            cacheSavePromptVisible = false
+        }
+        val deleted = try { file.delete() } catch (_: Exception) { false }
+        try { cacheMetadataFile(file).delete() } catch (_: Exception) { }
+        refreshTemporaryCacheInfo()
+        status = if (deleted) "File temporaneo eliminato." else "Non è stato possibile eliminare il file."
+    }
 
     private fun pruneExpiredTemporaryCache() {
         val now = System.currentTimeMillis()
         temporaryCacheFiles().forEach { file ->
             if ((file != remoteTempFile || !isPlaying) && now - file.lastModified() > TEMP_CACHE_TTL_MS) {
                 try { file.delete() } catch (_: Exception) { }
+                try { cacheMetadataFile(file).delete() } catch (_: Exception) { }
             }
         }
     }
@@ -812,20 +879,9 @@ class MainActivity : ComponentActivity() {
 
     private fun saveCachedRemoteToLibrary() {
         val source = pendingSaveCacheFile ?: return
-        try {
-            val library = File(filesDir, "music").apply { mkdirs() }
-            val safeName = File(remotePlayingName ?: "audio.mp3").name.replace(Regex("[^A-Za-z0-9._ -]"), "_")
-            var destination = File(library, safeName)
-            if (destination.exists()) destination = File(library, System.currentTimeMillis().toString() + "_" + safeName)
-            source.copyTo(destination, overwrite = false)
-            refreshLibrary()
-            status = "Brano salvato nella libreria Watch: ${destination.name}"
-        } catch (error: Exception) {
-            status = "Salvataggio sul Watch non riuscito: ${error.localizedMessage}"
-        } finally {
-            pendingSaveCacheFile = null
-            cacheSavePromptVisible = false
-        }
+        saveCacheFileToLibrary(source, remotePlayingName ?: temporaryCacheDisplayName(source))
+        pendingSaveCacheFile = null
+        cacheSavePromptVisible = false
     }
 
     private fun dismissCacheSavePrompt() {
@@ -850,7 +906,11 @@ class MainActivity : ComponentActivity() {
             remoteExpectedSize = 0L
             remoteReceivedBytes = 0L
         }
-        val deleted = files.count { file -> try { file.delete() } catch (_: Exception) { false } }
+        val deleted = files.count { file ->
+            val removed = try { file.delete() } catch (_: Exception) { false }
+            try { cacheMetadataFile(file).delete() } catch (_: Exception) { }
+            removed
+        }
         refreshTemporaryCacheInfo()
         status = if (deleted == files.size) {
             "Cache temporanea svuotata: ${formatSize(bytes)} liberati."
@@ -1296,6 +1356,8 @@ class MainActivity : ComponentActivity() {
                     cancelRemoteChannelWatchdog()
                     activeRemoteChannel = null
                     remoteTempFile = finalCache
+                    try { cacheMetadataFile(finalCache).writeText(remotePlayingName ?: "Audio temporaneo", Charsets.UTF_8) }
+                    catch (_: Exception) { }
                     pendingRemoteRequestId = null
                     pendingSaveCacheFile = finalCache
                     cacheSavePromptVisible = true
