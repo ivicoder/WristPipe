@@ -7,6 +7,7 @@ import android.media.MediaPlayer
 import android.media.MediaMetadataRetriever
 import android.graphics.BitmapFactory
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -75,7 +76,9 @@ private const val REMOTE_LIBRARY_RESPONSE = "/wristpipe/remote/library/response"
 private const val REMOTE_PLAY_REQUEST = "/wristpipe/remote/play/request"
 private const val REMOTE_PLAY_READY = "/wristpipe/remote/play/ready"
 private const val REMOTE_CHANNEL_PREFIX = "/wristpipe/remote/play/data/"
-private const val BUFFER_SIZE = 64 * 1024
+private const val BUFFER_SIZE = 256 * 1024
+private const val PROGRESS_UPDATE_BYTES = 1024L * 1024L
+private const val PROGRESS_UPDATE_MS = 400L
 
 private data class IncomingOffer(
     val id: String,
@@ -524,19 +527,27 @@ class MainActivity : ComponentActivity() {
         var temp: File? = null
         try {
             val input = Tasks.await(Wearable.getChannelClient(this).getInputStream(channel))
-            temp = File(cacheDir, "wristpipe_remote_" + requestId + ".mp3")
+            val safeExtension = File(remotePlayingName ?: "audio.mp3").extension.lowercase().takeIf { it in setOf("mp3", "m4a") } ?: "audio"
+            temp = File(cacheDir, "wristpipe_remote_" + requestId + "." + safeExtension)
             FileOutputStream(temp).use { output ->
                 val buffer = ByteArray(BUFFER_SIZE)
+                var lastReportedBytes = 0L
+                var lastReportAt = SystemClock.elapsedRealtime()
                 while (true) {
                     val count = input.read(buffer)
                     if (count < 0) break
                     output.write(buffer, 0, count)
                     remoteReceivedBytes += count
-                    val received = remoteReceivedBytes
-                    val total = remoteExpectedSize
-                    runOnUiThread {
-                        val percent = if (total > 0) (received * 100 / total).toInt().coerceIn(0, 100) else 0
-                        status = "Ricezione audio: $percent% · ${formatSize(received)} / ${formatSize(total)}"
+                    val now = SystemClock.elapsedRealtime()
+                    if (remoteReceivedBytes - lastReportedBytes >= PROGRESS_UPDATE_BYTES || now - lastReportAt >= PROGRESS_UPDATE_MS) {
+                        val received = remoteReceivedBytes
+                        val total = remoteExpectedSize
+                        runOnUiThread {
+                            val percent = if (total > 0) (received * 100 / total).toInt().coerceIn(0, 100) else 0
+                            status = "Ricezione audio: $percent% · ${formatSize(received)} / ${formatSize(total)}"
+                        }
+                        lastReportedBytes = remoteReceivedBytes
+                        lastReportAt = now
                     }
                 }
                 output.flush()
@@ -672,7 +683,7 @@ class MainActivity : ComponentActivity() {
         val library = File(filesDir, "music")
         if (!library.exists()) library.mkdirs()
         tracks = library.listFiles()
-            ?.filter { it.isFile && it.extension.equals("mp3", ignoreCase = true) }
+            ?.filter { it.isFile && it.extension.lowercase() in setOf("mp3", "m4a") }
             ?.map { MusicTrack(it) }
             ?.sortedBy { it.name.lowercase() }
             ?: emptyList()
@@ -841,13 +852,14 @@ class MainActivity : ComponentActivity() {
         val sha = json.optString("sha256")
         val safeName = File(name).name
         if (json.optInt("version") != 1 || id.isBlank() || safeName != name ||
-            !name.lowercase().endsWith(".mp3") || json.optString("mime") != "audio/mpeg" ||
+            !(name.lowercase().endsWith(".mp3") || name.lowercase().endsWith(".m4a")) ||
+            (json.optString("mime") != "audio/mpeg" && json.optString("mime") != "audio/mp4") ||
             size <= 0 || !sha.matches(Regex("[a-fA-F0-9]{64}"))) {
             status = "Richiesta rifiutata: metadati MP3 non validi."
             return
         }
         offer = IncomingOffer(id, safeName, size, sha.lowercase(), event.sourceNodeId)
-        status = "MP3 in arrivo. Conferma per iniziare il trasferimento."
+        status = "Audio in arrivo. Conferma per iniziare il trasferimento."
     }
 
     private fun acceptOffer(incoming: IncomingOffer) {
@@ -857,7 +869,7 @@ class MainActivity : ComponentActivity() {
             incoming.sourceNodeId, ACCEPT_PATH, response.toString().toByteArray(Charsets.UTF_8)
         ).addOnSuccessListener {
             offer = incoming
-            status = "MP3 accettato. Attendo il canale dal telefono…"
+            status = "Audio accettato. Attendo il canale dal telefono…"
         }.addOnFailureListener { error ->
             offer = incoming
             status = "Accettazione non inviata: ${error.localizedMessage}"
