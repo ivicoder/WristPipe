@@ -554,6 +554,8 @@ class MainActivity : ComponentActivity() {
                                 Card(modifier = Modifier.fillMaxWidth()) {
                                     Column(Modifier.fillMaxWidth().padding(9.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                         Text("${playlistSelection.size} brani selezionati", fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                        Button(onClick = ::playSelectedTracks, enabled = playlistSelection.isNotEmpty(),
+                                            modifier = Modifier.fillMaxWidth()) { Text("▶ RIPRODUCI SELEZIONATI", fontSize = 9.sp) }
                                         Button(onClick = ::createPlaylist, enabled = playlistSelection.isNotEmpty(),
                                             modifier = Modifier.fillMaxWidth()) { Text("SALVA E SINCRONIZZA", fontSize = 9.sp) }
                                         Text(playlistStatus, fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1071,6 +1073,29 @@ class MainActivity : ComponentActivity() {
             releasePlayer()
             status = "Playlist terminata."
         } else playPlaylistItem(next)
+    }
+
+    private fun playSelectedTracks() {
+        val selected = mutableListOf<PlaylistItem>()
+        tracks.forEach { track ->
+            if (playlistSelection.contains("watch:" + track.name)) {
+                selected.add(PlaylistItem("watch", track.name, track.name, track.size))
+            }
+        }
+        remoteTracks.forEach { track ->
+            if (playlistSelection.contains("phone:" + track.id)) {
+                selected.add(PlaylistItem("phone", track.id, track.name, track.size))
+            }
+        }
+        if (selected.isEmpty()) {
+            playlistStatus = "Seleziona almeno un brano."
+            return
+        }
+        activePlaylistQueue = if (shuffleEnabled) selected.shuffled() else selected
+        activePlaylistIndex = 0
+        playlistStatus = "Riproduzione di \${selected.size} brani selezionati."
+        playPlaylistItem(0)
+        navigateTo(1)
     }
 
     private fun createPlaylist() {
