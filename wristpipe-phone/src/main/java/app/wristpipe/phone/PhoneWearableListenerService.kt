@@ -207,8 +207,6 @@ class PhoneWearableListenerService : WearableListenerService() {
             merged.values.forEach { combined.put(it) }
             val root = JSONObject().put("version", 1).put("playlists", combined)
             prefs.edit().putString("wristpipe_playlists_json", root.toString()).apply()
-            Wearable.getMessageClient(this).sendMessage(sourceNodeId, SERVICE_PLAYLIST_SYNC,
-                root.toString().toByteArray(Charsets.UTF_8))
         } catch (_: Exception) {
             // Ignore malformed playlist payloads; local data remains intact.
         }
