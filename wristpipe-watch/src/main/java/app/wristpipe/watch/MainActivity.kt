@@ -392,6 +392,20 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             item {
+                                if (cacheSavePromptVisible) {
+                                    item {
+                                        Card(modifier = Modifier.fillMaxWidth()) {
+                                            Column(Modifier.fillMaxWidth().padding(9.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                                Text("BRANO COMPLETAMENTE RICEVUTO", fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                                Text("Vuoi conservarlo nella libreria offline del Watch?", fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                                    Button(onClick = ::saveCachedRemoteToLibrary, modifier = Modifier.weight(1f)) { Text("SALVA", fontSize = 8.sp) }
+                                                    Button(onClick = ::dismissCacheSavePrompt, modifier = Modifier.weight(1f)) { Text("NO, GRAZIE", fontSize = 8.sp) }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                                 Text(status, fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                             }
@@ -410,6 +424,25 @@ class MainActivity : ComponentActivity() {
                                     color = MaterialTheme.colorScheme.primary)
                                 Text("Scegli brani dal Watch e dal Phone", fontSize = 8.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            item {
+                                Card(modifier = Modifier.fillMaxWidth()) {
+                                    Column(Modifier.fillMaxWidth().padding(9.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        Text("NOME PLAYLIST", fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                        BasicTextField(value = playlistNameInput, onValueChange = { playlistNameInput = it },
+                                            singleLine = true, textStyle = androidx.compose.ui.text.TextStyle(
+                                                color = MaterialTheme.colorScheme.onSurface, fontSize = 10.sp),
+                                            decorationBox = { inner ->
+                                                if (playlistNameInput.isBlank()) Text("Es. Preferiti", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                inner()
+                                            })
+                                        Button(onClick = { playlistShuffle = !playlistShuffle }, modifier = Modifier.fillMaxWidth()) {
+                                            Text(if (playlistShuffle) "MODALITÀ: CASUALE" else "MODALITÀ: LINEARE", fontSize = 9.sp)
+                                        }
+                                        Text(if (playlistShuffle) "Ordine dei brani mescolato alla riproduzione." else "Riproduzione nell'ordine della lista.",
+                                            fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
                             }
                             item {
                                 Card(modifier = Modifier.fillMaxWidth()) {
@@ -465,6 +498,25 @@ class MainActivity : ComponentActivity() {
                                             Text(track.name, fontSize = 9.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                             Text("Sul telefono · ${formatSize(track.size)}", fontSize = 8.sp,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
+                                }
+                            }
+                            if (savedPlaylists.isNotEmpty()) {
+                                item {
+                                    Text("PLAYLIST SALVATE", fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary)
+                                }
+                                items(savedPlaylists, key = { "saved-playlist-" + it.optString("id") }) { playlist ->
+                                    Card(onClick = { playSavedPlaylist(playlist) }, modifier = Modifier.fillMaxWidth()) {
+                                        Row(Modifier.fillMaxWidth().padding(9.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text(playlist.optString("name", "Playlist"), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                                val count = playlist.optJSONArray("tracks")?.length() ?: 0
+                                                Text("$count brani · " + if (playlist.optString("mode") == "shuffle") "Casuale" else "Lineare",
+                                                    fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                            Text("▶", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
                                         }
                                     }
                                 }
@@ -867,11 +919,10 @@ class MainActivity : ComponentActivity() {
                     .put("name", item.name).put("size", item.size))
             }
             val playlistName = playlistNameInput.trim().ifBlank { "Playlist " + (existing.length() + 1) }
-            val orderedEntries = if (playlistShuffle) shuffleJsonArray(entries) else entries
             existing.put(JSONObject().put("id", java.util.UUID.randomUUID().toString())
                 .put("name", playlistName).put("createdAt", System.currentTimeMillis())
                 .put("mode", if (playlistShuffle) "shuffle" else "linear")
-                .put("tracks", orderedEntries))
+                .put("tracks", entries))
             val root = JSONObject().put("version", 1).put("playlists", existing)
             prefs.edit().putString(PLAYLIST_KEY, existing.toString()).apply()
             refreshSavedPlaylists()
