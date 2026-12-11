@@ -90,6 +90,7 @@ private const val PLAYLIST_KEY = "items"
 private const val BUFFER_SIZE = 512 * 1024
 private const val PROGRESS_UPDATE_BYTES = 1024L * 1024L
 private const val PROGRESS_UPDATE_MS = 400L
+private const val TEMP_CACHE_TTL_MS = 24L * 60L * 60L * 1000L
 
 private data class IncomingOffer(
     val id: String,
@@ -117,6 +118,11 @@ class MainActivity : ComponentActivity() {
     private var playlistNameInput by mutableStateOf("")
     private var returnToPlaylistAfterLibrary by mutableStateOf(false)
     private var playlistStatus by mutableStateOf("Seleziona brani dalle due librerie.")
+    private var playlistShuffle by mutableStateOf(false)
+    private var savedPlaylists by mutableStateOf<List<JSONObject>>(emptyList())
+    private var activePlaylistQueue by mutableStateOf<List<PlaylistItem>>(emptyList())
+    private var activePlaylistIndex by mutableStateOf(-1)
+    private var pendingSaveCacheFile by mutableStateOf<File?>(null)
     private var remotePlayingName by mutableStateOf<String?>(null)
     private var remotePlayingId by mutableStateOf<String?>(null)
     private var remoteExpectedSize by mutableStateOf(0L)
@@ -131,6 +137,7 @@ class MainActivity : ComponentActivity() {
     private var remoteTempFile: File? = null
     private var temporaryCacheSize by mutableStateOf(0L)
     private var showClearCacheConfirmation by mutableStateOf(false)
+    private var cacheSavePromptVisible by mutableStateOf(false)
     private var progressiveAudioSource: ProgressiveAudioDataSource? = null
     private var selectedTrack by mutableStateOf<MusicTrack?>(null)
     private var pendingDelete by mutableStateOf<MusicTrack?>(null)
@@ -187,6 +194,7 @@ class MainActivity : ComponentActivity() {
             REMOTE_LIBRARY_RESPONSE -> receiveRemoteLibrary(event.data)
             REMOTE_PLAY_READY -> receiveRemotePlayReady(event.data)
             REMOTE_PLAY_FAILED -> receiveRemotePlayFailure(event.data)
+            PLAYLIST_SYNC_PATH -> receivePlaylistSync(event.data)
             OFFER_PATH -> receiveOffer(event)
         }
     }
@@ -217,7 +225,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pruneExpiredTemporaryCache()
         refreshLibrary()
+        refreshSavedPlaylists()
+        refreshTemporaryCacheInfo()
         updateVolumeLabel()
         setContent {
             MaterialTheme {
@@ -639,7 +650,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        pruneExpiredTemporaryCache()
         refreshLibrary()
+        refreshSavedPlaylists()
+        refreshTemporaryCacheInfo()
         updateVolumeLabel()
     }
 
@@ -688,8 +702,41 @@ class MainActivity : ComponentActivity() {
     private fun temporaryCacheFiles(): List<File> =
         cacheDir.listFiles()?.filter { it.isFile && it.name.startsWith("wristpipe_remote_") } ?: emptyList()
 
+    private fun pruneExpiredTemporaryCache() {
+        val now = System.currentTimeMillis()
+        temporaryCacheFiles().forEach { file ->
+            if (file != remoteTempFile && now - file.lastModified() > TEMP_CACHE_TTL_MS) {
+                try { file.delete() } catch (_: Exception) { }
+            }
+        }
+    }
+
     private fun refreshTemporaryCacheInfo() {
         temporaryCacheSize = temporaryCacheFiles().sumOf { it.length() }
+    }
+
+    private fun saveCachedRemoteToLibrary() {
+        val source = pendingSaveCacheFile ?: return
+        try {
+            val library = File(filesDir, "music").apply { mkdirs() }
+            val safeName = (remotePlayingName ?: source.name.substringAfterLast('_')).replace(Regex("[^A-Za-z0-9._ -]"), "_")
+            var destination = File(library, safeName)
+            if (destination.exists()) destination = File(library, System.currentTimeMillis().toString() + "_" + safeName)
+            source.copyTo(destination, overwrite = false)
+            refreshLibrary()
+            status = "Brano salvato nella libreria Watch: ${destination.name}"
+        } catch (error: Exception) {
+            status = "Salvataggio sul Watch non riuscito: ${error.localizedMessage}"
+        } finally {
+            pendingSaveCacheFile = null
+            cacheSavePromptVisible = false
+        }
+    }
+
+    private fun dismissCacheSavePrompt() {
+        pendingSaveCacheFile = null
+        cacheSavePromptVisible = false
+        status = "Brano mantenuto solo nella cache temporanea (massimo 24 ore)."
     }
 
     private fun clearTemporaryCache() {
@@ -717,6 +764,84 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun shuffleJsonArray(source: JSONArray): JSONArray {
+        val values = (0 until source.length()).mapNotNull { source.optJSONObject(it) }
+            .shuffled()
+        return JSONArray().also { result -> values.forEach { result.put(it) } }
+    }
+
+    private fun refreshSavedPlaylists() {
+        savedPlaylists = try {
+            val raw = getSharedPreferences(PLAYLIST_PREFS, MODE_PRIVATE).getString(PLAYLIST_KEY, "[]") ?: "[]"
+            val array = JSONArray(raw)
+            (0 until array.length()).mapNotNull { array.optJSONObject(it) }
+        } catch (_: Exception) { emptyList() }
+    }
+
+    private fun receivePlaylistSync(data: ByteArray) {
+        try {
+            val root = JSONObject(String(data, Charsets.UTF_8))
+            val incoming = root.optJSONArray("playlists") ?: JSONArray()
+            val prefs = getSharedPreferences(PLAYLIST_PREFS, MODE_PRIVATE)
+            val existing = JSONArray(prefs.getString(PLAYLIST_KEY, "[]") ?: "[]")
+            val merged = LinkedHashMap<String, JSONObject>()
+            for (i in 0 until existing.length()) existing.optJSONObject(i)?.let { merged[it.optString("id")] = it }
+            for (i in 0 until incoming.length()) incoming.optJSONObject(i)?.let { merged[it.optString("id")] = it }
+            val combined = JSONArray()
+            merged.values.forEach { combined.put(it) }
+            prefs.edit().putString(PLAYLIST_KEY, combined.toString()).apply()
+            refreshSavedPlaylists()
+            status = "Playlist sincronizzate dal telefono: ${incoming.length()} ricevute."
+        } catch (error: Exception) {
+            status = "Sincronizzazione playlist non valida: ${error.localizedMessage}"
+        }
+    }
+
+    private fun playSavedPlaylist(playlist: JSONObject) {
+        try {
+            val array = playlist.optJSONArray("tracks") ?: JSONArray()
+            var queue = (0 until array.length()).mapNotNull { index ->
+                array.optJSONObject(index)?.let { item ->
+                    PlaylistItem(item.optString("source"), item.optString("id"), item.optString("name"), item.optLong("size"))
+                }
+            }
+            if (queue.isEmpty()) { status = "Questa playlist non contiene brani."; return }
+            if (playlist.optString("mode", "linear") == "shuffle") queue = queue.shuffled()
+            activePlaylistQueue = queue
+            activePlaylistIndex = 0
+            playlistStatus = "Riproduzione: ${playlist.optString("name", "Playlist")}" 
+            navigateTo(1)
+            playPlaylistItem(0)
+        } catch (error: Exception) {
+            status = "Impossibile aprire la playlist: ${error.localizedMessage}"
+        }
+    }
+
+    private fun playPlaylistItem(index: Int) {
+        val item = activePlaylistQueue.getOrNull(index) ?: return
+        activePlaylistIndex = index
+        if (item.source == "watch") {
+            val local = tracks.firstOrNull { it.name == item.id || it.name == item.name }
+            if (local == null) {
+                status = "Brano non trovato sul Watch: ${item.name}"
+                advancePlaylist()
+            } else playTrack(local, fromPlaylist = true)
+        } else {
+            playRemoteTrack(RemoteMusicTrack(item.id, item.name, item.size), fromPlaylist = true)
+        }
+    }
+
+    private fun advancePlaylist(step: Int = 1) {
+        if (activePlaylistQueue.isEmpty()) return
+        val next = activePlaylistIndex + step
+        if (next !in activePlaylistQueue.indices) {
+            activePlaylistQueue = emptyList()
+            activePlaylistIndex = -1
+            releasePlayer()
+            status = "Playlist terminata."
+        } else playPlaylistItem(next)
+    }
+
     private fun createPlaylist() {
         val selected = mutableListOf<PlaylistItem>()
         tracks.forEach { track ->
@@ -742,11 +867,14 @@ class MainActivity : ComponentActivity() {
                     .put("name", item.name).put("size", item.size))
             }
             val playlistName = playlistNameInput.trim().ifBlank { "Playlist " + (existing.length() + 1) }
+            val orderedEntries = if (playlistShuffle) shuffleJsonArray(entries) else entries
             existing.put(JSONObject().put("id", java.util.UUID.randomUUID().toString())
                 .put("name", playlistName).put("createdAt", System.currentTimeMillis())
-                .put("tracks", entries))
+                .put("mode", if (playlistShuffle) "shuffle" else "linear")
+                .put("tracks", orderedEntries))
             val root = JSONObject().put("version", 1).put("playlists", existing)
             prefs.edit().putString(PLAYLIST_KEY, existing.toString()).apply()
+            refreshSavedPlaylists()
             Wearable.getNodeClient(this).connectedNodes.addOnSuccessListener { nodes ->
                 if (nodes.isNotEmpty()) {
                     Wearable.getMessageClient(this).sendMessage(
@@ -755,6 +883,8 @@ class MainActivity : ComponentActivity() {
                         playlistStatus = "$playlistName salvata e sincronizzata con il telefono."
                         playlistSelection = emptySet()
                         playlistNameInput = ""
+                        playlistShuffle = false
+                        refreshSavedPlaylists()
                     }.addOnFailureListener { error ->
                         playlistStatus = "$playlistName salvata sul Watch; sincronizzazione fallita: ${error.localizedMessage}"
                     }
@@ -800,7 +930,8 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun playRemoteTrack(track: RemoteMusicTrack) {
+    private fun playRemoteTrack(track: RemoteMusicTrack, fromPlaylist: Boolean = false) {
+        if (!fromPlaylist) { activePlaylistQueue = emptyList(); activePlaylistIndex = -1 }
         releasePlayer()
         if (!requestAudioFocus()) { status = "Impossibile ottenere il controllo audio."; return }
         val cached = remoteCacheFile(track)
@@ -1057,7 +1188,9 @@ class MainActivity : ComponentActivity() {
                     activeRemoteChannel = null
                     remoteTempFile = finalCache
                     pendingRemoteRequestId = null
-                    status = "Brano completo nella cache. La riproduzione continua."
+                    pendingSaveCacheFile = finalCache
+                    cacheSavePromptVisible = true
+                    status = "Brano completo. Vuoi salvarlo nella libreria Watch?"
                     refreshTemporaryCacheInfo()
                 }
             }
@@ -1098,8 +1231,8 @@ class MainActivity : ComponentActivity() {
             }
             player.setOnCompletionListener {
                 if (mediaPlayer === player) {
-                    releasePlayer()
-                    status = "Riproduzione remota terminata."
+                    if (activePlaylistQueue.isNotEmpty()) advancePlaylist()
+                    else { releasePlayer(); status = "Riproduzione remota terminata." }
                 }
             }
             player.setOnErrorListener { _, what, extra ->
@@ -1133,8 +1266,8 @@ class MainActivity : ComponentActivity() {
             }
             player.setOnCompletionListener {
                 if (mediaPlayer === player) {
-                    releasePlayer()
-                    status = "Riproduzione remota terminata."
+                    if (activePlaylistQueue.isNotEmpty()) advancePlaylist()
+                    else { releasePlayer(); status = "Riproduzione remota terminata." }
                 }
             }
             player.setOnErrorListener { _, what, extra ->
@@ -1278,7 +1411,8 @@ class MainActivity : ComponentActivity() {
         playTrack(track)
     }
 
-    private fun playTrack(track: MusicTrack) {
+    private fun playTrack(track: MusicTrack, fromPlaylist: Boolean = false) {
+        if (!fromPlaylist) { activePlaylistQueue = emptyList(); activePlaylistIndex = -1 }
         releasePlayer()
         if (!requestAudioFocus()) {
             status = "Impossibile ottenere il controllo audio."
@@ -1309,6 +1443,7 @@ class MainActivity : ComponentActivity() {
             }
             created.setOnCompletionListener {
                 if (mediaPlayer === created) {
+                    if (activePlaylistQueue.isNotEmpty()) { advancePlaylist(); return@setOnCompletionListener }
                     val currentIndex = tracks.indexOfFirst { it.name == track.name }
                     val next = tracks.getOrNull(currentIndex + 1)
                     if (next != null) {
@@ -1332,6 +1467,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun playNext() {
+        if (activePlaylistQueue.isNotEmpty()) { advancePlaylist(); return }
         if (remotePlayingName != null) {
             val index = remoteTracks.indexOfFirst { it.id == remotePlayingId }
             val next = if (index < 0) remoteTracks.firstOrNull() else remoteTracks.getOrNull(index + 1)
@@ -1344,6 +1480,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun playPrevious() {
+        if (activePlaylistQueue.isNotEmpty()) { advancePlaylist(-1); return }
         val current = mediaPlayer
         if (current != null && playerPrepared && current.currentPosition > 3000) {
             current.seekTo(0)
