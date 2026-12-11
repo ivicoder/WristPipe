@@ -952,8 +952,10 @@ class MainActivity : ComponentActivity() {
                 temp?.let { try { it.delete() } catch (_: Exception) { } }
             }
         } finally {
-            if (activeRemoteChannel === channel) activeRemoteChannel = null
-            cancelRemoteChannelWatchdog()
+            if (activeRemoteChannel === channel) {
+                activeRemoteChannel = null
+                cancelRemoteChannelWatchdog()
+            }
             try { Wearable.getChannelClient(this).close(channel) } catch (_: Exception) { }
         }
     }
