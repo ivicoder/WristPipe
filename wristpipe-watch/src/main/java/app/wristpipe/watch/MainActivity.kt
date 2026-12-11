@@ -411,7 +411,7 @@ class MainActivity : ComponentActivity() {
                                     .clickable { shuffleEnabled = !shuffleEnabled }
                                     .padding(horizontal = 12.dp, vertical = 4.dp),
                                     contentAlignment = Alignment.Center) {
-                                    Text(if (shuffleEnabled) "🔀 CASUALE ON" else "🔀 CASUALE OFF",
+                                    Text(if (shuffleEnabled) "⤨ CASUALE ON" else "⤨ CASUALE OFF",
                                         fontSize = 7.sp, color = Color.White, fontWeight = FontWeight.Bold)
                                 }
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
@@ -528,25 +528,6 @@ class MainActivity : ComponentActivity() {
                                         }
                                         Text("▶", modifier = Modifier.clickable { playRemoteTrack(track); navigateTo(1) }.padding(5.dp),
                                             fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
-                                    }
-                                }
-                            }
-                            if (savedPlaylists.isNotEmpty()) {
-                                item {
-                                    Text("PLAYLIST SALVATE", fontSize = 10.sp, fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary)
-                                }
-                                items(savedPlaylists, key = { "saved-playlist-" + it.optString("id") }) { playlist ->
-                                    Card(onClick = { playSavedPlaylist(playlist) }, modifier = Modifier.fillMaxWidth()) {
-                                        Row(Modifier.fillMaxWidth().padding(9.dp), verticalAlignment = Alignment.CenterVertically) {
-                                            Column(Modifier.weight(1f)) {
-                                                Text(playlist.optString("name", "Playlist"), fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                                                val count = playlist.optJSONArray("tracks")?.length() ?: 0
-                                                Text("$count brani · " + if (playlist.optString("mode") == "shuffle") "Casuale" else "Lineare",
-                                                    fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            }
-                                            Text("▶", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
-                                        }
                                     }
                                 }
                             }
@@ -1485,7 +1466,8 @@ class MainActivity : ComponentActivity() {
             }
             player.setOnCompletionListener {
                 if (mediaPlayer === player) {
-                    if (activePlaylistQueue.isNotEmpty()) advancePlaylist()
+                    if (activePlaylistQueue.isNotEmpty()) { if (shuffleEnabled) playNext() else advancePlaylist() }
+                    else if (shuffleEnabled) playNext()
                     else { releasePlayer(); status = "Riproduzione remota terminata." }
                 }
             }
@@ -1520,7 +1502,8 @@ class MainActivity : ComponentActivity() {
             }
             player.setOnCompletionListener {
                 if (mediaPlayer === player) {
-                    if (activePlaylistQueue.isNotEmpty()) advancePlaylist()
+                    if (activePlaylistQueue.isNotEmpty()) { if (shuffleEnabled) playNext() else advancePlaylist() }
+                    else if (shuffleEnabled) playNext()
                     else { releasePlayer(); status = "Riproduzione remota terminata." }
                 }
             }
