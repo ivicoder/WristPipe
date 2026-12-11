@@ -94,7 +94,8 @@ class MainActivity : ComponentActivity() {
                 musicTreeUri = uri
                 getSharedPreferences("wristpipe_phone", MODE_PRIVATE).edit().putString(MUSIC_TREE_PREF, uri.toString()).apply()
                 val count = listPhoneMusic().size
-                status = "Cartella musica collegata: $count MP3 disponibili sul telefono."
+                refreshPhoneTracks()
+                status = "Cartella musica collegata: $count brani disponibili sul telefono."
             } catch (error: Exception) {
                 status = "Non posso accedere alla cartella: ${error.localizedMessage}"
             }
