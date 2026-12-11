@@ -12,6 +12,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.verticalScroll
+import androidx.compose.material3.Card
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -110,8 +114,6 @@ class MainActivity : ComponentActivity() {
             }
             PONG_PATH -> status = "Connessione bidirezionale verificata con l'orologio."
             ACCEPT_PATH -> handleAcceptance(event)
-            REMOTE_LIBRARY_REQUEST -> sendRemoteLibrary(event.sourceNodeId)
-            REMOTE_PLAY_REQUEST -> sendRemoteTrack(event.sourceNodeId, event.data)
         }
     }
 
@@ -120,27 +122,60 @@ class MainActivity : ComponentActivity() {
         musicTreeUri = getSharedPreferences("wristpipe_phone", MODE_PRIVATE).getString(MUSIC_TREE_PREF, null)?.let(Uri::parse)
         setContent {
             MaterialTheme {
-                Surface(modifier = Modifier.fillMaxSize()) {
+                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     Column(
-                        modifier = Modifier.fillMaxSize().padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 28.dp)
+                            .verticalScroll(androidx.compose.foundation.rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        Text("WristPipe")
-                        Text("Companion phone")
-                        Text(status, modifier = Modifier.padding(vertical = 16.dp))
-                        Button(onClick = { musicFolderPicker.launch(musicTreeUri) }) {
-                            Text(if (musicTreeUri == null) "Collega cartella musica" else "Cambia cartella musica")
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("WRISTPIPE", style = MaterialTheme.typography.headlineMedium,
+                                color = MaterialTheme.colorScheme.primary)
+                            Text("COMPANION PER IL TUO WATCH", style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Button(onClick = { status = "Cartella telefono: ${listPhoneMusic().size} brani. Apri WristPipe sul Watch e scegli Musica telefono." }, modifier = Modifier.padding(top = 8.dp)) {
-                            Text("Aggiorna libreria telefono")
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("LIBRERIA MUSICA", style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    if (musicTreeUri == null) "Collega una cartella per rendere disponibili i brani sul Watch."
+                                    else "Cartella collegata. I brani MP3 e M4A saranno visibili nella libreria remota.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Button(onClick = { musicFolderPicker.launch(musicTreeUri) }, modifier = Modifier.fillMaxWidth()) {
+                                    Text(if (musicTreeUri == null) "Collega cartella musica" else "Cambia cartella")
+                                }
+                                OutlinedButton(onClick = {
+                                    executor.execute {
+                                        val count = try { listPhoneMusic().size } catch (_: Exception) { 0 }
+                                        runOnUiThread { status = "Libreria aggiornata: " + count + " brani disponibili." }
+                                    }
+                                }, modifier = Modifier.fillMaxWidth()) { Text("Aggiorna libreria") }
+                            }
                         }
-                        Button(onClick = { picker.launch(arrayOf("audio/mpeg", "audio/mp4", "audio/*")) }, modifier = Modifier.padding(top = 8.dp)) {
-                            Text("Scegli MP3 o M4A da inviare offline")
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("TRASFERIMENTO OFFLINE", style = MaterialTheme.typography.titleMedium)
+                                Text("Invia un file al Watch per conservarlo nella sua libreria e ascoltarlo senza telefono.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Button(onClick = { picker.launch(arrayOf("audio/mpeg", "audio/mp4", "audio/*")) },
+                                    modifier = Modifier.fillMaxWidth()) { Text("Scegli MP3 o M4A") }
+                            }
                         }
-                        Button(onClick = ::sendPing, modifier = Modifier.padding(top = 8.dp)) {
-                            Text("Verifica connessione")
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("STATO", style = MaterialTheme.typography.titleMedium)
+                                Text(status, style = MaterialTheme.typography.bodyMedium)
+                                OutlinedButton(onClick = ::sendPing, modifier = Modifier.fillMaxWidth()) {
+                                    Text("Verifica connessione Watch")
+                                }
+                            }
                         }
+                        Text("Il servizio di collegamento può ricevere le richieste audio anche quando questa schermata non è aperta.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
