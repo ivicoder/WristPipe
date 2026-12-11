@@ -351,25 +351,25 @@ class MainActivity : ComponentActivity() {
                                 Brush.verticalGradient(listOf(Color(0xB8070B16), Color(0xE8070B16), Color(0xF5070B16)))
                             ))
                             Column(
-                                modifier = Modifier.fillMaxSize().padding(start = 29.dp, end = 29.dp, top = 5.dp, bottom = 5.dp),
+                                modifier = Modifier.fillMaxSize().padding(start = 29.dp, end = 29.dp, top = 3.dp, bottom = 3.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Box(Modifier.size(24.dp).clip(CircleShape).background(Color(0x552D3C62))
+                                    Box(Modifier.size(21.dp).clip(CircleShape).background(Color(0x552D3C62))
                                         .clickable { goBack() }, contentAlignment = Alignment.Center) {
                                         Text("‹", fontSize = 18.sp, color = Color.White)
                                     }
                                     Text("WRISTPIPE", fontSize = 9.sp, fontWeight = FontWeight.Bold,
                                         color = Color(0xFF72CFFF))
-                                    Box(Modifier.size(25.dp).clip(CircleShape).background(Color(0xFF167EBB))
+                                    Box(Modifier.size(18.dp).clip(CircleShape).background(Color(0xFF167EBB))
                                         .clickable { refreshLibrary(); requestRemoteLibrary(); navigateTo(4) },
                                         contentAlignment = Alignment.Center) {
                                         Text("+", fontSize = 18.sp, color = Color.White)
                                     }
                                 }
-                                Box(Modifier.size(54.dp).clip(RoundedCornerShape(13.dp))
+                                Box(Modifier.size(42.dp).clip(RoundedCornerShape(11.dp))
                                     .background(Brush.linearGradient(listOf(Color(0xFF4968C9), Color(0xFF9B79E8), Color(0xFF21A9D4)))),
                                     contentAlignment = Alignment.Center) {
                                     if (art != null) Image(bitmap = art, contentDescription = "Copertina album",
@@ -379,7 +379,7 @@ class MainActivity : ComponentActivity() {
                                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(1.dp)) {
                                     Text(selectedTrack?.name ?: remotePlayingName ?: "Nessun brano selezionato",
-                                        fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 2,
+                                        fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
                                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                         color = Color.White)
@@ -390,12 +390,12 @@ class MainActivity : ComponentActivity() {
                                         overflow = TextOverflow.Ellipsis,
                                         textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                 }
-                                Row(horizontalArrangement = Arrangement.spacedBy(15.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Box(Modifier.size(32.dp).clip(CircleShape).background(Color(0x553F5D9C))
+                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.size(28.dp).clip(CircleShape).background(Color(0x553F5D9C))
                                         .clickable(enabled = playerPrepared) { playPrevious() }, contentAlignment = Alignment.Center) {
                                         Text("|◀", fontSize = 11.sp, color = Color.White)
                                     }
-                                    Box(Modifier.size(42.dp).clip(CircleShape)
+                                    Box(Modifier.size(36.dp).clip(CircleShape)
                                         .background(Brush.linearGradient(listOf(Color(0xFF667FE0), Color(0xFF9D78E8))))
                                         .clickable(enabled = playerPrepared) { toggleCurrentPlayback() }, contentAlignment = Alignment.Center) {
                                         Text(if (isPlaying) "Ⅱ" else "▶", fontSize = 18.sp, color = Color.White)
@@ -409,10 +409,10 @@ class MainActivity : ComponentActivity() {
                                 Box(Modifier.clip(RoundedCornerShape(20.dp))
                                     .background(if (shuffleEnabled) Color(0xFF247C67) else Color(0x553F5D9C))
                                     .clickable { shuffleEnabled = !shuffleEnabled }
-                                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                                    .padding(horizontal = 10.dp, vertical = 3.dp),
                                     contentAlignment = Alignment.Center) {
                                     Text(if (shuffleEnabled) "⤨ CASUALE ON" else "⤨ CASUALE OFF",
-                                        fontSize = 7.sp, color = Color.White, fontWeight = FontWeight.Bold)
+                                        fontSize = 6.sp, color = Color.White, fontWeight = FontWeight.Bold)
                                 }
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -421,7 +421,7 @@ class MainActivity : ComponentActivity() {
                                         .clickable { adjustVolume(-1) }, contentAlignment = Alignment.Center) {
                                         Text("−", fontSize = 13.sp, color = Color.White)
                                     }
-                                    Text("$volumePercent%", fontSize = 7.sp, color = Color(0xFFD4DDF5))
+                                    Text("$volumePercent%", fontSize = 6.sp, color = Color(0xFFD4DDF5))
                                     Box(Modifier.size(22.dp).clip(CircleShape).background(Color(0xFF167EBB))
                                         .clickable { adjustVolume(1) }, contentAlignment = Alignment.Center) {
                                         Text("+", fontSize = 13.sp, color = Color.White)
