@@ -56,6 +56,7 @@ private const val REMOTE_PLAY_READY = "/wristpipe/remote/play/ready"
 private const val REMOTE_CHANNEL_PREFIX = "/wristpipe/remote/play/data/"
 private const val PLAYLIST_SYNC_PATH = "/wristpipe/playlist/sync"
 private const val PLAYLIST_REQUEST_PATH = "/wristpipe/playlist/request"
+private const val PLAYLIST_DELETED_IDS_KEY = "wristpipe_playlist_deleted_ids"
 private const val WATCH_LIBRARY_REQUEST_PATH = "/wristpipe/playlist/library/request"
 private const val WATCH_LIBRARY_RESPONSE_PATH = "/wristpipe/playlist/library/response"
 private const val MUSIC_TREE_PREF = "phone_music_tree_uri"
@@ -398,10 +399,12 @@ class MainActivity : ComponentActivity() {
         try {
             val root = JSONObject(String(data, Charsets.UTF_8))
             val incoming = root.optJSONArray("playlists") ?: JSONArray()
+            val deleted = root.optJSONArray("deletedIds") ?: JSONArray()
+            val deletedIds = (0 until deleted.length()).map { deleted.optString(it) }.filter { it.isNotBlank() }.toSet()
             val existing = JSONArray(playlistsJson)
             val merged = LinkedHashMap<String, JSONObject>()
-            for (i in 0 until existing.length()) existing.optJSONObject(i)?.let { merged[it.optString("id")] = it }
-            for (i in 0 until incoming.length()) incoming.optJSONObject(i)?.let { merged[it.optString("id")] = it }
+            for (i in 0 until existing.length()) existing.optJSONObject(i)?.let { if (it.optString("id") !in deletedIds) merged[it.optString("id")] = it }
+            for (i in 0 until incoming.length()) incoming.optJSONObject(i)?.let { if (it.optString("id") !in deletedIds) merged[it.optString("id")] = it }
             val combined = JSONArray()
             merged.values.forEach { combined.put(it) }
             savePhonePlaylists(combined)
@@ -412,7 +415,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun syncPlaylistsToWatch(nodeId: String? = null) {
-        val payload = JSONObject().put("version", 1).put("playlists", JSONArray(playlistsJson))
+        val deletedIds = JSONArray(getSharedPreferences("wristpipe_phone", MODE_PRIVATE).getString(PLAYLIST_DELETED_IDS_KEY, "[]") ?: "[]")
+        val payload = JSONObject().put("version", 2).put("playlists", JSONArray(playlistsJson)).put("deletedIds", deletedIds)
             .toString().toByteArray(Charsets.UTF_8)
         if (nodeId != null) {
             Wearable.getMessageClient(this).sendMessage(nodeId, PLAYLIST_SYNC_PATH, payload)
