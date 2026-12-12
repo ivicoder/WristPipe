@@ -1274,6 +1274,9 @@ class MainActivity : ComponentActivity() {
         Wearable.getMessageClient(this).sendMessage(nodeId, PLAYLIST_SYNC_PATH, payload)
     }
 
+    private fun playlistRevision(item: JSONObject): Long =
+        item.optLong("updatedAt", item.optLong("createdAt", 0L))
+
     private fun receivePlaylistSync(data: ByteArray) {
         try {
             val root = JSONObject(String(data, Charsets.UTF_8))
@@ -1287,7 +1290,13 @@ class MainActivity : ComponentActivity() {
             val existing = JSONArray(prefs.getString(PLAYLIST_KEY, "[]") ?: "[]")
             val merged = LinkedHashMap<String, JSONObject>()
             for (i in 0 until existing.length()) existing.optJSONObject(i)?.let { if (it.optString("id") !in deleted) merged[it.optString("id")] = it }
-            for (i in 0 until incoming.length()) incoming.optJSONObject(i)?.let { if (it.optString("id") !in deleted) merged[it.optString("id")] = it }
+            for (i in 0 until incoming.length()) incoming.optJSONObject(i)?.let { item ->
+                val id = item.optString("id")
+                if (id.isNotBlank() && id !in deleted) {
+                    val previous = merged[id]
+                    if (previous == null || playlistRevision(item) > playlistRevision(previous)) merged[id] = item
+                }
+            }
             val combined = JSONArray()
             merged.values.forEach { combined.put(it) }
             prefs.edit().putString(PLAYLIST_KEY, combined.toString()).putString(PLAYLIST_DELETED_KEY, JSONArray(deleted).toString()).apply()
@@ -1436,7 +1445,7 @@ class MainActivity : ComponentActivity() {
             val playlistName = playlistNameInput.trim().ifBlank { "Playlist " + (existing.length() + 1) }
             val targetId = editingPlaylistId ?: java.util.UUID.randomUUID().toString()
             val updated = JSONObject().put("id", targetId).put("name", playlistName)
-                .put("createdAt", System.currentTimeMillis())
+                .put("createdAt", System.currentTimeMillis()).put("updatedAt", System.currentTimeMillis())
                 .put("mode", if (playlistShuffle) "shuffle" else "linear").put("tracks", entries)
             val result = JSONArray()
             var replaced = false
