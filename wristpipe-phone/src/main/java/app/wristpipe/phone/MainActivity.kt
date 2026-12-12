@@ -244,19 +244,32 @@ class MainActivity : ComponentActivity() {
                                 }
                                 Text("BRANI DEL PHONE", style = MaterialTheme.typography.titleSmall)
                                 Text("${playlistSelection.size} brani selezionati", style = MaterialTheme.typography.labelMedium)
-                                phoneTracks.forEach { track ->
-                                    Row(Modifier.fillMaxWidth().clickable {
-                                        val key = track.id
-                                        playlistSelection = if (playlistSelection.contains(key)) playlistSelection - key else playlistSelection + key
-                                    }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        androidx.compose.material3.Checkbox(checked = playlistSelection.contains(track.id),
-                                            onCheckedChange = { checked ->
-                                                playlistSelection = if (checked) playlistSelection + track.id else playlistSelection - track.id
-                                            })
-                                        Column(Modifier.weight(1f)) {
-                                            Text(track.name, style = MaterialTheme.typography.bodyMedium)
-                                            Text("${track.size} byte", style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (phoneTracks.isEmpty()) {
+                                    Text(
+                                        if (musicTreeUri == null) "Collega una cartella musicale per scegliere i brani da inserire nella playlist."
+                                        else "Nessun MP3/M4A trovato nella cartella collegata.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    OutlinedButton(onClick = { musicFolderPicker.launch(musicTreeUri) },
+                                        modifier = Modifier.fillMaxWidth()) {
+                                        Text(if (musicTreeUri == null) "Collega cartella e scegli brani" else "Cambia cartella musicale")
+                                    }
+                                } else {
+                                    phoneTracks.forEach { track ->
+                                        Row(Modifier.fillMaxWidth().clickable {
+                                            val key = track.id
+                                            playlistSelection = if (playlistSelection.contains(key)) playlistSelection - key else playlistSelection + key
+                                        }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            androidx.compose.material3.Checkbox(checked = playlistSelection.contains(track.id),
+                                                onCheckedChange = { checked ->
+                                                    playlistSelection = if (checked) playlistSelection + track.id else playlistSelection - track.id
+                                                })
+                                            Column(Modifier.weight(1f)) {
+                                                Text(track.name, style = MaterialTheme.typography.bodyMedium)
+                                                Text("${track.size} byte", style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
                                         }
                                     }
                                 }
@@ -541,16 +554,19 @@ class MainActivity : ComponentActivity() {
             DocumentsContract.Document.COLUMN_SIZE,
             DocumentsContract.Document.COLUMN_MIME_TYPE
         )
-        val found = mutableListOf<PhoneMusicDocument>()
+        val found = LinkedHashMap<String, PhoneMusicDocument>()
         contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
             val idCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
             val nameCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
             val sizeCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
             val mimeCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+            // SAF providers can differ: validate required columns before accessing them.
+            if (idCol < 0 || nameCol < 0) return@use
             while (cursor.moveToNext() && found.size < 120) {
-                val id = cursor.getString(idCol)
-                val name = cursor.getString(nameCol) ?: continue
-                val mime = if (mimeCol >= 0) cursor.getString(mimeCol) else null
+                val id = cursor.getString(idCol)?.trim().orEmpty()
+                val name = cursor.getString(nameCol)?.trim().orEmpty()
+                if (id.isBlank() || name.isBlank()) continue
+                val mime = if (mimeCol >= 0 && !cursor.isNull(mimeCol)) cursor.getString(mimeCol) else null
                 val lowerName = name.lowercase()
                 val lowerMime = mime?.lowercase()
                 val supportedByName = lowerName.endsWith(".mp3") || lowerName.endsWith(".m4a")
@@ -558,10 +574,10 @@ class MainActivity : ComponentActivity() {
                 if (!supportedByName && !supportedByMime) continue
                 val size = if (sizeCol >= 0 && !cursor.isNull(sizeCol)) cursor.getLong(sizeCol) else 0L
                 val documentUri = DocumentsContract.buildDocumentUriUsingTree(tree, id)
-                found.add(PhoneMusicDocument(id, name, size, documentUri))
+                if (!found.containsKey(id)) found[id] = PhoneMusicDocument(id, name, size, documentUri)
             }
         }
-        return found.sortedBy { it.name.lowercase() }
+        return found.values.sortedBy { it.name.lowercase() }
     }
 
     private fun sendRemoteLibrary(nodeId: String) {
