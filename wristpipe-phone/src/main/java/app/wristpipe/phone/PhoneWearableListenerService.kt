@@ -29,6 +29,9 @@ private const val SERVICE_CHANNEL_PREFIX = "/wristpipe/remote/play/data/"
 private const val SERVICE_TREE_PREF = "phone_music_tree_uri"
 private const val SERVICE_PLAYLIST_SYNC = "/wristpipe/playlist/sync"
 private const val SERVICE_PLAYLIST_REQUEST = "/wristpipe/playlist/request"
+private const val SERVICE_WATCH_LIBRARY_RESPONSE = "/wristpipe/playlist/library/response"
+private const val SERVICE_WATCH_LIBRARY_KEY = "wristpipe_watch_library_json"
+private const val SERVICE_PLAYLIST_DELETED_KEY = "wristpipe_playlist_deleted_ids"
 private const val SERVICE_ACCEPT = "/wristpipe/transfer/accept"
 private const val SERVICE_TRANSFER_STATUS = "/wristpipe/transfer/status"
 private const val SERVICE_BUFFER_SIZE = 512 * 1024
@@ -114,6 +117,7 @@ class PhoneWearableListenerService : WearableListenerService() {
             }
             SERVICE_PLAYLIST_SYNC -> savePlaylists(event.data, event.sourceNodeId)
             SERVICE_PLAYLIST_REQUEST -> sendPlaylists(event.sourceNodeId)
+            SERVICE_WATCH_LIBRARY_RESPONSE -> saveWatchLibrary(event.data)
             SERVICE_ACCEPT -> {
                 val nodeId = event.sourceNodeId
                 val payload = event.data.copyOf()
@@ -192,33 +196,73 @@ class PhoneWearableListenerService : WearableListenerService() {
             .build()
     }
 
+    private fun playlistRevision(item: JSONObject): Long =
+        item.optLong("updatedAt", item.optLong("createdAt", 0L))
+
     private fun savePlaylists(data: ByteArray, sourceNodeId: String) {
         try {
             val incoming = JSONObject(String(data, Charsets.UTF_8))
             val incomingArray = incoming.optJSONArray("playlists") ?: error("Formato playlist non valido.")
+            val incomingDeleted = incoming.optJSONArray("deletedIds") ?: JSONArray()
             val prefs = getSharedPreferences("wristpipe_phone", MODE_PRIVATE)
             val oldRoot = try { JSONObject(prefs.getString("wristpipe_playlists_json", null) ?: "{}") }
                 catch (_: Exception) { JSONObject() }
             val oldArray = oldRoot.optJSONArray("playlists") ?: JSONArray()
+            val deleted = LinkedHashSet<String>()
+            val storedDeleted = JSONArray(prefs.getString(SERVICE_PLAYLIST_DELETED_KEY, "[]") ?: "[]")
+            for (i in 0 until storedDeleted.length()) storedDeleted.optString(i).takeIf { it.isNotBlank() }?.let { deleted.add(it) }
+            for (i in 0 until incomingDeleted.length()) incomingDeleted.optString(i).takeIf { it.isNotBlank() }?.let { deleted.add(it) }
+
             val merged = LinkedHashMap<String, JSONObject>()
-            for (i in 0 until oldArray.length()) oldArray.optJSONObject(i)?.let { merged[it.optString("id")] = it }
-            for (i in 0 until incomingArray.length()) incomingArray.optJSONObject(i)?.let { merged[it.optString("id")] = it }
+            for (i in 0 until oldArray.length()) {
+                oldArray.optJSONObject(i)?.let { item ->
+                    val id = item.optString("id")
+                    if (id.isNotBlank() && id !in deleted) merged[id] = item
+                }
+            }
+            for (i in 0 until incomingArray.length()) {
+                incomingArray.optJSONObject(i)?.let { item ->
+                    val id = item.optString("id")
+                    if (id.isNotBlank() && id !in deleted) {
+                        val previous = merged[id]
+                        if (previous == null || playlistRevision(item) > playlistRevision(previous)) merged[id] = item
+                    }
+                }
+            }
             val combined = JSONArray()
             merged.values.forEach { combined.put(it) }
-            val root = JSONObject().put("version", 1).put("playlists", combined)
-            prefs.edit().putString("wristpipe_playlists_json", root.toString()).apply()
+            val root = JSONObject().put("version", 2).put("playlists", combined)
+            prefs.edit()
+                .putString("wristpipe_playlists_json", root.toString())
+                .putString(SERVICE_PLAYLIST_DELETED_KEY, JSONArray(deleted).toString())
+                .apply()
         } catch (_: Exception) {
             // Ignore malformed playlist payloads; local data remains intact.
         }
     }
 
     private fun sendPlaylists(nodeId: String) {
-        val raw = getSharedPreferences("wristpipe_phone", MODE_PRIVATE)
-            .getString("wristpipe_playlists_json", null)
+        val prefs = getSharedPreferences("wristpipe_phone", MODE_PRIVATE)
+        val raw = prefs.getString("wristpipe_playlists_json", null)
         val root = try { JSONObject(raw ?: "{}") } catch (_: Exception) { JSONObject() }
         if (root.optJSONArray("playlists") == null) root.put("playlists", JSONArray())
+        root.put("version", 2)
+        root.put("deletedIds", JSONArray(prefs.getString(SERVICE_PLAYLIST_DELETED_KEY, "[]") ?: "[]"))
         Wearable.getMessageClient(this).sendMessage(nodeId, SERVICE_PLAYLIST_SYNC,
             root.toString().toByteArray(Charsets.UTF_8))
+    }
+
+    private fun saveWatchLibrary(data: ByteArray) {
+        try {
+            val root = JSONObject(String(data, Charsets.UTF_8))
+            val tracks = root.optJSONArray("tracks") ?: JSONArray()
+            val normalized = JSONObject().put("version", 1).put("tracks", tracks)
+            getSharedPreferences("wristpipe_phone", MODE_PRIVATE).edit()
+                .putString(SERVICE_WATCH_LIBRARY_KEY, normalized.toString())
+                .apply()
+        } catch (_: Exception) {
+            // Preserve the last valid Watch library snapshot.
+        }
     }
 
     private fun listPhoneMusic(): List<MusicDocument> {
