@@ -15,6 +15,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.rememberScrollState
@@ -415,9 +416,9 @@ class MainActivity : ComponentActivity() {
                                     }
                                     Spacer(Modifier.height(3.dp))
                                     Text(selectedTrack?.name ?: remotePlayingName ?: "Scegli un brano",
-                                        modifier = Modifier.fillMaxWidth().height(17.dp),
+                                        modifier = Modifier.fillMaxWidth().height(17.dp).basicMarquee(iterations = Int.MAX_VALUE),
                                         fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                        overflow = TextOverflow.Clip, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                         color = Color.White)
                                     Text(artistName ?: if (selectedTrack != null) (albumName ?: "Artista non indicato")
                                         else if (remotePlayingName != null) "Dal telefono · cache temporanea"
@@ -600,7 +601,10 @@ class MainActivity : ComponentActivity() {
                                                 val count = playlist.optJSONArray("tracks")?.length() ?: 0
                                                 Text("\$count brani", fontSize = 7.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
-                                            Text("▶", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+                                            Text("▶", modifier = Modifier.clickable { playSavedPlaylist(playlist) }.padding(horizontal = 4.dp),
+                                                fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+                                            Text("✕", modifier = Modifier.clickable { deleteSavedPlaylist(playlist) }.padding(horizontal = 4.dp),
+                                                fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
                                         }
                                     }
                                 }
@@ -1254,6 +1258,24 @@ class MainActivity : ComponentActivity() {
             status = "Playlist sincronizzate dal telefono: ${incoming.length()} ricevute."
         } catch (error: Exception) {
             status = "Sincronizzazione playlist non valida: ${error.localizedMessage}"
+        }
+    }
+
+    private fun deleteSavedPlaylist(playlist: JSONObject) {
+        try {
+            val targetId = playlist.optString("id")
+            val prefs = getSharedPreferences(PLAYLIST_PREFS, MODE_PRIVATE)
+            val stored = JSONArray(prefs.getString(PLAYLIST_KEY, "[]") ?: "[]")
+            val remaining = JSONArray()
+            for (i in 0 until stored.length()) {
+                val item = stored.optJSONObject(i) ?: continue
+                if (item.optString("id") != targetId) remaining.put(item)
+            }
+            prefs.edit().putString(PLAYLIST_KEY, remaining.toString()).apply()
+            refreshSavedPlaylists()
+            playlistStatus = "Playlist eliminata localmente. La sincronizzazione remota delle eliminazioni sarà completata nella fase dedicata."
+        } catch (error: Exception) {
+            playlistStatus = "Eliminazione playlist fallita: ${error.localizedMessage}"
         }
     }
 
