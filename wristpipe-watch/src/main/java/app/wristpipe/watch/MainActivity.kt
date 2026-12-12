@@ -211,6 +211,7 @@ class MainActivity : ComponentActivity() {
                     .addOnFailureListener { error -> status = "Errore ping: ${error.localizedMessage}" }
             }
             PONG_PATH -> status = "Connessione bidirezionale verificata con il telefono."
+            PLAYLIST_SYNC_PATH -> Handler(Looper.getMainLooper()).postDelayed({ refreshSavedPlaylists() }, 250L)
             REMOTE_LIBRARY_RESPONSE -> receiveRemoteLibrary(event.data)
             REMOTE_PLAY_READY -> receiveRemotePlayReady(event.data)
             REMOTE_PLAY_FAILED -> receiveRemotePlayFailure(event.data)
