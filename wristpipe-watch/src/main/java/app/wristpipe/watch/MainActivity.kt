@@ -134,7 +134,6 @@ class MainActivity : ComponentActivity() {
     private var savedPlaylists by mutableStateOf<List<JSONObject>>(emptyList())
     private var activePlaylistQueue by mutableStateOf<List<PlaylistItem>>(emptyList())
     private var activePlaylistIndex by mutableStateOf(-1)
-    private var pendingSaveCacheFile by mutableStateOf<File?>(null)
     private var remotePlayingName by mutableStateOf<String?>(null)
     private var remotePlayingId by mutableStateOf<String?>(null)
     private var remoteExpectedSize by mutableStateOf(0L)
@@ -153,7 +152,6 @@ class MainActivity : ComponentActivity() {
     private var selectedCacheFile by mutableStateOf<File?>(null)
     private var pendingCacheAction by mutableStateOf("")
     private var cacheCountdownTick by mutableStateOf(System.currentTimeMillis())
-    private var cacheSavePromptVisible by mutableStateOf(false)
     private var progressiveAudioSource: ProgressiveAudioDataSource? = null
     private var selectedTrack by mutableStateOf<MusicTrack?>(null)
     private var pendingDelete by mutableStateOf<MusicTrack?>(null)
@@ -503,12 +501,6 @@ class MainActivity : ComponentActivity() {
                                     Text(status.replace("\n", " · "), modifier = Modifier.fillMaxWidth().height(11.dp),
                                         fontSize = 6.sp, color = Color(0xFF79DFFF), maxLines = 1,
                                         overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                                }
-                                if (cacheSavePromptVisible && pendingSaveCacheFile != null) {
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Button(onClick = ::saveCachedRemoteToLibrary, modifier = Modifier.weight(1f)) { Text("SALVA", fontSize = 7.sp) }
-                                        Button(onClick = ::dismissCacheSavePrompt, modifier = Modifier.weight(1f)) { Text("DOPO", fontSize = 7.sp) }
-                                    }
                                 }
                             }
                         }
@@ -1095,20 +1087,34 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun temporaryCacheFiles(): List<File> {
-        val offlineNames = File(filesDir, "music").listFiles()?.filter { it.isFile }
-            ?.map { it.name }?.toSet().orEmpty()
         return cacheDir.listFiles()?.filter { file ->
-            if (!file.isFile || !file.name.startsWith("wristpipe_remote_") ||
-                file.name.endsWith(".part") || file.name.endsWith(".meta")) return@filter false
-            if (file.extension.lowercase() !in setOf("mp3", "m4a", "audio")) return@filter false
-            val savedTrackName = try { cacheMetadataFile(file).readText(Charsets.UTF_8).trim() }
-                catch (_: Exception) { "" }
-            val safeSavedName = File(savedTrackName).name.replace(Regex("[^A-Za-z0-9._ -]"), "_")
-            savedTrackName.isBlank() || offlineNames.none { it == safeSavedName || it.endsWith("_" + safeSavedName) }
-        }?.sortedByDescending { it.lastModified() } ?: emptyList()
+            file.isFile &&
+                file.name.startsWith("wristpipe_remote_") &&
+                !file.name.endsWith(".part") &&
+                !file.name.endsWith(".meta") &&
+                !file.name.endsWith(".completed") &&
+                file.extension.lowercase() in setOf("mp3", "m4a", "audio")
+        }?.sortedByDescending { temporaryCacheCompletedAt(it) } ?: emptyList()
     }
 
     private fun cacheMetadataFile(file: File): File = File(file.parentFile, file.name + ".meta")
+
+    private fun cacheCompletionTimestampFile(file: File): File = File(file.parentFile, file.name + ".completed")
+
+    private fun temporaryCacheCompletedAt(file: File): Long {
+        val recorded = try { cacheCompletionTimestampFile(file).readText(Charsets.UTF_8).trim().toLong() }
+            catch (_: Exception) { 0L }
+        return recorded.takeIf { it > 0L } ?: file.lastModified()
+    }
+
+    private fun formatCacheRemaining(file: File, now: Long = System.currentTimeMillis()): String {
+        val remainingMs = (TEMP_CACHE_TTL_MS - (now - temporaryCacheCompletedAt(file))).coerceAtLeast(0L)
+        val remainingMinutes = (remainingMs + 59_999L) / 60_000L
+        if (remainingMinutes < 1L) return "meno di 1 min"
+        val hours = remainingMinutes / 60L
+        val minutes = remainingMinutes % 60L
+        return if (hours > 0L) "${hours} h ${minutes} min" else "${minutes} min"
+    }
 
     private fun temporaryCacheDisplayName(file: File): String {
         val metadata = cacheMetadataFile(file)
@@ -1135,6 +1141,7 @@ class MainActivity : ComponentActivity() {
             // Once saved offline, remove its temporary cache copy and metadata.
             try { source.delete() } catch (_: Exception) { }
             try { cacheMetadataFile(source).delete() } catch (_: Exception) { }
+            try { cacheCompletionTimestampFile(source).delete() } catch (_: Exception) { }
             if (remoteTempFile == source) remoteTempFile = null
             refreshLibrary()
             refreshTemporaryCacheInfo()
@@ -1153,12 +1160,9 @@ class MainActivity : ComponentActivity() {
             releasePlayer()
             remoteTempFile = null
         }
-        if (pendingSaveCacheFile == file) {
-            pendingSaveCacheFile = null
-            cacheSavePromptVisible = false
-        }
         val deleted = try { file.delete() } catch (_: Exception) { false }
         try { cacheMetadataFile(file).delete() } catch (_: Exception) { }
+        try { cacheCompletionTimestampFile(file).delete() } catch (_: Exception) { }
         refreshTemporaryCacheInfo()
         status = if (deleted) "File temporaneo eliminato." else "Non è stato possibile eliminare il file."
     }
@@ -1166,28 +1170,16 @@ class MainActivity : ComponentActivity() {
     private fun pruneExpiredTemporaryCache() {
         val now = System.currentTimeMillis()
         temporaryCacheFiles().forEach { file ->
-            if ((file != remoteTempFile || !isPlaying) && now - file.lastModified() > TEMP_CACHE_TTL_MS) {
+            if ((file != remoteTempFile || !isPlaying) && now - temporaryCacheCompletedAt(file) > TEMP_CACHE_TTL_MS) {
                 try { file.delete() } catch (_: Exception) { }
                 try { cacheMetadataFile(file).delete() } catch (_: Exception) { }
+                try { cacheCompletionTimestampFile(file).delete() } catch (_: Exception) { }
             }
         }
     }
 
     private fun refreshTemporaryCacheInfo() {
         temporaryCacheSize = temporaryCacheFiles().sumOf { it.length() }
-    }
-
-    private fun saveCachedRemoteToLibrary() {
-        val source = pendingSaveCacheFile ?: return
-        saveCacheFileToLibrary(source, remotePlayingName ?: temporaryCacheDisplayName(source))
-        pendingSaveCacheFile = null
-        cacheSavePromptVisible = false
-    }
-
-    private fun dismissCacheSavePrompt() {
-        pendingSaveCacheFile = null
-        cacheSavePromptVisible = false
-        status = "Brano mantenuto solo nella cache temporanea (massimo 24 ore)."
     }
 
     private fun clearTemporaryCache() {
@@ -1209,6 +1201,7 @@ class MainActivity : ComponentActivity() {
         val deleted = files.count { file ->
             val removed = try { file.delete() } catch (_: Exception) { false }
             try { cacheMetadataFile(file).delete() } catch (_: Exception) { }
+            try { cacheCompletionTimestampFile(file).delete() } catch (_: Exception) { }
             removed
         }
         refreshTemporaryCacheInfo()
@@ -1686,10 +1679,11 @@ class MainActivity : ComponentActivity() {
                     remoteTempFile = finalCache
                     try { cacheMetadataFile(finalCache).writeText(remotePlayingName ?: "Audio temporaneo", Charsets.UTF_8) }
                     catch (_: Exception) { }
+                    try { cacheCompletionTimestampFile(finalCache).writeText(System.currentTimeMillis().toString(), Charsets.UTF_8) }
+                    catch (_: Exception) { }
                     pendingRemoteRequestId = null
-                    pendingSaveCacheFile = finalCache
-                    cacheSavePromptVisible = true
-                    status = "Brano completo. Vuoi salvarlo nella libreria Watch?"
+                    cacheSavePromptVisible = false
+                    status = "Trasferimento completato. File disponibile nella Cache temporanea (24 ore)."
                     refreshTemporaryCacheInfo()
                 }
             }
