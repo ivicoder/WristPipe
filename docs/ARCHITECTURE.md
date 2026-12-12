@@ -32,9 +32,9 @@ Use the Wearable Data Layer, with responsibilities separated by API:
 
 The phone and watch application modules must share the same Android `applicationId` for their Wearable Data Layer messages to be addressed to the matching app on the paired device. Their Kotlin namespaces may remain different.
 
-The current foreground smoke test uses a small MessageClient ping/pong. It is only a connectivity check; it is not the eventual transfer protocol.
+The foreground connectivity smoke test uses a small MessageClient ping/pong. It is only a connectivity check.
 
-A transfer offer should contain a protocol version, transfer ID, safe display name, MIME type, byte length, and SHA-256. The receiving side should acknowledge acceptance before the sender opens the byte channel.
+The first MP3 transfer implementation is being developed on `feature/mp3-transfer`. The phone uses the Storage Access Framework document picker, calculates the source length and SHA-256 with a bounded buffer, and sends a versioned offer containing transfer ID, display name, MIME type, byte length, and SHA-256. The watch validates the metadata and asks the user to accept or reject. After acceptance, the phone opens a ChannelClient channel and streams the bytes; the watch writes to an app-private temporary file, verifies exact length and SHA-256, then renames the verified file into its app-private `music` folder. This first slice is foreground-only and does not yet include a browsable library, playback, retry/recovery, or reverse transfer. Its code must pass CI and a real-device transfer test before being treated as validated.
 
 ## Transfer state machine
 

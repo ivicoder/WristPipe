@@ -1,64 +1,1032 @@
 package app.wristpipe.watch
 
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.media.MediaPlayer
+import android.media.MediaDataSource
+import android.media.MediaMetadataRetriever
+import android.graphics.BitmapFactory
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.input.rotary.onRotaryScrollEvent
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.wear.compose.material3.Button
+import androidx.wear.compose.material3.Card
+import androidx.wear.compose.material3.ColorScheme
 import androidx.wear.compose.material3.MaterialTheme
+import androidx.wear.compose.material3.Slider
 import androidx.wear.compose.material3.Text
+import com.google.android.gms.tasks.Tasks
+import com.google.android.gms.wearable.ChannelClient
 import com.google.android.gms.wearable.MessageClient
+import com.google.android.gms.wearable.MessageEvent
 import com.google.android.gms.wearable.Wearable
+import org.json.JSONObject
+import org.json.JSONArray
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
+import java.security.MessageDigest
+import java.util.concurrent.Executors
+import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 private const val PING_PATH = "/wristpipe/connection/ping"
 private const val PONG_PATH = "/wristpipe/connection/pong"
+private const val OFFER_PATH = "/wristpipe/transfer/offer"
+private const val ACCEPT_PATH = "/wristpipe/transfer/accept"
+private const val CHANNEL_PREFIX = "/wristpipe/transfer/data/"
+private const val REMOTE_LIBRARY_REQUEST = "/wristpipe/remote/library/request"
+private const val REMOTE_LIBRARY_RESPONSE = "/wristpipe/remote/library/response"
+private const val REMOTE_PLAY_REQUEST = "/wristpipe/remote/play/request"
+private const val REMOTE_PLAY_READY = "/wristpipe/remote/play/ready"
+private const val REMOTE_PLAY_FAILED = "/wristpipe/remote/play/failed"
+private const val REMOTE_CHANNEL_PREFIX = "/wristpipe/remote/play/data/"
+private const val PLAYLIST_SYNC_PATH = "/wristpipe/playlist/sync"
+private const val PLAYLIST_PREFS = "wristpipe_playlists"
+private const val PLAYLIST_KEY = "items"
+private const val BUFFER_SIZE = 512 * 1024
+private const val PROGRESS_UPDATE_BYTES = 1024L * 1024L
+private const val PROGRESS_UPDATE_MS = 400L
+private const val TEMP_CACHE_TTL_MS = 24L * 60L * 60L * 1000L
+
+private data class IncomingOffer(
+    val id: String,
+    val name: String,
+    val size: Long,
+    val sha256: String,
+    val sourceNodeId: String
+)
+
+private data class RemoteMusicTrack(val id: String, val name: String, val size: Long)
+private data class PlaylistItem(val source: String, val id: String, val name: String, val size: Long)
+
+private data class MusicTrack(val file: File) {
+    val name: String get() = file.name
+    val size: Long get() = file.length()
+}
 
 class MainActivity : ComponentActivity() {
-    private var status by mutableStateOf("Apri WristPipe anche sul telefono per verificare il collegamento.")
+    private var status by mutableStateOf("Pronta: invia un MP3 dal telefono.")
+    private var currentPage by mutableStateOf(0)
+    private var offer by mutableStateOf<IncomingOffer?>(null)
+    private var tracks by mutableStateOf<List<MusicTrack>>(emptyList())
+    private var remoteTracks by mutableStateOf<List<RemoteMusicTrack>>(emptyList())
+    private var playlistSelection by mutableStateOf<Set<String>>(emptySet())
+    private var playlistNameInput by mutableStateOf("")
+    private var returnToPlaylistAfterLibrary by mutableStateOf(false)
+    private var playlistStatus by mutableStateOf("Seleziona brani dalle due librerie.")
+    private var playlistShuffle by mutableStateOf(false)
+    private var shuffleEnabled by mutableStateOf(false)
+    private var savedPlaylists by mutableStateOf<List<JSONObject>>(emptyList())
+    private var activePlaylistQueue by mutableStateOf<List<PlaylistItem>>(emptyList())
+    private var activePlaylistIndex by mutableStateOf(-1)
+    private var pendingSaveCacheFile by mutableStateOf<File?>(null)
+    private var remotePlayingName by mutableStateOf<String?>(null)
+    private var remotePlayingId by mutableStateOf<String?>(null)
+    private var remoteExpectedSize by mutableStateOf(0L)
+    private var remoteReceivedBytes by mutableStateOf(0L)
+    private var remoteRetryCount = 0
+    private var remoteRetryRunnable: Runnable? = null
+    private var activeRemoteChannel: ChannelClient.Channel? = null
+    private var remoteChannelWatchdog: Runnable? = null
+    private var pendingRemoteRequestId by mutableStateOf<String?>(null)
+    private val remoteRequestHandler = Handler(Looper.getMainLooper())
+    private var remoteRequestTimeout: Runnable? = null
+    private var remoteTempFile: File? = null
+    private var temporaryCacheSize by mutableStateOf(0L)
+    private var showClearCacheConfirmation by mutableStateOf(false)
+    private var pendingCacheActionFile by mutableStateOf<File?>(null)
+    private var pendingCacheAction by mutableStateOf("")
+    private var cacheSavePromptVisible by mutableStateOf(false)
+    private var progressiveAudioSource: ProgressiveAudioDataSource? = null
+    private var selectedTrack by mutableStateOf<MusicTrack?>(null)
+    private var pendingDelete by mutableStateOf<MusicTrack?>(null)
+    private var playingName by mutableStateOf<String?>(null)
+    private var playerPrepared by mutableStateOf(false)
+    private var isPlaying by mutableStateOf(false)
+    private var volumePercent by mutableStateOf(0)
+    private var playbackPositionMs by mutableStateOf(0)
+    private var playbackDurationMs by mutableStateOf(0)
+    private var artistName by mutableStateOf<String?>(null)
+    private var albumName by mutableStateOf<String?>(null)
+    private var albumArt by mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null)
     private var listenerRegistered = false
+    private var channelCallbackRegistered = false
+    private var focusHeld = false
+    private var resumeAfterFocusGain = false
+    private var ducked = false
+    private val executor = Executors.newSingleThreadExecutor()
+    private var mediaPlayer: MediaPlayer? = null
+    private val audioManager by lazy { getSystemService(AUDIO_SERVICE) as AudioManager }
+    private val rotaryFocusRequester = FocusRequester()
+    private val pageHistory = mutableListOf<Int>()
+
+    private fun navigateTo(page: Int) {
+        if (currentPage != page) {
+            pageHistory.add(currentPage)
+            currentPage = page
+        }
+    }
+
+    private fun goBack() {
+        currentPage = if (pageHistory.isNotEmpty()) pageHistory.removeAt(pageHistory.lastIndex) else 0
+    }
+
+    private val mediaAudioAttributes = AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_MEDIA)
+        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+        .build()
+
+    private val audioFocusRequest: AudioFocusRequest by lazy {
+        AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(mediaAudioAttributes)
+            .setOnAudioFocusChangeListener(::handleAudioFocusChange)
+            .build()
+    }
 
     private val messageListener = MessageClient.OnMessageReceivedListener { event ->
         when (event.path) {
             PING_PATH -> {
                 status = "Ping ricevuto dal telefono. Invio risposta…"
-                Wearable.getMessageClient(this)
-                    .sendMessage(event.sourceNodeId, PONG_PATH, byteArrayOf(1))
-                    .addOnSuccessListener { status = "Telefono raggiunto: risposta inviata." }
-                    .addOnFailureListener { error ->
-                        status = "Errore nella risposta: ${error.localizedMessage ?: "sconosciuto"}"
-                    }
+                Wearable.getMessageClient(this).sendMessage(event.sourceNodeId, PONG_PATH, byteArrayOf(1))
+                    .addOnSuccessListener { status = "Telefono raggiungibile: risposta inviata." }
+                    .addOnFailureListener { error -> status = "Errore ping: ${error.localizedMessage}" }
             }
             PONG_PATH -> status = "Connessione bidirezionale verificata con il telefono."
+            REMOTE_LIBRARY_RESPONSE -> receiveRemoteLibrary(event.data)
+            REMOTE_PLAY_READY -> receiveRemotePlayReady(event.data)
+            REMOTE_PLAY_FAILED -> receiveRemotePlayFailure(event.data)
+            PLAYLIST_SYNC_PATH -> {
+                receivePlaylistSync(event.data)
+                runOnUiThread { sendWatchPlaylists(event.sourceNodeId) }
+            }
+            "/wristpipe/playlist/request" -> sendWatchPlaylists(event.sourceNodeId)
+            OFFER_PATH -> receiveOffer(event)
+        }
+    }
+
+    private val channelCallback = object : ChannelClient.ChannelCallback() {
+        override fun onChannelOpened(channel: ChannelClient.Channel) {
+            if (channel.path.startsWith(REMOTE_CHANNEL_PREFIX)) {
+                val requestId = channel.path.removePrefix(REMOTE_CHANNEL_PREFIX)
+                if (requestId != pendingRemoteRequestId) { Wearable.getChannelClient(this@MainActivity).close(channel); return }
+                clearRemoteRequestTimeout()
+                cancelRemoteRetry()
+                activeRemoteChannel = channel
+                scheduleRemoteChannelWatchdog(requestId, remoteReceivedBytes)
+                executor.execute { receiveRemoteAudioChannel(channel, requestId) }
+                return
+            }
+            if (!channel.path.startsWith(CHANNEL_PREFIX)) return
+            val transferId = channel.path.removePrefix(CHANNEL_PREFIX)
+            val incoming = offer
+            if (incoming == null || incoming.id != transferId) {
+                Wearable.getChannelClient(this@MainActivity).close(channel)
+                return
+            }
+            status = "Ricezione di ${incoming.name}…"
+            executor.execute { receiveChannel(channel, incoming) }
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pruneExpiredTemporaryCache()
+        refreshLibrary()
+        refreshSavedPlaylists()
+        refreshTemporaryCacheInfo()
+        updateVolumeLabel()
         setContent {
-            MaterialTheme {
-                Column(
-                    modifier = Modifier.fillMaxSize().padding(12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
+            MaterialTheme(
+                colorScheme = ColorScheme(
+                    primary = Color(0xFF9AAEFF),
+                    onPrimary = Color(0xFF10172B),
+                    secondary = Color(0xFFB7A7FF),
+                    onSecondary = Color(0xFF171329),
+                    tertiary = Color(0xFF65D7F2),
+                    background = Color(0xFF070B16),
+                    onBackground = Color(0xFFF4F6FF),
+                    onSurface = Color(0xFFF4F6FF),
+                    onSurfaceVariant = Color(0xFFB6C0D8),
+                    error = Color(0xFFFF7185)
+                )
+            ) {
+                BackHandler(enabled = currentPage != 0) { goBack() }
+                LaunchedEffect(Unit) { rotaryFocusRequester.requestFocus() }
+                LaunchedEffect(currentPage, playerPrepared, isPlaying, playingName, remotePlayingName) {
+                    if (currentPage == 1 && playerPrepared) {
+                        while (currentPage == 1 && playerPrepared) {
+                            val activePlayer = mediaPlayer
+                            if (activePlayer != null) {
+                                val duration = try { activePlayer.duration.coerceAtLeast(0) } catch (_: Exception) { 0 }
+                                playbackDurationMs = duration
+                                playbackPositionMs = try { activePlayer.currentPosition.coerceIn(0, duration) } catch (_: Exception) { 0 }
+                            }
+                            delay(350)
+                        }
+                    } else if (!playerPrepared) {
+                        playbackPositionMs = 0
+                        playbackDurationMs = 0
+                    }
+                }
+                Box(
+                    modifier = Modifier.fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background)
+                        .focusRequester(rotaryFocusRequester)
+                        .onRotaryScrollEvent { event ->
+                            if (currentPage != 1) return@onRotaryScrollEvent false
+                            val direction = if (event.verticalScrollPixels > 0f) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER
+                            audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, 0)
+                            updateVolumeLabel()
+                            true
+                        }
+                        .focusable()
                 ) {
-                    Text("WristPipe")
-                    Text("Watch connection test")
-                    Text(status, modifier = Modifier.padding(vertical = 8.dp))
-                    Button(onClick = ::sendPing) {
-                        Text("Ping telefono")
+                    when (currentPage) {
+                        0 -> LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 14.dp, bottom = 18.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            item {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text("WRISTPIPE", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                    Text("MUSICA AL POLSO", fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                            item {
+                                Card(onClick = { navigateTo(1) }, modifier = Modifier.fillMaxWidth()) {
+                                    Row(Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically) {
+                                        Text("▶", fontSize = 18.sp, color = MaterialTheme.colorScheme.primary)
+                                        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                                            Text("LETTORE", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                            Text(selectedTrack?.name ?: "Apri il lettore", fontSize = 8.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                    }
+                                }
+                            }
+                            item {
+                                Card(onClick = { navigateTo(2); refreshLibrary() }, modifier = Modifier.fillMaxWidth()) {
+                                    Row(Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically) {
+                                        Text("♫", fontSize = 18.sp, color = MaterialTheme.colorScheme.primary)
+                                        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                                            Text("BRANI OFFLINE", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                            Text("${tracks.size} brani sul Watch", fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
+                                }
+                            }
+                            item {
+                                Card(onClick = { navigateTo(3); requestRemoteLibrary() }, modifier = Modifier.fillMaxWidth()) {
+                                    Row(Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically) {
+                                        Text("▣", fontSize = 18.sp, color = MaterialTheme.colorScheme.primary)
+                                        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                                            Text("MUSICA TELEFONO", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                            Text("${remoteTracks.size} brani remoti", fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
+                                }
+                            }
+                            item {
+                                Card(onClick = { navigateTo(5); refreshTemporaryCacheInfo() }, modifier = Modifier.fillMaxWidth()) {
+                                    Row(Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically) {
+                                        Text("⋯", fontSize = 18.sp, color = MaterialTheme.colorScheme.primary)
+                                        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                                            Text("ALTRO", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                            Text("Manutenzione e spazio sul Watch", fontSize = 8.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        Text("›", fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                            item {
+                                Text(status, fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            }
+                        }
+                        1 -> Box(Modifier.fillMaxSize().pointerInput(currentPage) {
+                            var horizontalDrag = 0f
+                            detectHorizontalDragGestures(
+                                onHorizontalDrag = { change, dragAmount ->
+                                    change.consume()
+                                    horizontalDrag += dragAmount
+                                },
+                                onDragEnd = {
+                                    if (horizontalDrag < -38.dp.toPx()) {
+                                        refreshLibrary()
+                                        requestRemoteLibrary()
+                                        navigateTo(4)
+                                    }
+                                    horizontalDrag = 0f
+                                }
+                            )
+                        }) {
+                            albumArt?.let { art ->
+                                Image(
+                                    bitmap = art,
+                                    contentDescription = null,
+                                    modifier = Modifier.fillMaxSize().blur(18.dp)
+                                        .graphicsLayer { alpha = 0.42f; scaleX = 1.28f; scaleY = 1.28f },
+                                    contentScale = ContentScale.Crop
+                                )
+                            }
+                            Box(Modifier.fillMaxSize().background(
+                                Brush.verticalGradient(listOf(Color(0xB8070B16), Color(0xD9070B16), Color(0xF2070B16)))
+                            ))
+                            Column(
+                                modifier = Modifier.fillMaxSize().padding(start = 22.dp, end = 22.dp, top = 5.dp, bottom = 5.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        Text("WRISTPIPE", modifier = Modifier.weight(1f), fontSize = 9.sp,
+                                            fontWeight = FontWeight.Bold, color = Color(0xFF72DFFF),
+                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                    }
+                                    Spacer(Modifier.height(3.dp))
+                                    Text(selectedTrack?.name ?: remotePlayingName ?: "Scegli un brano",
+                                        modifier = Modifier.fillMaxWidth().height(17.dp),
+                                        fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                        color = Color.White)
+                                    Text(artistName ?: if (selectedTrack != null) (albumName ?: "Artista non indicato")
+                                        else if (remotePlayingName != null) "Dal telefono · cache temporanea"
+                                        else "La tua musica, sempre con te",
+                                        modifier = Modifier.fillMaxWidth().height(12.dp),
+                                        fontSize = 7.sp, color = Color(0xFFC1D9EE), maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                }
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.size(38.dp).clip(CircleShape).background(Color(0x663B6E9D))
+                                        .clickable(enabled = playerPrepared) { playPrevious() }, contentAlignment = Alignment.Center) {
+                                        Text("◀|", fontSize = 13.sp, color = Color.White)
+                                    }
+                                    Spacer(Modifier.size(5.dp))
+                                    Box(Modifier.size(84.dp), contentAlignment = Alignment.Center) {
+                                        Canvas(Modifier.fillMaxSize()) {
+                                            val stroke = 3.2.dp.toPx()
+                                            val inset = stroke / 2f + 1.dp.toPx()
+                                            val arcSize = androidx.compose.ui.geometry.Size(size.width - inset * 2, size.height - inset * 2)
+                                            val topLeft = androidx.compose.ui.geometry.Offset(inset, inset)
+                                            drawArc(Color(0x5537CFFF), -90f, 360f, false, topLeft, arcSize,
+                                                style = Stroke(width = 7.dp.toPx()))
+                                            drawArc(Color(0xFF173B67), -90f, 360f, false, topLeft, arcSize,
+                                                style = Stroke(width = stroke))
+                                            val progress = if (playbackDurationMs > 0)
+                                                (playbackPositionMs.toFloat() / playbackDurationMs).coerceIn(0f, 1f) else 0f
+                                            if (progress > 0f) {
+                                                drawArc(Color(0x8835DFFF), -90f, progress * 360f, false, topLeft, arcSize,
+                                                    style = Stroke(width = 7.dp.toPx()))
+                                                drawArc(brush = Brush.sweepGradient(listOf(Color(0xFF28C9FF), Color(0xFF8BF4FF), Color(0xFF28C9FF))),
+                                                    startAngle = -90f, sweepAngle = progress * 360f, useCenter = false,
+                                                    topLeft = topLeft, size = arcSize, style = Stroke(width = stroke))
+                                            }
+                                        }
+                                        Box(Modifier.size(70.dp).clip(CircleShape)
+                                            .background(Brush.linearGradient(listOf(Color(0xFF28C8F4), Color(0xFF38A8E8), Color(0xFF5C9BEA))))
+                                            .clickable(enabled = playerPrepared) { toggleCurrentPlayback() },
+                                            contentAlignment = Alignment.Center) {
+                                            Text(if (isPlaying) "Ⅱ" else "▶", fontSize = 27.sp,
+                                                fontWeight = FontWeight.Bold, color = Color(0xFF061426))
+                                        }
+                                    }
+                                    Spacer(Modifier.size(5.dp))
+                                    Box(Modifier.size(38.dp).clip(CircleShape).background(Color(0x663B6E9D))
+                                        .clickable(enabled = if (remotePlayingName != null) remoteTracks.isNotEmpty() else tracks.isNotEmpty()) { playNext() },
+                                        contentAlignment = Alignment.Center) {
+                                        Text("|▶", fontSize = 13.sp, color = Color.White)
+                                    }
+                                }
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.size(32.dp).clip(CircleShape)
+                                        .background(if (shuffleEnabled) Color(0xFF087FAE) else Color(0x553B6E9D))
+                                        .clickable { shuffleEnabled = !shuffleEnabled }, contentAlignment = Alignment.Center) {
+                                        Text("⤨", fontSize = 19.sp,
+                                            color = if (shuffleEnabled) Color(0xFF72F0FF) else Color(0xFFB8D7EA))
+                                    }
+                                    Spacer(Modifier.size(22.dp))
+                                    Box(Modifier.size(32.dp).clip(CircleShape).background(Color(0x553B6E9D))
+                                        .clickable { refreshLibrary(); requestRemoteLibrary(); navigateTo(4) },
+                                        contentAlignment = Alignment.Center) {
+                                        Text("≡♫", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color(0xFF72E5FF))
+                                    }
+                                }
+                                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically) {
+                                        Box(Modifier.size(32.dp).clip(CircleShape).background(Color(0x553B6E9D))
+                                            .clickable { adjustVolume(-1) }, contentAlignment = Alignment.Center) {
+                                            SpeakerVolumeIcon(increase = false)
+                                        }
+                                        Text("$volumePercent%", modifier = Modifier.padding(horizontal = 13.dp),
+                                            fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFD8E9F8))
+                                        Box(Modifier.size(32.dp).clip(CircleShape).background(Color(0x553B6E9D))
+                                            .clickable { adjustVolume(1) }, contentAlignment = Alignment.Center) {
+                                            SpeakerVolumeIcon(increase = true)
+                                        }
+                                    }
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(status.replace("\n", " · "), modifier = Modifier.fillMaxWidth().height(11.dp),
+                                        fontSize = 6.sp, color = Color(0xFF79DFFF), maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                }
+                                if (cacheSavePromptVisible && pendingSaveCacheFile != null) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Button(onClick = ::saveCachedRemoteToLibrary, modifier = Modifier.weight(1f)) { Text("SALVA", fontSize = 7.sp) }
+                                        Button(onClick = ::dismissCacheSavePrompt, modifier = Modifier.weight(1f)) { Text("DOPO", fontSize = 7.sp) }
+                                    }
+                                }
+                            }
+                        }
+                        4 -> LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 8.dp, bottom = 18.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            item {
+                                Text("BRANI E PLAYLIST", fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary)
+                            }
+                            item {
+                                Card(modifier = Modifier.fillMaxWidth()) {
+                                    Column(Modifier.fillMaxWidth().padding(7.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Text("NUOVA PLAYLIST", fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                                        BasicTextField(value = playlistNameInput, onValueChange = { playlistNameInput = it },
+                                            singleLine = true,
+                                            textStyle = androidx.compose.ui.text.TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 9.sp),
+                                            decorationBox = { inner ->
+                                                if (playlistNameInput.isBlank()) Text("Nome playlist", fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                inner()
+                                            })
+                                        Text(if (playlistShuffle) "Ordine casuale" else "Ordine lineare",
+                                            modifier = Modifier.clickable { playlistShuffle = !playlistShuffle },
+                                            fontSize = 8.sp, color = MaterialTheme.colorScheme.primary)
+                                        Button(onClick = { requestRemoteLibrary(); navigateTo(9) }, modifier = Modifier.fillMaxWidth()) {
+                                            Text("SELEZIONA BRANI", fontSize = 8.sp)
+                                        }
+                                    }
+                                }
+                            }
+                            item {
+                                Card(onClick = { refreshLibrary(); navigateTo(6) }, modifier = Modifier.fillMaxWidth()) {
+                                    Row(Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 7.dp),
+                                        verticalAlignment = Alignment.CenterVertically) {
+                                        Text("⌚", fontSize = 15.sp)
+                                        Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                                            Text("LIBRERIA WATCH", fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                            Text("\${tracks.size} brani offline", fontSize = 7.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        Text("›", fontSize = 16.sp, color = MaterialTheme.colorScheme.primary)
+                                    }
+                                }
+                            }
+                            item {
+                                Card(onClick = { requestRemoteLibrary(); navigateTo(7) }, modifier = Modifier.fillMaxWidth()) {
+                                    Row(Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 7.dp),
+                                        verticalAlignment = Alignment.CenterVertically) {
+                                        Text("📱", fontSize = 15.sp)
+                                        Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                                            Text("LIBRERIA PHONE", fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                            Text("\${remoteTracks.size} brani sul telefono", fontSize = 7.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        Text("›", fontSize = 16.sp, color = MaterialTheme.colorScheme.primary)
+                                    }
+                                }
+                            }
+                            item {
+                                Card(onClick = { navigateTo(8) }, modifier = Modifier.fillMaxWidth()) {
+                                    Row(Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 7.dp),
+                                        verticalAlignment = Alignment.CenterVertically) {
+                                        Text("⇅", fontSize = 15.sp, color = MaterialTheme.colorScheme.primary)
+                                        Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                                            Text("TRASFERIMENTI", fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                            Text("Stato download e buffering", fontSize = 7.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        Text("›", fontSize = 16.sp, color = MaterialTheme.colorScheme.primary)
+                                    }
+                                }
+                            }
+                            item {
+                                Card(modifier = Modifier.fillMaxWidth()) {
+                                    Column(Modifier.fillMaxWidth().padding(7.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text("\${playlistSelection.size} selezionati", fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                                        Button(onClick = ::playSelectedTracks, enabled = playlistSelection.isNotEmpty(),
+                                            modifier = Modifier.fillMaxWidth()) { Text("▶ RIPRODUCI", fontSize = 8.sp) }
+                                        Button(onClick = ::createPlaylist, enabled = playlistSelection.isNotEmpty(),
+                                            modifier = Modifier.fillMaxWidth()) { Text("SALVA PLAYLIST", fontSize = 8.sp) }
+                                        Text(playlistStatus, fontSize = 7.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                            }
+                            if (savedPlaylists.isNotEmpty()) {
+                                item { Text("PLAYLIST SALVATE", fontSize = 8.sp, fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary) }
+                                items(savedPlaylists, key = { "saved-playlist-" + it.optString("id") }) { playlist ->
+                                    Card(onClick = { playSavedPlaylist(playlist) }, modifier = Modifier.fillMaxWidth()) {
+                                        Row(Modifier.fillMaxWidth().padding(7.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text(playlist.optString("name", "Playlist"), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                                                val count = playlist.optJSONArray("tracks")?.length() ?: 0
+                                                Text("\$count brani", fontSize = 7.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                            Text("▶", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        6 -> LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 18.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            item {
+                                Text("BRANI SUL WATCH", fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary)
+                                Text("Tocca un brano per selezionarlo", fontSize = 7.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            if (tracks.isEmpty()) {
+                                item { Text("Nessun brano offline sul Watch.", fontSize = 8.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                            } else {
+                                items(tracks, key = { "playlist-watch-\${it.name}" }) { track ->
+                                    val key = "watch:" + track.name
+                                    val chosen = playlistSelection.contains(key)
+                                    Card(onClick = {
+                                        playlistSelection = if (chosen) playlistSelection - key else playlistSelection + key
+                                    }, modifier = Modifier.fillMaxWidth()) {
+                                        Row(Modifier.fillMaxWidth().padding(7.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Text(if (chosen) "☑" else "□", fontSize = 14.sp,
+                                                color = MaterialTheme.colorScheme.primary)
+                                            Text(track.name, modifier = Modifier.weight(1f).padding(start = 7.dp),
+                                                fontSize = 8.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                            Text("▶", modifier = Modifier.clickable { playTrack(track); navigateTo(1) }.padding(4.dp),
+                                                fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+                                        }
+                                    }
+                                }
+                            }
+                            item {
+                                Text("\${playlistSelection.size} selezionati", fontSize = 8.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        7 -> LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 18.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            item {
+                                Text("BRANI SUL TELEFONO", fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary)
+                                Text("Tocca un brano per selezionarlo", fontSize = 7.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            if (remoteTracks.isEmpty()) {
+                                item { Text("Nessun brano trovato. Verifica la connessione con il telefono.", fontSize = 8.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                            } else {
+                                items(remoteTracks, key = { "playlist-phone-\${it.id}" }) { track ->
+                                    val key = "phone:" + track.id
+                                    val chosen = playlistSelection.contains(key)
+                                    Card(onClick = {
+                                        playlistSelection = if (chosen) playlistSelection - key else playlistSelection + key
+                                    }, modifier = Modifier.fillMaxWidth()) {
+                                        Row(Modifier.fillMaxWidth().padding(7.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Text(if (chosen) "☑" else "□", fontSize = 14.sp,
+                                                color = MaterialTheme.colorScheme.primary)
+                                            Column(Modifier.weight(1f).padding(start = 7.dp)) {
+                                                Text(track.name, fontSize = 8.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                Text(formatSize(track.size), fontSize = 7.sp,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                            Text("▶", modifier = Modifier.clickable { playRemoteTrack(track); navigateTo(1) }.padding(4.dp),
+                                                fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+                                        }
+                                    }
+                                }
+                            }
+                            item {
+                                Text("\${playlistSelection.size} selezionati", fontSize = 8.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        8 -> LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 18.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            item {
+                                Text("DOWNLOAD E BUFFERING", fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary)
+                            }
+                            item {
+                                Card(modifier = Modifier.fillMaxWidth()) {
+                                    Column(Modifier.fillMaxWidth().padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        Text("STATO ATTUALE", fontSize = 8.sp, fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary)
+                                        Text(status.replace("\n", " · "), fontSize = 9.sp,
+                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                            maxLines = 5, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                            }
+                        }
+                        3 -> LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(start = 27.dp, end = 27.dp, top = 12.dp, bottom = 26.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            item {
+                                Text("LISTA PHONE", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                Text("I file restano sul telefono", fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            if (remoteTracks.isEmpty()) {
+                                item {
+                                    Card(onClick = { requestRemoteLibrary() }, modifier = Modifier.fillMaxWidth()) {
+                                        Text("Aggiorna libreria remota", modifier = Modifier.fillMaxWidth().padding(10.dp), fontSize = 10.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                    }
+                                }
+                            } else {
+                                items(remoteTracks, key = { "remote-" + it.id }) { track ->
+                                    Card(onClick = { playRemoteTrack(track); navigateTo(1) }, modifier = Modifier.fillMaxWidth()) {
+                                        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Text("▣", fontSize = 16.sp, color = MaterialTheme.colorScheme.primary)
+                                            Column(Modifier.weight(1f).padding(start = 7.dp)) {
+                                                Text(track.name, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                Text(formatSize(track.size), fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                            Text("▶", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary)
+                                        }
+                                    }
+                                }
+                            }
+                            item { Card(onClick = { requestRemoteLibrary() }, modifier = Modifier.fillMaxWidth()) { Text("AGGIORNA ELENCO", modifier = Modifier.fillMaxWidth().padding(9.dp), fontSize = 9.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center) } }
+                        }
+                        5 -> LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 12.dp, bottom = 20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(9.dp)
+                        ) {
+                            item {
+                                Text("GESTIONE SPAZIO", fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary)
+                            }
+                            item {
+                                Card(onClick = { refreshTemporaryCacheInfo(); navigateTo(6) }, modifier = Modifier.fillMaxWidth()) {
+                                    Row(Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically) {
+                                        Text("◷", fontSize = 20.sp, color = MaterialTheme.colorScheme.primary)
+                                        Column(Modifier.weight(1f).padding(start = 9.dp)) {
+                                            Text("CACHE TEMPORANEA", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                            Text("File temporanei · ${formatSize(temporaryCacheSize)} occupati · Apri elenco",
+                                                fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        }
+                                        Text("›", fontSize = 17.sp, color = MaterialTheme.colorScheme.primary)
+                                    }
+                                }
+                            }
+                            item {
+                                Card(onClick = { showClearCacheConfirmation = true }, modifier = Modifier.fillMaxWidth()) {
+                                    Row(Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically) {
+                                        Text("⌫", fontSize = 18.sp, color = MaterialTheme.colorScheme.error)
+                                        Column(Modifier.weight(1f).padding(start = 9.dp)) {
+                                            Text("SVUOTA CACHE", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                            Text("Libera spazio senza eliminare i brani offline",
+                                                fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        Text("›", fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                            if (showClearCacheConfirmation) {
+                                item {
+                                    Card(modifier = Modifier.fillMaxWidth()) {
+                                        Column(Modifier.fillMaxWidth().padding(9.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                            Text("Confermi di svuotare la cache temporanea?", fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+                                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                Button(onClick = ::clearTemporaryCache, modifier = Modifier.weight(1f)) {
+                                                    Text("CONFERMA", fontSize = 8.sp)
+                                                }
+                                                Button(onClick = { showClearCacheConfirmation = false }, modifier = Modifier.weight(1f)) {
+                                                    Text("ANNULLA", fontSize = 8.sp)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            item {
+                                Text(status, fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            }
+                        }
+                        6 -> LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 10.dp, bottom = 20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            item {
+                                Text("CACHE TEMPORANEA", fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary)
+                                Text("I file scadono automaticamente dopo 24 ore",
+                                    fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            val cacheFiles = temporaryCacheFiles()
+                            if (cacheFiles.isEmpty()) {
+                                item {
+                                    Card(modifier = Modifier.fillMaxWidth()) {
+                                        Column(Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Text("◷", fontSize = 26.sp, color = MaterialTheme.colorScheme.primary)
+                                            Text("Cache vuota", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                            Text("I brani riprodotti dal telefono compariranno qui.",
+                                                fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                        }
+                                    }
+                                }
+                            } else {
+                                items(cacheFiles, key = { it.name }) { cacheFile ->
+                                    val cacheName = temporaryCacheDisplayName(cacheFile)
+                                    val remainingHours = ((TEMP_CACHE_TTL_MS - (System.currentTimeMillis() - cacheFile.lastModified()))
+                                        .coerceAtLeast(0L) / 3_600_000L)
+                                    Card(modifier = Modifier.fillMaxWidth()) {
+                                        Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Text(cacheName, fontSize = 9.sp, fontWeight = FontWeight.SemiBold,
+                                                maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                            Text("${formatSize(cacheFile.length())} · scadenza automatica tra circa ${remainingHours} h",
+                                                fontSize = 7.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End,
+                                                verticalAlignment = Alignment.CenterVertically) {
+                                                Box(Modifier.size(34.dp).clip(CircleShape).background(Color(0xFF176B58))
+                                                    .clickable { pendingCacheActionFile = cacheFile; pendingCacheAction = "save" },
+                                                    contentAlignment = Alignment.Center) {
+                                                    Text("↓", fontSize = 20.sp, color = Color.White)
+                                                }
+                                                Spacer(Modifier.size(10.dp))
+                                                Box(Modifier.size(34.dp).clip(CircleShape).background(Color(0xFF9D3548))
+                                                    .clickable { pendingCacheActionFile = cacheFile; pendingCacheAction = "delete" },
+                                                    contentAlignment = Alignment.Center) {
+                                                    Text("×", fontSize = 20.sp, color = Color.White)
+                                                }
+                                            }
+                                            if (pendingCacheActionFile == cacheFile) {
+                                                Column(Modifier.fillMaxWidth().background(Color(0x332D3D60), RoundedCornerShape(10.dp)).padding(6.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                    Text(if (pendingCacheAction == "save") "Salvare questo brano nella libreria offline del Watch?"
+                                                        else "Eliminare definitivamente questo file temporaneo?",
+                                                        fontSize = 8.sp, fontWeight = FontWeight.SemiBold,
+                                                        color = MaterialTheme.colorScheme.onSurface)
+                                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                                        Button(onClick = {
+                                                            if (pendingCacheAction == "save") saveCacheFileToLibrary(cacheFile, cacheName)
+                                                            else deleteTemporaryCacheFile(cacheFile)
+                                                            pendingCacheActionFile = null
+                                                            pendingCacheAction = ""
+                                                        }, modifier = Modifier.weight(1f)) {
+                                                            Text(if (pendingCacheAction == "save") "CONFERMA SALVATAGGIO" else "CONFERMA ELIMINAZIONE", fontSize = 7.sp)
+                                                        }
+                                                        Button(onClick = { pendingCacheActionFile = null; pendingCacheAction = "" },
+                                                            modifier = Modifier.weight(1f)) { Text("ANNULLA", fontSize = 7.sp) }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            item {
+                                Text("Spazio occupato: ${formatSize(temporaryCacheSize)}", fontSize = 8.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        9 -> LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            item {
+                                Text("SELEZIONA BRANI", fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary)
+                                Text("${playlistSelection.size} selezionati · ${playlistNameInput.ifBlank { "Playlist" }}",
+                                    fontSize = 7.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            item { Text("OFFLINE WATCH", fontSize = 8.sp, fontWeight = FontWeight.Bold) }
+                            if (tracks.isEmpty()) {
+                                item { Text("Nessun brano offline.", fontSize = 7.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                            } else {
+                                items(tracks, key = { "newpl-watch-${it.name}" }) { track ->
+                                    val key = "watch:" + track.name
+                                    val chosen = playlistSelection.contains(key)
+                                    Card(onClick = { playlistSelection = if (chosen) playlistSelection - key else playlistSelection + key },
+                                        modifier = Modifier.fillMaxWidth()) {
+                                        Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 5.dp),
+                                            verticalAlignment = Alignment.CenterVertically) {
+                                            Text(if (chosen) "☑" else "□", fontSize = 12.sp,
+                                                color = MaterialTheme.colorScheme.primary)
+                                            Text(track.name, modifier = Modifier.weight(1f).padding(start = 6.dp),
+                                                fontSize = 8.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        }
+                                    }
+                                }
+                            }
+                            item { Text("MUSICA PHONE", fontSize = 8.sp, fontWeight = FontWeight.Bold) }
+                            if (remoteTracks.isEmpty()) {
+                                item { Text("Nessun brano remoto. Controlla la cartella musicale sul Phone.", fontSize = 7.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                            } else {
+                                items(remoteTracks, key = { "newpl-phone-${it.id}" }) { track ->
+                                    val key = "phone:" + track.id
+                                    val chosen = playlistSelection.contains(key)
+                                    Card(onClick = { playlistSelection = if (chosen) playlistSelection - key else playlistSelection + key },
+                                        modifier = Modifier.fillMaxWidth()) {
+                                        Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 5.dp),
+                                            verticalAlignment = Alignment.CenterVertically) {
+                                            Text(if (chosen) "☑" else "□", fontSize = 12.sp,
+                                                color = MaterialTheme.colorScheme.primary)
+                                            Column(Modifier.weight(1f).padding(start = 6.dp)) {
+                                                Text(track.name, fontSize = 8.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                Text(formatSize(track.size), fontSize = 7.sp,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            item {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    Button(onClick = ::createPlaylist, enabled = playlistSelection.isNotEmpty(),
+                                        modifier = Modifier.weight(1f)) { Text("SALVA", fontSize = 8.sp) }
+                                    Button(onClick = ::playSelectedTracks, enabled = playlistSelection.isNotEmpty(),
+                                        modifier = Modifier.weight(1f)) { Text("▶ PLAY", fontSize = 8.sp) }
+                                }
+                                Text(playlistStatus, fontSize = 7.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        else -> LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(start = 27.dp, end = 27.dp, top = 12.dp, bottom = 26.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            item {
+                                Text("LISTA WATCH · ${tracks.size}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                            }
+                            if (tracks.isEmpty()) {
+                                item {
+                                    Card(modifier = Modifier.fillMaxWidth()) {
+                                        Column(Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Text("♫", fontSize = 27.sp, color = MaterialTheme.colorScheme.primary)
+                                            Text("Libreria vuota", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                            Text("Invia un MP3 dal telefono", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
+                                }
+                            } else {
+                                items(tracks, key = { it.name }) { track ->
+                                    Card(onClick = { playTrack(track); navigateTo(1) }, modifier = Modifier.fillMaxWidth()) {
+                                        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Text(if (playingName == track.name && isPlaying) "♫" else "♪", fontSize = 17.sp, color = MaterialTheme.colorScheme.primary)
+                                            Column(Modifier.weight(1f).padding(start = 7.dp)) {
+                                                Text(track.name, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                Text(formatSize(track.size), fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                            Button(onClick = { selectedTrack = track; pendingDelete = track }) { Text("⋮", fontSize = 11.sp) }
+                                        }
+                                    }
+                                }
+                            }
+                            if (pendingDelete != null) {
+                                val track = pendingDelete!!
+                                item(key = "delete-${track.name}") {
+                                    Card(modifier = Modifier.fillMaxWidth()) {
+                                        Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Text("ELIMINARE IL BRANO?", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
+                                            Text(track.name, fontSize = 9.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                                Button(onClick = { deleteTrack(track) }, modifier = Modifier.weight(1f)) { Text("Elimina", fontSize = 9.sp) }
+                                                Button(onClick = { pendingDelete = null; selectedTrack = null }, modifier = Modifier.weight(1f)) { Text("Annulla", fontSize = 9.sp) }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            offer?.let { incoming ->
+                                item(key = "incoming-${incoming.id}") {
+                                    Card(modifier = Modifier.fillMaxWidth()) {
+                                        Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Text("MP3 IN ARRIVO", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                            Text(incoming.name, fontSize = 9.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                                Button(onClick = { acceptOffer(incoming) }, modifier = Modifier.weight(1f)) { Text("Accetta", fontSize = 9.sp) }
+                                                Button(onClick = { rejectOffer(incoming) }, modifier = Modifier.weight(1f)) { Text("Rifiuta", fontSize = 9.sp) }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            item {
+                                Text(status, modifier = Modifier.padding(6.dp), fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 3, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            }
+                        }
                     }
                 }
             }
         }
+
+    }
+
+    override fun onResume() {
+        super.onResume()
+        pruneExpiredTemporaryCache()
+        refreshLibrary()
+        refreshSavedPlaylists()
+        refreshTemporaryCacheInfo()
+        updateVolumeLabel()
     }
 
     override fun onStart() {
@@ -66,9 +1034,12 @@ class MainActivity : ComponentActivity() {
         if (!listenerRegistered) {
             Wearable.getMessageClient(this).addListener(messageListener)
                 .addOnSuccessListener { listenerRegistered = true }
-                .addOnFailureListener { error ->
-                    status = "Listener non disponibile: ${error.localizedMessage ?: "errore"}"
-                }
+                .addOnFailureListener { error -> status = "Listener messaggi non disponibile: ${error.localizedMessage}" }
+        }
+        if (!channelCallbackRegistered) {
+            Wearable.getChannelClient(this).registerChannelCallback(channelCallback)
+                .addOnSuccessListener { channelCallbackRegistered = true }
+                .addOnFailureListener { error -> status = "Listener trasferimento non disponibile: ${error.localizedMessage}" }
         }
     }
 
@@ -77,31 +1048,1101 @@ class MainActivity : ComponentActivity() {
             Wearable.getMessageClient(this).removeListener(messageListener)
             listenerRegistered = false
         }
+        if (channelCallbackRegistered) {
+            Wearable.getChannelClient(this).unregisterChannelCallback(channelCallback)
+            channelCallbackRegistered = false
+        }
         super.onStop()
     }
 
-    private fun sendPing() {
-        status = "Ricerca del telefono collegato…"
-        Wearable.getNodeClient(this).connectedNodes
-            .addOnSuccessListener { nodes ->
-                if (nodes.isEmpty()) {
-                    status = "Nessun telefono raggiungibile. Verifica associazione e app aperta sul telefono."
+    override fun onDestroy() {
+        clearRemoteRequestTimeout()
+        releasePlayer()
+        executor.shutdown()
+        super.onDestroy()
+    }
+
+
+    private fun remoteCacheFile(track: RemoteMusicTrack): File {
+        val key = MessageDigest.getInstance("SHA-256")
+            .digest(track.id.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        val extension = File(track.name).extension.lowercase().takeIf { it in setOf("mp3", "m4a") } ?: "audio"
+        return File(cacheDir, "wristpipe_remote_" + key + "." + extension)
+    }
+
+    private fun temporaryCacheFiles(): List<File> {
+        val offlineNames = File(filesDir, "music").listFiles()?.filter { it.isFile }
+            ?.map { it.name }?.toSet().orEmpty()
+        return cacheDir.listFiles()?.filter { file ->
+            if (!file.isFile || !file.name.startsWith("wristpipe_remote_") ||
+                file.name.endsWith(".part") || file.name.endsWith(".meta")) return@filter false
+            if (file.extension.lowercase() !in setOf("mp3", "m4a", "audio")) return@filter false
+            val savedTrackName = try { cacheMetadataFile(file).readText(Charsets.UTF_8).trim() }
+                catch (_: Exception) { "" }
+            val safeSavedName = File(savedTrackName).name.replace(Regex("[^A-Za-z0-9._ -]"), "_")
+            savedTrackName.isBlank() || offlineNames.none { it == safeSavedName || it.endsWith("_" + safeSavedName) }
+        }?.sortedByDescending { it.lastModified() } ?: emptyList()
+    }
+
+    private fun cacheMetadataFile(file: File): File = File(file.parentFile, file.name + ".meta")
+
+    private fun temporaryCacheDisplayName(file: File): String {
+        val metadata = cacheMetadataFile(file)
+        val storedName = try { if (metadata.exists()) metadata.readText(Charsets.UTF_8).trim() else "" }
+            catch (_: Exception) { "" }
+        return storedName.takeIf { it.isNotBlank() } ?: file.name
+            .removePrefix("wristpipe_remote_").substringBeforeLast('.').take(12)
+            .let { "Audio temporaneo ($it)" }
+    }
+
+    private fun saveCacheFileToLibrary(source: File, trackName: String) {
+        if (!source.exists()) {
+            status = "Il file temporaneo non è più disponibile."
+            refreshTemporaryCacheInfo()
+            return
+        }
+        try {
+            val library = File(filesDir, "music").apply { mkdirs() }
+            val safeName = File(trackName).name.replace(Regex("[^A-Za-z0-9._ -]"), "_")
+                .ifBlank { "audio.mp3" }
+            var destination = File(library, safeName)
+            if (destination.exists()) destination = File(library, System.currentTimeMillis().toString() + "_" + safeName)
+            source.copyTo(destination, overwrite = false)
+            // Once saved offline, remove its temporary cache copy and metadata.
+            try { source.delete() } catch (_: Exception) { }
+            try { cacheMetadataFile(source).delete() } catch (_: Exception) { }
+            if (remoteTempFile == source) remoteTempFile = null
+            refreshLibrary()
+            refreshTemporaryCacheInfo()
+            status = "Brano salvato nella libreria Watch: ${destination.name}"
+        } catch (error: Exception) {
+            status = "Salvataggio sul Watch non riuscito: ${error.localizedMessage}"
+        }
+    }
+
+    private fun deleteTemporaryCacheFile(file: File) {
+        if (pendingRemoteRequestId != null && file == remoteTempFile) {
+            status = "Attendi il completamento della ricezione prima di eliminare questo file."
+            return
+        }
+        if (file == remoteTempFile && (isPlaying || playerPrepared)) {
+            releasePlayer()
+            remoteTempFile = null
+        }
+        if (pendingSaveCacheFile == file) {
+            pendingSaveCacheFile = null
+            cacheSavePromptVisible = false
+        }
+        val deleted = try { file.delete() } catch (_: Exception) { false }
+        try { cacheMetadataFile(file).delete() } catch (_: Exception) { }
+        refreshTemporaryCacheInfo()
+        status = if (deleted) "File temporaneo eliminato." else "Non è stato possibile eliminare il file."
+    }
+
+    private fun pruneExpiredTemporaryCache() {
+        val now = System.currentTimeMillis()
+        temporaryCacheFiles().forEach { file ->
+            if ((file != remoteTempFile || !isPlaying) && now - file.lastModified() > TEMP_CACHE_TTL_MS) {
+                try { file.delete() } catch (_: Exception) { }
+                try { cacheMetadataFile(file).delete() } catch (_: Exception) { }
+            }
+        }
+    }
+
+    private fun refreshTemporaryCacheInfo() {
+        temporaryCacheSize = temporaryCacheFiles().sumOf { it.length() }
+    }
+
+    private fun saveCachedRemoteToLibrary() {
+        val source = pendingSaveCacheFile ?: return
+        saveCacheFileToLibrary(source, remotePlayingName ?: temporaryCacheDisplayName(source))
+        pendingSaveCacheFile = null
+        cacheSavePromptVisible = false
+    }
+
+    private fun dismissCacheSavePrompt() {
+        pendingSaveCacheFile = null
+        cacheSavePromptVisible = false
+        status = "Brano mantenuto solo nella cache temporanea (massimo 24 ore)."
+    }
+
+    private fun clearTemporaryCache() {
+        showClearCacheConfirmation = false
+        if (pendingRemoteRequestId != null) {
+            status = "Attendi la fine del trasferimento prima di svuotare la cache."
+            return
+        }
+        val files = temporaryCacheFiles()
+        val bytes = files.sumOf { it.length() }
+        if (remotePlayingName != null) {
+            releasePlayer()
+            remoteTempFile = null
+            remotePlayingName = null
+            remotePlayingId = null
+            remoteExpectedSize = 0L
+            remoteReceivedBytes = 0L
+        }
+        val deleted = files.count { file ->
+            val removed = try { file.delete() } catch (_: Exception) { false }
+            try { cacheMetadataFile(file).delete() } catch (_: Exception) { }
+            removed
+        }
+        refreshTemporaryCacheInfo()
+        status = if (deleted == files.size) {
+            "Cache temporanea svuotata: ${formatSize(bytes)} liberati."
+        } else {
+            "Eliminati ${deleted} di ${files.size} file temporanei."
+        }
+    }
+
+    private fun shuffleJsonArray(source: JSONArray): JSONArray {
+        val values = (0 until source.length()).mapNotNull { source.optJSONObject(it) }
+            .shuffled()
+        return JSONArray().also { result -> values.forEach { result.put(it) } }
+    }
+
+    private fun refreshSavedPlaylists() {
+        savedPlaylists = try {
+            val raw = getSharedPreferences(PLAYLIST_PREFS, MODE_PRIVATE).getString(PLAYLIST_KEY, "[]") ?: "[]"
+            val array = JSONArray(raw)
+            (0 until array.length()).mapNotNull { array.optJSONObject(it) }
+        } catch (_: Exception) { emptyList() }
+    }
+
+    private fun sendWatchPlaylists(nodeId: String) {
+        val raw = getSharedPreferences(PLAYLIST_PREFS, MODE_PRIVATE).getString(PLAYLIST_KEY, "[]") ?: "[]"
+        val payload = JSONObject().put("version", 1).put("playlists", JSONArray(raw))
+            .toString().toByteArray(Charsets.UTF_8)
+        Wearable.getMessageClient(this).sendMessage(nodeId, PLAYLIST_SYNC_PATH, payload)
+    }
+
+    private fun receivePlaylistSync(data: ByteArray) {
+        try {
+            val root = JSONObject(String(data, Charsets.UTF_8))
+            val incoming = root.optJSONArray("playlists") ?: JSONArray()
+            val prefs = getSharedPreferences(PLAYLIST_PREFS, MODE_PRIVATE)
+            val existing = JSONArray(prefs.getString(PLAYLIST_KEY, "[]") ?: "[]")
+            val merged = LinkedHashMap<String, JSONObject>()
+            for (i in 0 until existing.length()) existing.optJSONObject(i)?.let { merged[it.optString("id")] = it }
+            for (i in 0 until incoming.length()) incoming.optJSONObject(i)?.let { merged[it.optString("id")] = it }
+            val combined = JSONArray()
+            merged.values.forEach { combined.put(it) }
+            prefs.edit().putString(PLAYLIST_KEY, combined.toString()).apply()
+            refreshSavedPlaylists()
+            val reply = JSONObject().put("version", 1).put("playlists", combined)
+                .toString().toByteArray(Charsets.UTF_8)
+            Wearable.getNodeClient(this).connectedNodes.addOnSuccessListener { nodes ->
+                nodes.firstOrNull()?.let { Wearable.getMessageClient(this).sendMessage(it.id, PLAYLIST_SYNC_PATH, reply) }
+            }
+            status = "Playlist sincronizzate dal telefono: ${incoming.length()} ricevute."
+        } catch (error: Exception) {
+            status = "Sincronizzazione playlist non valida: ${error.localizedMessage}"
+        }
+    }
+
+    private fun playSavedPlaylist(playlist: JSONObject) {
+        try {
+            val array = playlist.optJSONArray("tracks") ?: JSONArray()
+            var queue = (0 until array.length()).mapNotNull { index ->
+                array.optJSONObject(index)?.let { item ->
+                    PlaylistItem(item.optString("source"), item.optString("id"), item.optString("name"), item.optLong("size"))
+                }
+            }
+            if (queue.isEmpty()) { status = "Questa playlist non contiene brani."; return }
+            if (playlist.optString("mode", "linear") == "shuffle") queue = queue.shuffled()
+            activePlaylistQueue = queue
+            activePlaylistIndex = 0
+            playlistStatus = "Riproduzione: ${playlist.optString("name", "Playlist")}" 
+            navigateTo(1)
+            playPlaylistItem(0)
+        } catch (error: Exception) {
+            status = "Impossibile aprire la playlist: ${error.localizedMessage}"
+        }
+    }
+
+    private fun playPlaylistItem(index: Int) {
+        val item = activePlaylistQueue.getOrNull(index) ?: return
+        activePlaylistIndex = index
+        if (item.source == "watch") {
+            val local = tracks.firstOrNull { it.name == item.id || it.name == item.name }
+            if (local == null) {
+                status = "Brano non trovato sul Watch: ${item.name}"
+                advancePlaylist()
+            } else playTrack(local, fromPlaylist = true)
+        } else {
+            playRemoteTrack(RemoteMusicTrack(item.id, item.name, item.size), fromPlaylist = true)
+        }
+    }
+
+    private fun advancePlaylist(step: Int = 1) {
+        if (activePlaylistQueue.isEmpty()) return
+        val next = activePlaylistIndex + step
+        if (next !in activePlaylistQueue.indices) {
+            activePlaylistQueue = emptyList()
+            activePlaylistIndex = -1
+            releasePlayer()
+            status = "Playlist terminata."
+        } else playPlaylistItem(next)
+    }
+
+    private fun playSelectedTracks() {
+        val selected = mutableListOf<PlaylistItem>()
+        tracks.forEach { track ->
+            if (playlistSelection.contains("watch:" + track.name)) {
+                selected.add(PlaylistItem("watch", track.name, track.name, track.size))
+            }
+        }
+        remoteTracks.forEach { track ->
+            if (playlistSelection.contains("phone:" + track.id)) {
+                selected.add(PlaylistItem("phone", track.id, track.name, track.size))
+            }
+        }
+        if (selected.isEmpty()) {
+            playlistStatus = "Seleziona almeno un brano."
+            return
+        }
+        activePlaylistQueue = if (shuffleEnabled) selected.shuffled() else selected
+        activePlaylistIndex = 0
+        playlistStatus = "Riproduzione di \${selected.size} brani selezionati."
+        playPlaylistItem(0)
+        navigateTo(1)
+    }
+
+    private fun createPlaylist() {
+        val selected = mutableListOf<PlaylistItem>()
+        tracks.forEach { track ->
+            if (playlistSelection.contains("watch:" + track.name)) {
+                selected.add(PlaylistItem("watch", track.name, track.name, track.size))
+            }
+        }
+        remoteTracks.forEach { track ->
+            if (playlistSelection.contains("phone:" + track.id)) {
+                selected.add(PlaylistItem("phone", track.id, track.name, track.size))
+            }
+        }
+        if (selected.isEmpty()) {
+            playlistStatus = "Seleziona almeno un brano."
+            return
+        }
+        try {
+            val prefs = getSharedPreferences(PLAYLIST_PREFS, MODE_PRIVATE)
+            val existing = JSONArray(prefs.getString(PLAYLIST_KEY, "[]") ?: "[]")
+            val entries = JSONArray()
+            selected.forEach { item ->
+                entries.put(JSONObject().put("source", item.source).put("id", item.id)
+                    .put("name", item.name).put("size", item.size))
+            }
+            val playlistName = playlistNameInput.trim().ifBlank { "Playlist " + (existing.length() + 1) }
+            existing.put(JSONObject().put("id", java.util.UUID.randomUUID().toString())
+                .put("name", playlistName).put("createdAt", System.currentTimeMillis())
+                .put("mode", if (playlistShuffle) "shuffle" else "linear")
+                .put("tracks", entries))
+            val root = JSONObject().put("version", 1).put("playlists", existing)
+            prefs.edit().putString(PLAYLIST_KEY, existing.toString()).apply()
+            refreshSavedPlaylists()
+            playlistSelection = emptySet()
+            playlistNameInput = ""
+            playlistShuffle = false
+            Wearable.getNodeClient(this).connectedNodes.addOnSuccessListener { nodes ->
+                if (nodes.isNotEmpty()) {
+                    Wearable.getMessageClient(this).sendMessage(
+                        nodes.first().id, PLAYLIST_SYNC_PATH, root.toString().toByteArray(Charsets.UTF_8)
+                    ).addOnSuccessListener {
+                        playlistStatus = "$playlistName salvata e sincronizzata con il telefono."
+                        playlistSelection = emptySet()
+                        playlistNameInput = ""
+                        playlistShuffle = false
+                        refreshSavedPlaylists()
+                    }.addOnFailureListener { error ->
+                        playlistStatus = "$playlistName salvata sul Watch; sincronizzazione fallita: ${error.localizedMessage}"
+                    }
                 } else {
-                    nodes.forEach { node ->
-                        status = "Invio ping a ${node.displayName}…"
-                        Wearable.getMessageClient(this)
-                            .sendMessage(node.id, PING_PATH, byteArrayOf(1))
-                            .addOnSuccessListener {
-                                status = "Ping inviato a ${node.displayName}. Attendo risposta…"
+                    playlistStatus = "$playlistName salvata sul Watch. Telefono non collegato: sincronizza quando si riconnetterà."
+                }
+            }.addOnFailureListener { error ->
+                playlistStatus = "$playlistName salvata sul Watch; telefono non raggiungibile: ${error.localizedMessage}"
+            }
+        } catch (error: Exception) {
+            playlistStatus = "Errore nel salvataggio playlist: ${error.localizedMessage}"
+        }
+    }
+
+    private fun requestRemoteLibrary() {
+        status = "Richiedo libreria musicale del telefono…"
+        Wearable.getNodeClient(this).connectedNodes.addOnSuccessListener { nodes ->
+            if (nodes.isEmpty()) { status = "Telefono non collegato. Verifica Wear OS e Bluetooth."; return@addOnSuccessListener }
+            Wearable.getMessageClient(this).sendMessage(nodes.first().id, REMOTE_LIBRARY_REQUEST, byteArrayOf(1))
+                .addOnSuccessListener { status = "Richiesta libreria inviata al telefono." }
+                .addOnFailureListener { error -> status = "Richiesta libreria fallita: " + error.localizedMessage }
+        }.addOnFailureListener { error -> status = "Telefono non raggiungibile: " + error.localizedMessage }
+    }
+
+    private fun receiveRemoteLibrary(data: ByteArray) {
+        try {
+            val root = JSONObject(String(data, Charsets.UTF_8))
+            val array = root.optJSONArray("tracks") ?: org.json.JSONArray()
+            val found = LinkedHashMap<String, RemoteMusicTrack>()
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i) ?: continue
+                val id = item.optString("id").trim()
+                val name = item.optString("name").trim()
+                if (id.isBlank() || name.isBlank()) continue
+                if (!found.containsKey(id)) found[id] = RemoteMusicTrack(id, name, item.optLong("size"))
+            }
+            runOnUiThread {
+                remoteTracks = found.values.toList()
+                status = "Libreria telefono aggiornata: " + found.size + " brani."
+                if (returnToPlaylistAfterLibrary) {
+                    returnToPlaylistAfterLibrary = false
+                    if (pageHistory.lastOrNull() == 4) pageHistory.removeAt(pageHistory.lastIndex)
+                    currentPage = 4
+                }
+            }
+        } catch (error: Exception) {
+            runOnUiThread { status = "Risposta libreria telefono non valida: " + error.localizedMessage }
+        }
+    }
+
+    private fun playRemoteTrack(track: RemoteMusicTrack, fromPlaylist: Boolean = false) {
+        if (!fromPlaylist) { activePlaylistQueue = emptyList(); activePlaylistIndex = -1 }
+        releasePlayer()
+        if (!requestAudioFocus()) { status = "Impossibile ottenere il controllo audio."; return }
+        val cached = remoteCacheFile(track)
+        if (cached.exists() && cached.length() == track.size && track.size > 0L) {
+            remotePlayingName = track.name
+            remotePlayingId = track.id
+            remoteExpectedSize = track.size
+            remoteReceivedBytes = track.size
+            selectedTrack = null
+            playingName = null
+            pendingRemoteRequestId = null
+            clearRemoteRequestTimeout()
+            status = "Brano già in cache. Avvio immediato…"
+            remoteTempFile = cached
+            startRemoteTempPlayback(cached)
+            return
+        }
+        val requestId = java.util.UUID.randomUUID().toString()
+        remoteRetryCount = 0
+        remoteReceivedBytes = 0L
+        pendingRemoteRequestId = requestId
+        scheduleRemoteRequestTimeout(requestId)
+        remotePlayingName = track.name
+        remotePlayingId = track.id
+        remoteExpectedSize = track.size
+        remoteReceivedBytes = 0L
+        selectedTrack = null
+        playingName = null
+        playerPrepared = false
+        isPlaying = false
+        status = "Richiedo audio dal telefono: " + track.name + "…"
+        Wearable.getNodeClient(this).connectedNodes.addOnSuccessListener { nodes ->
+            if (nodes.isEmpty()) { status = "Telefono non collegato."; return@addOnSuccessListener }
+            val payload = JSONObject().put("id", track.id).put("requestId", requestId).toString().toByteArray(Charsets.UTF_8)
+            Wearable.getMessageClient(this).sendMessage(nodes.first().id, REMOTE_PLAY_REQUEST, payload)
+                .addOnSuccessListener { status = "Avvio trasferimento audio temporaneo…" }
+                .addOnFailureListener { error ->
+                    clearRemoteRequestTimeout()
+                    pendingRemoteRequestId = null
+                    status = "Richiesta audio fallita: " + error.localizedMessage
+                }
+        }.addOnFailureListener { error ->
+            clearRemoteRequestTimeout()
+            pendingRemoteRequestId = null
+            status = "Telefono non raggiungibile: " + error.localizedMessage
+        }
+    }
+
+    private fun receiveRemotePlayReady(data: ByteArray) {
+        try {
+            val response = JSONObject(String(data, Charsets.UTF_8))
+            if (response.optString("requestId") != pendingRemoteRequestId) return
+            pendingRemoteRequestId?.let { scheduleRemoteRequestTimeout(it) }
+            remoteExpectedSize = response.optLong("size", remoteExpectedSize)
+            remoteReceivedBytes = response.optLong("offset", remoteReceivedBytes).coerceAtLeast(0L)
+            status = "Ricezione audio: " + (if (remoteExpectedSize > 0) (remoteReceivedBytes * 100 / remoteExpectedSize).toInt() else 0) + "% · " + response.optString("name")
+        } catch (_: Exception) { }
+    }
+
+    private fun receiveRemotePlayFailure(data: ByteArray) {
+        try {
+            val response = JSONObject(String(data, Charsets.UTF_8))
+            if (response.optString("requestId") != pendingRemoteRequestId) return
+            val message = response.optString("message", "errore dal telefono")
+            if (response.optBoolean("retryable", true)) {
+                scheduleRemoteRetry(response.optString("requestId"), message)
+            } else {
+                clearRemoteRequestTimeout()
+                pendingRemoteRequestId = null
+                remoteExpectedSize = 0L
+                status = "Download temporaneo non avviato: " + message
+            }
+        } catch (_: Exception) {
+            status = "Il telefono ha segnalato un errore durante la richiesta audio."
+        }
+    }
+
+    private fun scheduleRemoteRequestTimeout(requestId: String) {
+        clearRemoteRequestTimeout()
+        val timeout = Runnable {
+            if (pendingRemoteRequestId == requestId) {
+                scheduleRemoteRetry(requestId, "Il canale non ha risposto in tempo.")
+            }
+        }
+        remoteRequestTimeout = timeout
+        remoteRequestHandler.postDelayed(timeout, 20_000L)
+    }
+
+    private fun clearRemoteRequestTimeout() {
+        remoteRequestTimeout?.let { remoteRequestHandler.removeCallbacks(it) }
+        remoteRequestTimeout = null
+    }
+
+    private fun cancelRemoteRetry() {
+        remoteRetryRunnable?.let { remoteRequestHandler.removeCallbacks(it) }
+        remoteRetryRunnable = null
+    }
+
+    private fun cancelRemoteChannelWatchdog() {
+        remoteChannelWatchdog?.let { remoteRequestHandler.removeCallbacks(it) }
+        remoteChannelWatchdog = null
+    }
+
+    private fun scheduleRemoteChannelWatchdog(requestId: String, observedBytes: Long) {
+        cancelRemoteChannelWatchdog()
+        val watchdog = Runnable {
+            if (pendingRemoteRequestId != requestId || activeRemoteChannel == null) return@Runnable
+            if (remoteReceivedBytes <= observedBytes) {
+                val stale = activeRemoteChannel
+                activeRemoteChannel = null
+                try { stale?.let { Wearable.getChannelClient(this).close(it) } } catch (_: Exception) { }
+                scheduleRemoteRetry(requestId, "Nessun dato ricevuto dal canale per 15 secondi.")
+            } else {
+                scheduleRemoteChannelWatchdog(requestId, remoteReceivedBytes)
+            }
+        }
+        remoteChannelWatchdog = watchdog
+        remoteRequestHandler.postDelayed(watchdog, 15_000L)
+    }
+
+    private fun scheduleRemoteRetry(requestId: String, reason: String) {
+        if (pendingRemoteRequestId != requestId) return
+        if (remoteRetryRunnable != null) return
+        if (remoteRetryCount >= 6) {
+            clearRemoteRequestTimeout()
+            progressiveAudioSource?.fail(java.io.IOException(reason))
+            status = "Collegamento instabile: impossibile riprendere dopo 6 tentativi. Ricevuti " +
+                formatSize(remoteReceivedBytes) + " di " + formatSize(remoteExpectedSize) + "."
+            pendingRemoteRequestId = null
+            return
+        }
+        remoteRetryCount++
+        val attempt = remoteRetryCount
+        status = "Collegamento interrotto. Riprendo dal " +
+            (if (remoteExpectedSize > 0) (remoteReceivedBytes * 100 / remoteExpectedSize).toInt() else 0) +
+            "% (tentativo " + attempt + "/6)…"
+        clearRemoteRequestTimeout()
+        cancelRemoteChannelWatchdog()
+        val staleChannel = activeRemoteChannel
+        activeRemoteChannel = null
+        try { staleChannel?.let { Wearable.getChannelClient(this).close(it) } } catch (_: Exception) { }
+        val retry = Runnable {
+            remoteRetryRunnable = null
+            if (pendingRemoteRequestId != requestId) return@Runnable
+            Wearable.getNodeClient(this).connectedNodes
+                .addOnSuccessListener { nodes ->
+                    if (pendingRemoteRequestId != requestId) return@addOnSuccessListener
+                    if (nodes.isEmpty()) {
+                        scheduleRemoteRetry(requestId, "Telefono temporaneamente non collegato.")
+                        return@addOnSuccessListener
+                    }
+                    val payload = JSONObject()
+                        .put("id", remotePlayingId)
+                        .put("requestId", requestId)
+                        .put("offset", remoteReceivedBytes)
+                        .put("name", remotePlayingName)
+                        .toString().toByteArray(Charsets.UTF_8)
+                    Wearable.getMessageClient(this).sendMessage(nodes.first().id, REMOTE_PLAY_REQUEST, payload)
+                        .addOnSuccessListener {
+                            if (pendingRemoteRequestId == requestId) {
+                                status = "Ricollegamento in corso dal byte " + remoteReceivedBytes + "…"
+                                scheduleRemoteRequestTimeout(requestId)
                             }
-                            .addOnFailureListener { error ->
-                                status = "Invio non riuscito: ${error.localizedMessage ?: "errore"}"
+                        }
+                        .addOnFailureListener { error ->
+                            scheduleRemoteRetry(requestId, error.localizedMessage ?: "Invio richiesta di ripresa fallito.")
+                        }
+                }
+                .addOnFailureListener { error ->
+                    scheduleRemoteRetry(requestId, error.localizedMessage ?: "Telefono non raggiungibile.")
+                }
+        }
+        remoteRetryRunnable = retry
+        remoteRequestHandler.postDelayed(retry, 1500L)
+    }
+
+    private fun receiveRemoteAudioChannel(channel: ChannelClient.Channel, requestId: String) {
+        var source: ProgressiveAudioDataSource? = null
+        var temp: File? = null
+        try {
+            val channelInput = Tasks.await(Wearable.getChannelClient(this).getInputStream(channel))
+            val safeExtension = File(remotePlayingName ?: "audio.mp3").extension.lowercase()
+                .takeIf { it in setOf("mp3", "m4a") } ?: "audio"
+            val cacheKey = MessageDigest.getInstance("SHA-256")
+                .digest((remotePlayingId ?: requestId).toByteArray(Charsets.UTF_8))
+                .joinToString("") { "%02x".format(it) }
+            temp = File(cacheDir, "wristpipe_remote_" + cacheKey + "." + safeExtension + ".part")
+            if (progressiveAudioSource == null) {
+                if (temp.exists()) temp.delete()
+                source = ProgressiveAudioDataSource(temp, remoteExpectedSize)
+                val activeSource = source!!
+                runOnUiThread {
+                    if (requestId == pendingRemoteRequestId) {
+                        progressiveAudioSource = activeSource
+                        status = "Buffer iniziale in caricamento…"
+                        startRemoteStreamPlayback(activeSource)
+                    } else {
+                        activeSource.close()
+                    }
+                }
+            } else {
+                source = progressiveAudioSource
+            }
+            val activeSource = source ?: throw java.io.IOException("Sorgente audio non disponibile.")
+            activeSource.resumeAfterRetry()
+            val offsetAtStart = activeSource.availableBytes()
+            remoteReceivedBytes = offsetAtStart
+
+            BufferedInputStream(channelInput, BUFFER_SIZE).use { input ->
+                val buffer = ByteArray(BUFFER_SIZE)
+                var lastReportedBytes = offsetAtStart
+                var lastReportAt = SystemClock.elapsedRealtime()
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    if (requestId != pendingRemoteRequestId) throw java.io.IOException("Riproduzione annullata.")
+                    activeSource.append(buffer, 0, count)
+                    remoteReceivedBytes = activeSource.availableBytes()
+                    scheduleRemoteChannelWatchdog(requestId, remoteReceivedBytes)
+                    val now = SystemClock.elapsedRealtime()
+                    if (remoteReceivedBytes - lastReportedBytes >= PROGRESS_UPDATE_BYTES ||
+                        now - lastReportAt >= PROGRESS_UPDATE_MS) {
+                        val progress = remoteReceivedBytes
+                        val total = remoteExpectedSize
+                        runOnUiThread {
+                            if (requestId == pendingRemoteRequestId) {
+                                val percent = if (total > 0) (progress * 100 / total).toInt().coerceIn(0, 100) else 0
+                                status = "Riproduzione + ricezione: " + percent + "% · " +
+                                    formatSize(progress) + " / " + formatSize(total)
                             }
+                        }
+                        lastReportedBytes = remoteReceivedBytes
+                        lastReportAt = now
                     }
                 }
             }
-            .addOnFailureListener { error ->
-                status = "Ricerca dispositivi non riuscita: ${error.localizedMessage ?: "errore"}"
+            val totalReceived = activeSource.availableBytes()
+            require(remoteExpectedSize <= 0L || totalReceived == remoteExpectedSize) {
+                "Canale chiuso a " + totalReceived + " di " + remoteExpectedSize + " byte."
             }
+            activeSource.finish()
+            val finalCache = File(cacheDir, "wristpipe_remote_" + cacheKey + "." + safeExtension)
+            if (finalCache.exists()) finalCache.delete()
+            val partial = temp!!
+            if (!partial.renameTo(finalCache)) {
+                partial.copyTo(finalCache, overwrite = true)
+                partial.delete()
+            }
+            runOnUiThread {
+                if (requestId == pendingRemoteRequestId) {
+                    clearRemoteRequestTimeout()
+                    cancelRemoteRetry()
+                    cancelRemoteChannelWatchdog()
+                    activeRemoteChannel = null
+                    remoteTempFile = finalCache
+                    try { cacheMetadataFile(finalCache).writeText(remotePlayingName ?: "Audio temporaneo", Charsets.UTF_8) }
+                    catch (_: Exception) { }
+                    pendingRemoteRequestId = null
+                    pendingSaveCacheFile = finalCache
+                    cacheSavePromptVisible = true
+                    status = "Brano completo. Vuoi salvarlo nella libreria Watch?"
+                    refreshTemporaryCacheInfo()
+                }
+            }
+        } catch (error: Exception) {
+            if (requestId == pendingRemoteRequestId) {
+                source?.pauseForRetry()
+                scheduleRemoteRetry(requestId, error.localizedMessage ?: "Canale audio interrotto.")
+            } else {
+                temp?.let { try { it.delete() } catch (_: Exception) { } }
+            }
+        } finally {
+            if (activeRemoteChannel === channel) {
+                activeRemoteChannel = null
+                cancelRemoteChannelWatchdog()
+            }
+            try { Wearable.getChannelClient(this).close(channel) } catch (_: Exception) { }
+        }
+    }
+
+    private fun startRemoteStreamPlayback(source: ProgressiveAudioDataSource) {
+        try {
+            val player = MediaPlayer()
+            mediaPlayer = player
+            player.setAudioAttributes(mediaAudioAttributes)
+            player.setDataSource(source)
+            player.setOnPreparedListener { ready ->
+                if (mediaPlayer === ready) {
+                    playerPrepared = true
+                    if (requestAudioFocus()) {
+                        ready.start()
+                        isPlaying = true
+                        status = "Riproduzione dal telefono · buffer progressivo attivo."
+                    } else {
+                        status = "Buffer pronto. Attendo disponibilità audio."
+                    }
+                    updateVolumeLabel()
+                }
+            }
+            player.setOnCompletionListener {
+                if (mediaPlayer === player) {
+                    if (activePlaylistQueue.isNotEmpty()) { if (shuffleEnabled) playNext() else advancePlaylist() }
+                    else if (shuffleEnabled) playNext()
+                    else { releasePlayer(); status = "Riproduzione remota terminata." }
+                }
+            }
+            player.setOnErrorListener { _, what, extra ->
+                status = "Errore lettore remoto ($what/$extra)."
+                releasePlayer()
+                true
+            }
+            player.prepareAsync()
+        } catch (error: Exception) {
+            status = "Impossibile avviare il flusso audio: \${error.localizedMessage}"
+            releasePlayer()
+        }
+    }
+
+    private fun startRemoteTempPlayback(file: File) {
+        try {
+            val player = MediaPlayer()
+            mediaPlayer = player
+            player.setAudioAttributes(mediaAudioAttributes)
+            player.setDataSource(file.absolutePath)
+            player.setOnPreparedListener { ready ->
+                if (mediaPlayer === ready) {
+                    playerPrepared = true
+                    if (requestAudioFocus()) {
+                        ready.start()
+                        isPlaying = true
+                        status = "Riproduzione dalla cache temporanea."
+                    }
+                    updateVolumeLabel()
+                }
+            }
+            player.setOnCompletionListener {
+                if (mediaPlayer === player) {
+                    if (activePlaylistQueue.isNotEmpty()) { if (shuffleEnabled) playNext() else advancePlaylist() }
+                    else if (shuffleEnabled) playNext()
+                    else { releasePlayer(); status = "Riproduzione remota terminata." }
+                }
+            }
+            player.setOnErrorListener { _, what, extra ->
+                status = "Errore lettore remoto ($what/$extra)."
+                releasePlayer()
+                true
+            }
+            player.prepareAsync()
+        } catch (error: Exception) {
+            status = "Impossibile riprodurre la cache: ${error.localizedMessage}"
+            releasePlayer()
+        }
+    }
+
+    private fun updateVolumeLabel() {
+        val maximum = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        val current = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+        volumePercent = (current * 100) / maximum
+    }
+
+    private fun applyVolumePercent(percent: Int) {
+        val maximum = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        val target = (maximum * percent.coerceIn(0, 100) / 100f).roundToInt().coerceIn(0, maximum)
+        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+        updateVolumeLabel()
+    }
+
+    private fun adjustVolume(delta: Int) {
+        val maximum = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        val current = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, (current + delta).coerceIn(0, maximum), 0)
+        updateVolumeLabel()
+    }
+
+    private fun loadTrackMetadata(track: MusicTrack) {
+        var retriever: MediaMetadataRetriever? = null
+        try {
+            retriever = MediaMetadataRetriever()
+            retriever.setDataSource(track.file.absolutePath)
+            artistName = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)?.takeIf { it.isNotBlank() }
+            albumName = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)?.takeIf { it.isNotBlank() }
+            val bytes = retriever.embeddedPicture
+            albumArt = if (bytes != null) BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() else null
+        } catch (_: Exception) {
+            artistName = null
+            albumName = null
+            albumArt = null
+        } finally {
+            try { retriever?.release() } catch (_: Exception) { }
+        }
+    }
+
+    private fun handleAudioFocusChange(change: Int) {
+        when (change) {
+            AudioManager.AUDIOFOCUS_GAIN -> {
+                focusHeld = true
+                if (ducked) {
+                    mediaPlayer?.setVolume(1f, 1f)
+                    ducked = false
+                }
+                if (resumeAfterFocusGain && playerPrepared) {
+                    mediaPlayer?.start()
+                    isPlaying = true
+                    status = "Riproduzione ripresa."
+                }
+                resumeAfterFocusGain = false
+            }
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                resumeAfterFocusGain = isPlaying
+                mediaPlayer?.pause()
+                isPlaying = false
+                status = "Riproduzione sospesa temporaneamente."
+            }
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+                if (playerPrepared && isPlaying) {
+                    mediaPlayer?.setVolume(0.25f, 0.25f)
+                    ducked = true
+                }
+            }
+            AudioManager.AUDIOFOCUS_LOSS -> {
+                resumeAfterFocusGain = false
+                mediaPlayer?.pause()
+                isPlaying = false
+                focusHeld = false
+                status = "Audio interrotto da un'altra app."
+            }
+        }
+    }
+
+    private fun requestAudioFocus(): Boolean {
+        val result = audioManager.requestAudioFocus(audioFocusRequest)
+        focusHeld = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        return focusHeld
+    }
+
+    private fun refreshLibrary() {
+        val library = File(filesDir, "music")
+        if (!library.exists()) library.mkdirs()
+        tracks = library.listFiles()
+            ?.filter { it.isFile && it.extension.lowercase() in setOf("mp3", "m4a") }
+            ?.map { MusicTrack(it) }
+            ?.sortedBy { it.name.lowercase() }
+            ?: emptyList()
+        selectedTrack?.let { selected ->
+            selectedTrack = tracks.firstOrNull { it.name == selected.name }
+            if (selectedTrack == null) pendingDelete = null
+        }
+    }
+
+    private fun toggleCurrentPlayback() {
+        val current = mediaPlayer ?: return
+        if (!playerPrepared) return
+        if (isPlaying) {
+            current.pause()
+            isPlaying = false
+            status = "Riproduzione in pausa."
+        } else if (requestAudioFocus()) {
+            current.start()
+            isPlaying = true
+            status = "Riproduzione ripresa."
+        } else {
+            status = "Audio occupato da un\u0027altra applicazione."
+        }
+    }
+
+    private fun togglePlayback(track: MusicTrack) {
+        if (playingName == track.name && playerPrepared) {
+            if (isPlaying) {
+                mediaPlayer?.pause()
+                isPlaying = false
+                status = "Riproduzione in pausa."
+            } else if (requestAudioFocus()) {
+                mediaPlayer?.start()
+                isPlaying = true
+                status = "Riproduzione avviata."
+            } else {
+                status = "Audio occupato da un'altra applicazione."
+            }
+            return
+        }
+        playTrack(track)
+    }
+
+    private fun playTrack(track: MusicTrack, fromPlaylist: Boolean = false) {
+        if (!fromPlaylist) { activePlaylistQueue = emptyList(); activePlaylistIndex = -1 }
+        releasePlayer()
+        if (!requestAudioFocus()) {
+            status = "Impossibile ottenere il controllo audio."
+            return
+        }
+        status = "Apertura di ${track.name}…"
+        selectedTrack = track
+        playingName = track.name
+        artistName = null
+        albumName = null
+        albumArt = null
+        loadTrackMetadata(track)
+        playerPrepared = false
+        isPlaying = false
+        try {
+            val created = MediaPlayer()
+            mediaPlayer = created
+            created.setAudioAttributes(mediaAudioAttributes)
+            created.setDataSource(track.file.absolutePath)
+            created.setOnPreparedListener { ready ->
+                if (mediaPlayer === ready) {
+                    playerPrepared = true
+                    ready.start()
+                    isPlaying = true
+                    status = "Riproduzione avviata."
+                    updateVolumeLabel()
+                }
+            }
+            created.setOnCompletionListener {
+                if (mediaPlayer === created) {
+                    if (activePlaylistQueue.isNotEmpty()) { if (shuffleEnabled) playNext() else advancePlaylist(); return@setOnCompletionListener }
+                    if (shuffleEnabled) { playNext(); return@setOnCompletionListener }
+                    val currentIndex = tracks.indexOfFirst { it.name == track.name }
+                    val next = tracks.getOrNull(currentIndex + 1)
+                    if (next != null) {
+                        playTrack(next)
+                    } else {
+                        releasePlayer()
+                        status = "Playlist terminata."
+                    }
+                }
+            }
+            created.setOnErrorListener { _, what, extra ->
+                status = "Errore lettore audio ($what/$extra)."
+                releasePlayer()
+                true
+            }
+            created.prepareAsync()
+        } catch (error: Exception) {
+            releasePlayer()
+            status = "Impossibile riprodurre il brano: ${error.localizedMessage ?: "errore"}"
+        }
+    }
+
+    private fun playNext() {
+        if (activePlaylistQueue.isNotEmpty()) {
+            if (shuffleEnabled) {
+                val choices = activePlaylistQueue.indices.filter { it != activePlaylistIndex }
+                if (choices.isNotEmpty()) playPlaylistItem(choices.random()) else advancePlaylist()
+            } else advancePlaylist()
+            return
+        }
+        if (remotePlayingName != null) {
+            val index = remoteTracks.indexOfFirst { it.id == remotePlayingId }
+            val next = if (shuffleEnabled) remoteTracks.filter { it.id != remotePlayingId }.randomOrNull()
+                else if (index < 0) remoteTracks.firstOrNull() else remoteTracks.getOrNull(index + 1)
+            if (next == null) status = "Fine della libreria remota." else playRemoteTrack(next)
+            return
+        }
+        val currentIndex = tracks.indexOfFirst { it.name == playingName }
+        val next = if (shuffleEnabled) tracks.filter { it.name != playingName }.randomOrNull()
+            else if (currentIndex < 0) tracks.firstOrNull() else tracks.getOrNull(currentIndex + 1)
+        if (next == null) status = "Non ci sono altri brani." else playTrack(next)
+    }
+
+    private fun playPrevious() {
+        if (activePlaylistQueue.isNotEmpty()) { advancePlaylist(-1); return }
+        val current = mediaPlayer
+        if (current != null && playerPrepared && current.currentPosition > 3000) {
+            current.seekTo(0)
+            return
+        }
+        if (remotePlayingName != null) {
+            val index = remoteTracks.indexOfFirst { it.id == remotePlayingId }
+            val previous = if (index > 0) remoteTracks[index - 1] else null
+            if (previous != null) playRemoteTrack(previous) else current?.seekTo(0)
+            return
+        }
+        val currentIndex = tracks.indexOfFirst { it.name == playingName }
+        val previous = if (currentIndex > 0) tracks[currentIndex - 1] else null
+        if (previous != null) playTrack(previous) else current?.seekTo(0)
+    }
+
+    private fun releasePlayer() {
+        try { mediaPlayer?.release() } catch (_: Exception) { }
+        mediaPlayer = null
+        try { progressiveAudioSource?.close() } catch (_: Exception) { }
+        progressiveAudioSource = null
+        if (focusHeld) {
+            try { audioManager.abandonAudioFocusRequest(audioFocusRequest) } catch (_: Exception) { }
+        }
+        focusHeld = false
+        resumeAfterFocusGain = false
+        ducked = false
+        playingName = null
+        remotePlayingName = null
+        remotePlayingId = null
+        remoteExpectedSize = 0L
+        remoteReceivedBytes = 0L
+        artistName = null
+        albumName = null
+        albumArt = null
+        playerPrepared = false
+        isPlaying = false
+    }
+
+    private fun deleteTrack(track: MusicTrack) {
+        if (playingName == track.name) releasePlayer()
+        val deleted = track.file.delete()
+        pendingDelete = null
+        selectedTrack = null
+        refreshLibrary()
+        status = if (deleted) "${track.name} eliminato dalla libreria." else "Non è stato possibile eliminare il file."
+    }
+
+    private fun formatSize(bytes: Long): String = when {
+        bytes < 1024 -> "$bytes B"
+        bytes < 1024 * 1024 -> String.format(java.util.Locale.ITALY, "%.1f KB", bytes / 1024.0)
+        else -> String.format(java.util.Locale.ITALY, "%.2f MB", bytes / (1024.0 * 1024.0))
+    }
+
+    private fun receiveOffer(event: MessageEvent) {
+        val json = try { JSONObject(String(event.data, Charsets.UTF_8)) } catch (_: Exception) {
+            status = "Richiesta di trasferimento non valida."
+            return
+        }
+        val id = json.optString("id")
+        val name = json.optString("name")
+        val size = json.optLong("size", -1)
+        val sha = json.optString("sha256")
+        val safeName = File(name).name
+        if (json.optInt("version") != 1 || id.isBlank() || safeName != name ||
+            !(name.lowercase().endsWith(".mp3") || name.lowercase().endsWith(".m4a")) ||
+            (json.optString("mime") != "audio/mpeg" && json.optString("mime") != "audio/mp4") ||
+            size <= 0 || !sha.matches(Regex("[a-fA-F0-9]{64}"))) {
+            status = "Richiesta rifiutata: metadati MP3 non validi."
+            return
+        }
+        offer = IncomingOffer(id, safeName, size, sha.lowercase(), event.sourceNodeId)
+        status = "Audio in arrivo. Conferma per iniziare il trasferimento."
+    }
+
+    private fun acceptOffer(incoming: IncomingOffer) {
+        status = "Invio accettazione…"
+        val response = JSONObject().put("id", incoming.id).put("accepted", true)
+        Wearable.getMessageClient(this).sendMessage(
+            incoming.sourceNodeId, ACCEPT_PATH, response.toString().toByteArray(Charsets.UTF_8)
+        ).addOnSuccessListener {
+            offer = incoming
+            status = "Audio accettato. Attendo il canale dal telefono…"
+        }.addOnFailureListener { error ->
+            offer = incoming
+            status = "Accettazione non inviata: ${error.localizedMessage}"
+        }
+    }
+
+    private fun rejectOffer(incoming: IncomingOffer) {
+        offer = null
+        val response = JSONObject().put("id", incoming.id).put("accepted", false)
+        Wearable.getMessageClient(this).sendMessage(
+            incoming.sourceNodeId, ACCEPT_PATH, response.toString().toByteArray(Charsets.UTF_8)
+        ).addOnSuccessListener { status = "Trasferimento rifiutato." }
+            .addOnFailureListener { error -> status = "Rifiuto non inviato: ${error.localizedMessage}" }
+    }
+
+    private fun receiveChannel(channel: ChannelClient.Channel, incoming: IncomingOffer) {
+        val client = Wearable.getChannelClient(this)
+        val tempDir = File(filesDir, "incoming").apply { mkdirs() }
+        val tempFile = File(tempDir, "${incoming.id}.part")
+        try {
+            val input = Tasks.await(client.getInputStream(channel))
+            FileOutputStream(tempFile).use { output ->
+                input.use { source ->
+                    val buffer = ByteArray(BUFFER_SIZE)
+                    while (true) {
+                        val count = source.read(buffer)
+                        if (count < 0) break
+                        output.write(buffer, 0, count)
+                    }
+                    output.fd.sync()
+                }
+            }
+            require(tempFile.length() == incoming.size) {
+                "Dimensione non corrispondente: ${tempFile.length()} / ${incoming.size} byte."
+            }
+            val digest = MessageDigest.getInstance("SHA-256")
+            FileInputStream(tempFile).use { inputFile ->
+                val buffer = ByteArray(BUFFER_SIZE)
+                while (true) {
+                    val count = inputFile.read(buffer)
+                    if (count < 0) break
+                    digest.update(buffer, 0, count)
+                }
+            }
+            val actualSha = digest.digest().joinToString("") { "%02x".format(it) }
+            require(actualSha == incoming.sha256) { "SHA-256 non corrispondente." }
+
+            val library = File(filesDir, "music").apply { mkdirs() }
+            val safeName = incoming.name.replace(Regex("[^A-Za-z0-9._ -]"), "_")
+            var destination = File(library, safeName)
+            if (destination.exists()) destination = File(library, "${incoming.id}_$safeName")
+            check(tempFile.renameTo(destination)) { "Impossibile spostare il file verificato nella libreria." }
+            runOnUiThread {
+                offer = null
+                refreshLibrary()
+                status = "Trasferimento verificato! Salvato in Libreria: ${destination.name}\nSHA-256: $actualSha"
+            }
+        } catch (error: Exception) {
+            tempFile.delete()
+            runOnUiThread {
+                status = "Trasferimento non completato: ${error.cause?.localizedMessage ?: error.localizedMessage}"
+            }
+        } finally {
+            try { client.close(channel) } catch (_: Exception) { }
+        }
     }
 }
+
+@Composable
+private fun SpeakerVolumeIcon(increase: Boolean) {
+    Canvas(Modifier.size(21.dp)) {
+        val color = Color(0xFF9BEAFF)
+        val speaker = androidx.compose.ui.graphics.Path().apply {
+            moveTo(size.width * 0.08f, size.height * 0.38f)
+            lineTo(size.width * 0.30f, size.height * 0.38f)
+            lineTo(size.width * 0.58f, size.height * 0.16f)
+            lineTo(size.width * 0.58f, size.height * 0.84f)
+            lineTo(size.width * 0.30f, size.height * 0.62f)
+            lineTo(size.width * 0.08f, size.height * 0.62f)
+            close()
+        }
+        drawPath(speaker, color)
+        drawArc(color, -48f, 96f, false,
+            topLeft = androidx.compose.ui.geometry.Offset(size.width * 0.48f, size.height * 0.25f),
+            size = androidx.compose.ui.geometry.Size(size.width * 0.40f, size.height * 0.50f),
+            style = Stroke(width = size.width * 0.075f))
+        if (increase) {
+            drawArc(color, -48f, 96f, false,
+                topLeft = androidx.compose.ui.geometry.Offset(size.width * 0.60f, size.height * 0.12f),
+                size = androidx.compose.ui.geometry.Size(size.width * 0.37f, size.height * 0.76f),
+                style = Stroke(width = size.width * 0.075f))
+        }
+    }
+}
+
