@@ -838,26 +838,30 @@ class MainActivity : ComponentActivity() {
                             } else {
                                 items(cacheFiles, key = { it.name }) { cacheFile ->
                                     val cacheName = temporaryCacheDisplayName(cacheFile)
-                                    val remainingHours = ((TEMP_CACHE_TTL_MS - (System.currentTimeMillis() - cacheFile.lastModified()))
-                                        .coerceAtLeast(0L) / 3_600_000L)
-                                    Card(modifier = Modifier.fillMaxWidth()) {
+                                    val remaining = formatCacheRemaining(cacheFile, cacheCountdownTick)
+                                    Card(onClick = {
+                                        selectedCacheFile = if (selectedCacheFile == cacheFile) null else cacheFile
+                                        pendingCacheActionFile = null
+                                        pendingCacheAction = ""
+                                    }, modifier = Modifier.fillMaxWidth()) {
                                         Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                            Text(cacheName, fontSize = 9.sp, fontWeight = FontWeight.SemiBold,
-                                                maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                            Text("${formatSize(cacheFile.length())} · scadenza automatica tra circa ${remainingHours} h",
+                                            Text(cacheName, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+                                            Text("${formatSize(cacheFile.length())} · scadenza tra $remaining",
                                                 fontSize = 7.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End,
-                                                verticalAlignment = Alignment.CenterVertically) {
-                                                Box(Modifier.size(34.dp).clip(CircleShape).background(Color(0xFF176B58))
-                                                    .clickable { pendingCacheActionFile = cacheFile; pendingCacheAction = "save" },
-                                                    contentAlignment = Alignment.Center) {
-                                                    Text("↓", fontSize = 20.sp, color = Color.White)
-                                                }
-                                                Spacer(Modifier.size(10.dp))
-                                                Box(Modifier.size(34.dp).clip(CircleShape).background(Color(0xFF9D3548))
-                                                    .clickable { pendingCacheActionFile = cacheFile; pendingCacheAction = "delete" },
-                                                    contentAlignment = Alignment.Center) {
-                                                    Text("×", fontSize = 20.sp, color = Color.White)
+                                            if (selectedCacheFile == cacheFile) {
+                                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End,
+                                                    verticalAlignment = Alignment.CenterVertically) {
+                                                    Box(Modifier.size(36.dp).clip(CircleShape).background(Color(0xFF176B58))
+                                                        .clickable { pendingCacheActionFile = cacheFile; pendingCacheAction = "save" },
+                                                        contentAlignment = Alignment.Center) {
+                                                        Text("↓", fontSize = 21.sp, color = Color.White)
+                                                    }
+                                                    Spacer(Modifier.size(10.dp))
+                                                    Box(Modifier.size(36.dp).clip(CircleShape).background(Color(0xFF9D3548))
+                                                        .clickable { pendingCacheActionFile = cacheFile; pendingCacheAction = "delete" },
+                                                        contentAlignment = Alignment.Center) {
+                                                        Text("♲", fontSize = 19.sp, color = Color.White)
+                                                    }
                                                 }
                                             }
                                             if (pendingCacheActionFile == cacheFile) {
@@ -867,17 +871,26 @@ class MainActivity : ComponentActivity() {
                                                         else "Eliminare definitivamente questo file temporaneo?",
                                                         fontSize = 8.sp, fontWeight = FontWeight.SemiBold,
                                                         color = MaterialTheme.colorScheme.onSurface)
-                                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                                        Button(onClick = {
-                                                            if (pendingCacheAction == "save") saveCacheFileToLibrary(cacheFile, cacheName)
-                                                            else deleteTemporaryCacheFile(cacheFile)
-                                                            pendingCacheActionFile = null
-                                                            pendingCacheAction = ""
-                                                        }, modifier = Modifier.weight(1f)) {
-                                                            Text(if (pendingCacheAction == "save") "CONFERMA SALVATAGGIO" else "CONFERMA ELIMINAZIONE", fontSize = 7.sp)
+                                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                        verticalAlignment = Alignment.CenterVertically) {
+                                                        Box(Modifier.size(38.dp).clip(CircleShape).background(Color(0xFF16834A))
+                                                            .clickable {
+                                                                if (pendingCacheAction == "save") saveCacheFileToLibrary(cacheFile, cacheName)
+                                                                else deleteTemporaryCacheFile(cacheFile)
+                                                                pendingCacheActionFile = null
+                                                                pendingCacheAction = ""
+                                                                selectedCacheFile = null
+                                                            }, contentAlignment = Alignment.Center) {
+                                                            Text("✓", fontSize = 22.sp, color = Color.White)
                                                         }
-                                                        Button(onClick = { pendingCacheActionFile = null; pendingCacheAction = "" },
-                                                            modifier = Modifier.weight(1f)) { Text("ANNULLA", fontSize = 7.sp) }
+                                                        Box(Modifier.size(38.dp).clip(CircleShape).background(Color(0xFFC03939))
+                                                            .clickable {
+                                                                pendingCacheActionFile = null
+                                                                pendingCacheAction = ""
+                                                                selectedCacheFile = null
+                                                            }, contentAlignment = Alignment.Center) {
+                                                            Text("×", fontSize = 22.sp, color = Color.White)
+                                                        }
                                                     }
                                                 }
                                             }
