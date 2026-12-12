@@ -623,7 +623,7 @@ class MainActivity : ComponentActivity() {
                                                         savedPlaylists.firstOrNull { it.optString("id") == pendingPlaylistDeleteId }?.let { deleteSavedPlaylist(it) }
                                                         pendingPlaylistDeleteId = null
                                                     }, modifier = Modifier.weight(1f)) { Text("✓", fontSize = 9.sp) }
-                                                    OutlinedButton(onClick = { pendingPlaylistDeleteId = null },
+                                                    Button(onClick = { pendingPlaylistDeleteId = null },
                                                         modifier = Modifier.weight(1f)) { Text("✕", fontSize = 9.sp) }
                                                 }
                                             }
