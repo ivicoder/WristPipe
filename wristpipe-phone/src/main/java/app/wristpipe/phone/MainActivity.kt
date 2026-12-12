@@ -82,6 +82,7 @@ class MainActivity : ComponentActivity() {
     private var playlistCount by mutableStateOf(0)
     private var phoneTracks by mutableStateOf<List<PhoneMusicDocument>>(emptyList())
     private var watchTracks by mutableStateOf<List<PhoneMusicDocument>>(emptyList())
+    private var librarySourceTab by mutableStateOf("phone")
     private var playlistSelection by mutableStateOf<Set<String>>(emptySet())
     private var playlistNameInput by mutableStateOf("")
     private var playlistShuffle by mutableStateOf(false)
@@ -250,50 +251,70 @@ class MainActivity : ComponentActivity() {
                                 OutlinedButton(onClick = ::refreshPhoneTracks, modifier = Modifier.fillMaxWidth()) {
                                     Text("Aggiorna brani Phone")
                                 }
-                                Text("BRANI DEL WATCH", style = MaterialTheme.typography.titleSmall)
-                                watchTracks.forEach { track ->
-                                    val key = "watch:" + track.id
-                                    Row(Modifier.fillMaxWidth().clickable {
-                                        playlistSelection = if (playlistSelection.contains(key)) playlistSelection - key else playlistSelection + key
-                                    }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        androidx.compose.material3.Checkbox(checked = playlistSelection.contains(key),
-                                            onCheckedChange = { checked ->
-                                                playlistSelection = if (checked) playlistSelection + key else playlistSelection - key
-                                            })
-                                        Column(Modifier.weight(1f)) {
-                                            Text(track.name, style = MaterialTheme.typography.bodyMedium)
-                                            Text("Sul Watch · ${track.size} byte", style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("LIBRERIA PER LA PLAYLIST", style = MaterialTheme.typography.titleSmall)
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(onClick = { librarySourceTab = "phone"; refreshPhoneTracks() },
+                                        modifier = Modifier.weight(1f)) { Text("BRANI PHONE") }
+                                    OutlinedButton(onClick = {
+                                        librarySourceTab = "watch"
+                                        Wearable.getNodeClient(this@MainActivity).connectedNodes.addOnSuccessListener { nodes ->
+                                            nodes.forEach { node ->
+                                                Wearable.getMessageClient(this@MainActivity)
+                                                    .sendMessage(node.id, WATCH_LIBRARY_REQUEST_PATH, byteArrayOf(1))
+                                            }
+                                        }
+                                    }, modifier = Modifier.weight(1f)) { Text("BRANI WATCH") }
+                                }
+                                Text("${playlistSelection.size} brani selezionati", style = MaterialTheme.typography.labelMedium)
+                                if (librarySourceTab == "watch") {
+                                    if (watchTracks.isEmpty()) {
+                                        Text("Nessun brano ricevuto dal Watch. Aggiorna la libreria o verifica la connessione.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    } else {
+                                        watchTracks.forEach { track ->
+                                            val key = "watch:" + track.id
+                                            Row(Modifier.fillMaxWidth().clickable {
+                                                playlistSelection = if (playlistSelection.contains(key)) playlistSelection - key else playlistSelection + key
+                                            }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                androidx.compose.material3.Checkbox(checked = playlistSelection.contains(key),
+                                                    onCheckedChange = { checked ->
+                                                        playlistSelection = if (checked) playlistSelection + key else playlistSelection - key
+                                                    })
+                                                Column(Modifier.weight(1f)) {
+                                                    Text(track.name, style = MaterialTheme.typography.bodyMedium)
+                                                    Text("Sul Watch · ${track.size} byte", style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                }
+                                            }
                                         }
                                     }
-                                }
-                                Text("BRANI DEL PHONE", style = MaterialTheme.typography.titleSmall)
-                                Text("${playlistSelection.size} brani selezionati", style = MaterialTheme.typography.labelMedium)
-                                if (phoneTracks.isEmpty()) {
-                                    Text(
-                                        if (musicTreeUri == null) "Collega una cartella musicale per scegliere i brani da inserire nella playlist."
-                                        else "Nessun MP3/M4A trovato nella cartella collegata.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    OutlinedButton(onClick = { musicFolderPicker.launch(musicTreeUri) },
-                                        modifier = Modifier.fillMaxWidth()) {
-                                        Text(if (musicTreeUri == null) "Collega cartella e scegli brani" else "Cambia cartella musicale")
-                                    }
                                 } else {
-                                    phoneTracks.forEach { track ->
-                                        Row(Modifier.fillMaxWidth().clickable {
-                                            val key = track.id
-                                            playlistSelection = if (playlistSelection.contains(key)) playlistSelection - key else playlistSelection + key
-                                        }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                                            androidx.compose.material3.Checkbox(checked = playlistSelection.contains(track.id),
-                                                onCheckedChange = { checked ->
-                                                    playlistSelection = if (checked) playlistSelection + track.id else playlistSelection - track.id
-                                                })
-                                            Column(Modifier.weight(1f)) {
-                                                Text(track.name, style = MaterialTheme.typography.bodyMedium)
-                                                Text("${track.size} byte", style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    if (phoneTracks.isEmpty()) {
+                                        Text(
+                                            if (musicTreeUri == null) "Collega una cartella musicale per scegliere i brani da inserire nella playlist."
+                                            else "Nessun MP3/M4A trovato nella cartella collegata.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        OutlinedButton(onClick = { musicFolderPicker.launch(musicTreeUri) },
+                                            modifier = Modifier.fillMaxWidth()) {
+                                            Text(if (musicTreeUri == null) "Collega cartella e scegli brani" else "Cambia cartella musicale")
+                                        }
+                                    } else {
+                                        phoneTracks.forEach { track ->
+                                            Row(Modifier.fillMaxWidth().clickable {
+                                                playlistSelection = if (playlistSelection.contains(track.id)) playlistSelection - track.id else playlistSelection + track.id
+                                            }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                androidx.compose.material3.Checkbox(checked = playlistSelection.contains(track.id),
+                                                    onCheckedChange = { checked ->
+                                                        playlistSelection = if (checked) playlistSelection + track.id else playlistSelection - track.id
+                                                    })
+                                                Column(Modifier.weight(1f)) {
+                                                    Text(track.name, style = MaterialTheme.typography.bodyMedium)
+                                                    Text("${track.size} byte", style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                }
                                             }
                                         }
                                     }
