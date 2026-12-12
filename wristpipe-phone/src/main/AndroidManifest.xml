@@ -8,7 +8,11 @@
         android:label="WristPipe"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
-        <service android:name=".PhoneWearableListenerService" android:exported="true" android:foregroundServiceType="dataSync">
+        <service
+            android:name=".PhoneWearableListenerService"
+            android:exported="true"
+            android:permission="com.google.android.gms.permission.BIND_LISTENER"
+            android:foregroundServiceType="dataSync">
             <intent-filter>
                 <action android:name="com.google.android.gms.wearable.BIND_LISTENER" />
             </intent-filter>
