@@ -377,8 +377,6 @@ class MainActivity : ComponentActivity() {
                                         refreshLibrary()
                                         requestRemoteLibrary()
                                         navigateTo(4)
-                                    } else if (horizontalDrag > 38.dp.toPx()) {
-                                        goBack()
                                     }
                                     horizontalDrag = 0f
                                 }
@@ -403,14 +401,9 @@ class MainActivity : ComponentActivity() {
                             ) {
                                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                        Box(Modifier.size(18.dp).clip(CircleShape).background(Color(0x553F78A8))
-                                            .clickable { goBack() }, contentAlignment = Alignment.Center) {
-                                            Text("‹", fontSize = 16.sp, color = Color.White)
-                                        }
                                         Text("WRISTPIPE", modifier = Modifier.weight(1f), fontSize = 9.sp,
                                             fontWeight = FontWeight.Bold, color = Color(0xFF72DFFF),
                                             textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                                        Spacer(Modifier.size(18.dp))
                                     }
                                     Spacer(Modifier.height(3.dp))
                                     Text(selectedTrack?.name ?: remotePlayingName ?: "Scegli un brano",
@@ -516,9 +509,6 @@ class MainActivity : ComponentActivity() {
                             verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             item {
-                                Card(onClick = { goBack() }) {
-                                    Text("‹", modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp), fontSize = 14.sp)
-                                }
                                 Text("BRANI E PLAYLIST", fontSize = 12.sp, fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary)
                             }
@@ -618,9 +608,6 @@ class MainActivity : ComponentActivity() {
                             verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             item {
-                                Card(onClick = { goBack() }) {
-                                    Text("‹ WATCH", modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp), fontSize = 9.sp)
-                                }
                                 Text("BRANI SUL WATCH", fontSize = 11.sp, fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary)
                                 Text("Tocca un brano per selezionarlo", fontSize = 7.sp,
@@ -650,7 +637,6 @@ class MainActivity : ComponentActivity() {
                             item {
                                 Text("\${playlistSelection.size} selezionati", fontSize = 8.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Button(onClick = { goBack() }, modifier = Modifier.fillMaxWidth()) { Text("FINE", fontSize = 8.sp) }
                             }
                         }
                         7 -> LazyColumn(
@@ -660,9 +646,6 @@ class MainActivity : ComponentActivity() {
                             verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             item {
-                                Card(onClick = { goBack() }) {
-                                    Text("‹ PHONE", modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp), fontSize = 9.sp)
-                                }
                                 Text("BRANI SUL TELEFONO", fontSize = 11.sp, fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary)
                                 Text("Tocca un brano per selezionarlo", fontSize = 7.sp,
@@ -695,7 +678,6 @@ class MainActivity : ComponentActivity() {
                             item {
                                 Text("\${playlistSelection.size} selezionati", fontSize = 8.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Button(onClick = { goBack() }, modifier = Modifier.fillMaxWidth()) { Text("FINE", fontSize = 8.sp) }
                             }
                         }
                         8 -> LazyColumn(
@@ -705,9 +687,6 @@ class MainActivity : ComponentActivity() {
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             item {
-                                Card(onClick = { goBack() }) {
-                                    Text("‹  TRASFERIMENTI", modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp), fontSize = 9.sp)
-                                }
                                 Text("DOWNLOAD E BUFFERING", fontSize = 11.sp, fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary)
                             }
@@ -731,7 +710,6 @@ class MainActivity : ComponentActivity() {
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             item {
-                                Card(onClick = { goBack() }) { Text("‹ INDIETRO", modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp), fontSize = 9.sp) }
                                 Text("LISTA PHONE", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                                 Text("I file restano sul telefono", fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
@@ -764,9 +742,6 @@ class MainActivity : ComponentActivity() {
                             verticalArrangement = Arrangement.spacedBy(9.dp)
                         ) {
                             item {
-                                Card(onClick = { goBack() }) {
-                                    Text("‹  INDIETRO", modifier = Modifier.padding(horizontal = 13.dp, vertical = 6.dp), fontSize = 9.sp)
-                                }
                                 Text("GESTIONE SPAZIO", fontSize = 12.sp, fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary)
                             }
@@ -829,9 +804,6 @@ class MainActivity : ComponentActivity() {
                             verticalArrangement = Arrangement.spacedBy(7.dp)
                         ) {
                             item {
-                                Card(onClick = { goBack() }) {
-                                    Text("‹  INDIETRO", modifier = Modifier.padding(horizontal = 13.dp, vertical = 6.dp), fontSize = 9.sp)
-                                }
                                 Text("CACHE TEMPORANEA", fontSize = 12.sp, fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary)
                                 Text("I file scadono automaticamente dopo 24 ore",
@@ -912,9 +884,6 @@ class MainActivity : ComponentActivity() {
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             item {
-                                Card(onClick = { goBack() }) {
-                                    Text("‹  INDIETRO", modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp), fontSize = 9.sp)
-                                }
                                 Text("LISTA WATCH · ${tracks.size}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                             }
                             if (tracks.isEmpty()) {
@@ -1035,9 +1004,9 @@ class MainActivity : ComponentActivity() {
 
     private fun temporaryCacheFiles(): List<File> =
         cacheDir.listFiles()?.filter {
-            it.isFile && it.name.startsWith("wristpipe_remote_") &&
-                !it.name.endsWith(".part") && !it.name.endsWith(".meta")
-        } ?: emptyList()
+            if (!it.isFile || it.name.endsWith(".part") || it.name.endsWith(".meta")) return@filter false
+            it.extension.lowercase() in setOf("mp3", "m4a", "aac", "ogg", "wav", "flac", "opus", "audio")
+        }?.sortedByDescending { it.lastModified() } ?: emptyList()
 
     private fun cacheMetadataFile(file: File): File = File(file.parentFile, file.name + ".meta")
 
@@ -1331,12 +1300,15 @@ class MainActivity : ComponentActivity() {
         try {
             val root = JSONObject(String(data, Charsets.UTF_8))
             val array = root.optJSONArray("tracks") ?: org.json.JSONArray()
-            val found = mutableListOf<RemoteMusicTrack>()
+            val found = LinkedHashMap<String, RemoteMusicTrack>()
             for (i in 0 until array.length()) {
-                val item = array.getJSONObject(i)
-                found.add(RemoteMusicTrack(item.optString("id"), item.optString("name"), item.optLong("size")))
+                val item = array.optJSONObject(i) ?: continue
+                val id = item.optString("id").trim()
+                val name = item.optString("name").trim()
+                if (id.isBlank() || name.isBlank()) continue
+                if (!found.containsKey(id)) found[id] = RemoteMusicTrack(id, name, item.optLong("size"))
             }
-            remoteTracks = found
+            remoteTracks = found.values.toList()
             status = "Libreria telefono aggiornata: " + found.size + " brani."
             if (returnToPlaylistAfterLibrary) {
                 returnToPlaylistAfterLibrary = false
