@@ -2,7 +2,7 @@ name: Android build
 
 on:
   push:
-    branches: [main, feature/mp3-transfer]
+    branches: [main, feature/mp3-transfer, test/workflow-251-v17]
   pull_request:
     branches: [main]
   workflow_dispatch:
