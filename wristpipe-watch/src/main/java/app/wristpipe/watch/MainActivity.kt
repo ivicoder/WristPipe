@@ -1691,7 +1691,6 @@ class MainActivity : ComponentActivity() {
                     try { cacheCompletionTimestampFile(finalCache).writeText(System.currentTimeMillis().toString(), Charsets.UTF_8) }
                     catch (_: Exception) { }
                     pendingRemoteRequestId = null
-                    cacheSavePromptVisible = false
                     status = "Trasferimento completato. File disponibile nella Cache temporanea (24 ore)."
                     refreshTemporaryCacheInfo()
                 }
