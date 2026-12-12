@@ -86,6 +86,8 @@ class MainActivity : ComponentActivity() {
     private var playlistShuffle by mutableStateOf(false)
     private var playlistsJson by mutableStateOf("[]")
     private var playlistStatus by mutableStateOf("Seleziona brani e crea una playlist.")
+    private var editingPlaylistId by mutableStateOf<String?>(null)
+    private var pendingPlaylistDeleteId by mutableStateOf<String?>(null)
     private val executor = Executors.newSingleThreadExecutor()
 
     private val picker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -208,13 +210,35 @@ class MainActivity : ComponentActivity() {
                                     color = MaterialTheme.colorScheme.primary)
                                 Text(playlistSummary, style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                val currentPlaylists = try { JSONArray(playlistsJson) } catch (_: Exception) { JSONArray() }
+                                for (i in 0 until currentPlaylists.length()) {
+                                    val playlist = currentPlaylists.optJSONObject(i) ?: continue
+                                    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(playlist.optString("name", "Playlist"), style = MaterialTheme.typography.bodyMedium)
+                                            Text((playlist.optJSONArray("tracks")?.length() ?: 0).toString() + " brani",
+                                                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        TextButton(onClick = { beginEditPlaylist(playlist) }) { Text("Modifica") }
+                                        TextButton(onClick = { pendingPlaylistDeleteId = playlist.optString("id") }) { Text("Elimina") }
+                                    }
+                                }
+                                if (pendingPlaylistDeleteId != null) {
+                                    Text("Confermi eliminazione playlist?", style = MaterialTheme.typography.bodySmall)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Button(onClick = { deletePhonePlaylist(pendingPlaylistDeleteId!!); pendingPlaylistDeleteId = null },
+                                            modifier = Modifier.weight(1f)) { Text("✓ Conferma") }
+                                        OutlinedButton(onClick = { pendingPlaylistDeleteId = null },
+                                            modifier = Modifier.weight(1f)) { Text("✕ Annulla") }
+                                    }
+                                }
                                 OutlinedButton(onClick = ::syncPlaylistsWithWatch, modifier = Modifier.fillMaxWidth()) {
                                     Text("Sincronizza con Watch")
                                 }
                                 OutlinedButton(onClick = ::refreshPlaylists, modifier = Modifier.fillMaxWidth()) {
                                     Text("Aggiorna elenco")
                                 }
-                                Text("CREA PLAYLIST DAL TELEFONO", style = MaterialTheme.typography.titleSmall)
+                                Text(if (editingPlaylistId == null) "CREA PLAYLIST DAL TELEFONO" else "MODIFICA PLAYLIST", style = MaterialTheme.typography.titleSmall)
                                 OutlinedTextField(value = playlistNameInput, onValueChange = { playlistNameInput = it },
                                     label = { Text("Nome playlist") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -274,7 +298,8 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                                 Button(onClick = ::createPhonePlaylist, enabled = playlistSelection.isNotEmpty(),
-                                    modifier = Modifier.fillMaxWidth()) { Text("Crea e sincronizza playlist") }
+                                    modifier = Modifier.fillMaxWidth()) { Text(if (editingPlaylistId == null) "Crea e sincronizza playlist" else "Salva modifiche e sincronizza") }
+                                if (editingPlaylistId != null) OutlinedButton(onClick = { editingPlaylistId = null; playlistSelection = emptySet(); playlistNameInput = ""; playlistShuffle = false }, modifier = Modifier.fillMaxWidth()) { Text("Annulla modifica") }
                                 Text(playlistStatus, style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
@@ -412,6 +437,39 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun beginEditPlaylist(playlist: JSONObject) {
+        editingPlaylistId = playlist.optString("id")
+        playlistNameInput = playlist.optString("name", "")
+        playlistShuffle = playlist.optString("mode", "linear") == "shuffle"
+        val tracks = playlist.optJSONArray("tracks") ?: JSONArray()
+        playlistSelection = (0 until tracks.length()).mapNotNull { tracks.optJSONObject(it) }.mapNotNull { item ->
+            val source = item.optString("source")
+            val id = item.optString("id")
+            when (source) {
+                "watch" -> "watch:" + id
+                "phone" -> id
+                else -> null
+            }
+        }.toSet()
+        refreshPhoneTracks()
+        playlistStatus = "Playlist caricata in modifica. Controlla la selezione prima di salvare."
+    }
+
+    private fun deletePhonePlaylist(id: String) {
+        try {
+            val current = JSONArray(playlistsJson)
+            val remaining = JSONArray()
+            for (i in 0 until current.length()) {
+                val item = current.optJSONObject(i) ?: continue
+                if (item.optString("id") != id) remaining.put(item)
+            }
+            savePhonePlaylists(remaining)
+            playlistStatus = "Playlist eliminata localmente sul Phone. La cancellazione remota non è ancora propagata dal protocollo attuale."
+        } catch (error: Exception) {
+            playlistStatus = "Eliminazione playlist fallita: \${error.localizedMessage}"
+        }
+    }
+
     private fun createPhonePlaylist() {
         if (playlistSelection.isEmpty()) { playlistStatus = "Seleziona almeno un brano."; return }
         try {
@@ -425,14 +483,29 @@ class MainActivity : ComponentActivity() {
                 tracksArray.put(JSONObject().put("source", "phone").put("id", track.id)
                     .put("name", track.name).put("size", track.size))
             }
-            val name = playlistNameInput.trim().ifBlank { "Playlist ${existing.length()+1}" }
-            existing.put(JSONObject().put("id", UUID.randomUUID().toString()).put("name", name)
+            val name = playlistNameInput.trim().ifBlank { "Playlist " + (existing.length() + 1) }
+            val editedId = editingPlaylistId
+            val updated = JSONObject().put("id", editedId ?: UUID.randomUUID().toString()).put("name", name)
                 .put("createdAt", System.currentTimeMillis())
-                .put("mode", if (playlistShuffle) "shuffle" else "linear").put("tracks", tracksArray))
-            savePhonePlaylists(existing)
+                .put("mode", if (playlistShuffle) "shuffle" else "linear").put("tracks", tracksArray)
+            if (editedId == null) {
+                existing.put(updated)
+                savePhonePlaylists(existing)
+            } else {
+                val replaced = JSONArray()
+                var found = false
+                for (i in 0 until existing.length()) {
+                    val item = existing.optJSONObject(i) ?: continue
+                    if (item.optString("id") == editedId) { replaced.put(updated); found = true }
+                    else replaced.put(item)
+                }
+                if (!found) replaced.put(updated)
+                savePhonePlaylists(replaced)
+            }
             playlistSelection = emptySet()
             playlistNameInput = ""
             playlistShuffle = false
+            editingPlaylistId = null
             playlistStatus = "Playlist '$name' salvata sul Phone. Invio al Watch…"
             syncPlaylistsToWatch()
         } catch (error: Exception) {
