@@ -2,6 +2,8 @@ package app.wristpipe.phone
 
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.provider.OpenableColumns
 import android.provider.DocumentsContract
@@ -137,6 +139,7 @@ class MainActivity : ComponentActivity() {
                     .addOnFailureListener { error -> status = "Errore ping: ${error.localizedMessage}" }
             }
             PONG_PATH -> status = "Connessione bidirezionale verificata con l'orologio."
+            PLAYLIST_SYNC_PATH -> Handler(Looper.getMainLooper()).postDelayed({ refreshPlaylists() }, 250L)
             WATCH_LIBRARY_RESPONSE_PATH -> receiveWatchLibrary(event.data)
         }
     }
