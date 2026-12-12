@@ -416,6 +416,9 @@ class MainActivity : ComponentActivity() {
         refreshPlaylists()
     }
 
+    private fun playlistRevision(item: JSONObject): Long =
+        item.optLong("updatedAt", item.optLong("createdAt", 0L))
+
     private fun mergeIncomingPlaylists(data: ByteArray) {
         try {
             val root = JSONObject(String(data, Charsets.UTF_8))
@@ -431,7 +434,13 @@ class MainActivity : ComponentActivity() {
             val existing = JSONArray(playlistsJson)
             val merged = LinkedHashMap<String, JSONObject>()
             for (i in 0 until existing.length()) existing.optJSONObject(i)?.let { if (it.optString("id") !in deletedIds) merged[it.optString("id")] = it }
-            for (i in 0 until incoming.length()) incoming.optJSONObject(i)?.let { if (it.optString("id") !in deletedIds) merged[it.optString("id")] = it }
+            for (i in 0 until incoming.length()) incoming.optJSONObject(i)?.let { item ->
+                val id = item.optString("id")
+                if (id.isNotBlank() && id !in deletedIds) {
+                    val previous = merged[id]
+                    if (previous == null || playlistRevision(item) > playlistRevision(previous)) merged[id] = item
+                }
+            }
             val combined = JSONArray()
             merged.values.forEach { combined.put(it) }
             savePhonePlaylists(combined)
@@ -524,7 +533,7 @@ class MainActivity : ComponentActivity() {
             val name = playlistNameInput.trim().ifBlank { "Playlist " + (existing.length() + 1) }
             val editedId = editingPlaylistId
             val updated = JSONObject().put("id", editedId ?: UUID.randomUUID().toString()).put("name", name)
-                .put("createdAt", System.currentTimeMillis())
+                .put("createdAt", System.currentTimeMillis()).put("updatedAt", System.currentTimeMillis())
                 .put("mode", if (playlistShuffle) "shuffle" else "linear").put("tracks", tracksArray)
             if (editedId == null) {
                 existing.put(updated)
@@ -539,6 +548,13 @@ class MainActivity : ComponentActivity() {
                 }
                 if (!found) replaced.put(updated)
                 savePhonePlaylists(replaced)
+            }
+            if (editedId != null) {
+                val prefs = getSharedPreferences("wristpipe_phone", MODE_PRIVATE)
+                val oldDeleted = JSONArray(prefs.getString(PLAYLIST_DELETED_IDS_KEY, "[]") ?: "[]")
+                val stillDeleted = (0 until oldDeleted.length()).map { oldDeleted.optString(it) }
+                    .filter { it.isNotBlank() && it != editedId }
+                prefs.edit().putString(PLAYLIST_DELETED_IDS_KEY, JSONArray(stillDeleted).toString()).apply()
             }
             playlistSelection = emptySet()
             playlistNameInput = ""
