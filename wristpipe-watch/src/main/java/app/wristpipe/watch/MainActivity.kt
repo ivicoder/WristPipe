@@ -150,7 +150,9 @@ class MainActivity : ComponentActivity() {
     private var temporaryCacheSize by mutableStateOf(0L)
     private var showClearCacheConfirmation by mutableStateOf(false)
     private var pendingCacheActionFile by mutableStateOf<File?>(null)
+    private var selectedCacheFile by mutableStateOf<File?>(null)
     private var pendingCacheAction by mutableStateOf("")
+    private var cacheCountdownTick by mutableStateOf(System.currentTimeMillis())
     private var cacheSavePromptVisible by mutableStateOf(false)
     private var progressiveAudioSource: ProgressiveAudioDataSource? = null
     private var selectedTrack by mutableStateOf<MusicTrack?>(null)
@@ -281,6 +283,14 @@ class MainActivity : ComponentActivity() {
                     } else if (!playerPrepared) {
                         playbackPositionMs = 0
                         playbackDurationMs = 0
+                    }
+                }
+                LaunchedEffect(currentPage) {
+                    if (currentPage == 10) {
+                        while (currentPage == 10) {
+                            cacheCountdownTick = System.currentTimeMillis()
+                            delay(60_000L)
+                        }
                     }
                 }
                 Box(
@@ -749,7 +759,7 @@ class MainActivity : ComponentActivity() {
                                     color = MaterialTheme.colorScheme.primary)
                             }
                             item {
-                                Card(onClick = { refreshTemporaryCacheInfo(); navigateTo(6) }, modifier = Modifier.fillMaxWidth()) {
+                                Card(onClick = { refreshTemporaryCacheInfo(); navigateTo(10) }, modifier = Modifier.fillMaxWidth()) {
                                     Row(Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 10.dp),
                                         verticalAlignment = Alignment.CenterVertically) {
                                         Text("◷", fontSize = 20.sp, color = MaterialTheme.colorScheme.primary)
@@ -800,7 +810,7 @@ class MainActivity : ComponentActivity() {
                                     textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                             }
                         }
-                        6 -> LazyColumn(
+                        10 -> LazyColumn(
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 10.dp, bottom = 20.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
