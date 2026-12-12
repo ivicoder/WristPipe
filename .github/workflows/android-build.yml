@@ -2,7 +2,7 @@ name: Android build
 
 on:
   push:
-    branches: [main, feature/mp3-transfer]
+    branches: [main, feature/mp3-transfer, fix/workflow-268-playlist-keys-v19]
   pull_request:
     branches: [main]
   workflow_dispatch:
