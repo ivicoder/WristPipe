@@ -1420,12 +1420,15 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun canonicalLibraryName(name: String): String =
+        File(name).name.replace(Regex("[^A-Za-z0-9._ -]"), "_").lowercase()
+
     private fun playRemoteTrack(track: RemoteMusicTrack, fromPlaylist: Boolean = false) {
         if (!fromPlaylist) { activePlaylistQueue = emptyList(); activePlaylistIndex = -1 }
         // Prefer the Watch's permanent offline copy before consulting temporary cache or requesting transfer.
         refreshLibrary()
-        val offlineName = File(track.name).name
-        val offlineMatch = tracks.firstOrNull { it.name.equals(offlineName, ignoreCase = true) }
+        val offlineName = canonicalLibraryName(track.name)
+        val offlineMatch = tracks.firstOrNull { canonicalLibraryName(it.name) == offlineName }
         if (offlineMatch != null) {
             status = "Brano già salvato offline sul Watch. Riproduzione locale…"
             playTrack(offlineMatch, fromPlaylist = fromPlaylist)
