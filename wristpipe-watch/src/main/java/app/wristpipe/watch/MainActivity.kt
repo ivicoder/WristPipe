@@ -620,7 +620,7 @@ class MainActivity : ComponentActivity() {
                                 item { Text("Nessun brano offline sul Watch.", fontSize = 8.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant) }
                             } else {
-                                items(tracks, key = { "playlist-watch-\${it.name}" }) { track ->
+                                items(tracks, key = { "playlist-watch-${it.name}" }) { track ->
                                     val key = "watch:" + track.name
                                     val chosen = playlistSelection.contains(key)
                                     Card(onClick = {
@@ -658,7 +658,7 @@ class MainActivity : ComponentActivity() {
                                 item { Text("Nessun brano trovato. Verifica la connessione con il telefono.", fontSize = 8.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant) }
                             } else {
-                                items(remoteTracks, key = { "playlist-phone-\${it.id}" }) { track ->
+                                items(remoteTracks, key = { "playlist-phone-${it.id}" }) { track ->
                                     val key = "phone:" + track.id
                                     val chosen = playlistSelection.contains(key)
                                     Card(onClick = {
