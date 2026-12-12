@@ -1422,6 +1422,15 @@ class MainActivity : ComponentActivity() {
 
     private fun playRemoteTrack(track: RemoteMusicTrack, fromPlaylist: Boolean = false) {
         if (!fromPlaylist) { activePlaylistQueue = emptyList(); activePlaylistIndex = -1 }
+        // Prefer the Watch's permanent offline copy before consulting temporary cache or requesting transfer.
+        refreshLibrary()
+        val offlineName = File(track.name).name
+        val offlineMatch = tracks.firstOrNull { it.name.equals(offlineName, ignoreCase = true) }
+        if (offlineMatch != null) {
+            status = "Brano già salvato offline sul Watch. Riproduzione locale…"
+            playTrack(offlineMatch, fromPlaylist = fromPlaylist)
+            return
+        }
         releasePlayer()
         if (!requestAudioFocus()) { status = "Impossibile ottenere il controllo audio."; return }
         val cached = remoteCacheFile(track)
