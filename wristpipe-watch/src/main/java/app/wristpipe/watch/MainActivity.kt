@@ -705,6 +705,20 @@ class MainActivity : ComponentActivity() {
                                         verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                         Text("STATO ATTUALE", fontSize = 8.sp, fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.primary)
+                                        val transferProgress = if (remoteExpectedSize > 0L)
+                                            (remoteReceivedBytes.toFloat() / remoteExpectedSize.toFloat()).coerceIn(0f, 1f)
+                                            else 0f
+                                        Canvas(Modifier.fillMaxWidth().height(5.dp)) {
+                                            drawRoundRect(Color(0xFF27334B), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2))
+                                            if (transferProgress > 0f) drawRoundRect(
+                                                Color(0xFF65D7F2), size = androidx.compose.ui.geometry.Size(size.width * transferProgress, size.height),
+                                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2)
+                                            )
+                                        }
+                                        if (remoteExpectedSize > 0L) Text(
+                                            "${(transferProgress * 100).toInt()}% · ${formatSize(remoteReceivedBytes)} / ${formatSize(remoteExpectedSize)}",
+                                            fontSize = 8.sp, color = MaterialTheme.colorScheme.primary
+                                        )
                                         Text(status.replace("\n", " · "), fontSize = 9.sp,
                                             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                             maxLines = 5, overflow = TextOverflow.Ellipsis)
