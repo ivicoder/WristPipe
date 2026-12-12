@@ -219,8 +219,8 @@ class MainActivity : ComponentActivity() {
                                             Text((playlist.optJSONArray("tracks")?.length() ?: 0).toString() + " brani",
                                                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
-                                        TextButton(onClick = { beginEditPlaylist(playlist) }) { Text("Modifica") }
-                                        TextButton(onClick = { pendingPlaylistDeleteId = playlist.optString("id") }) { Text("Elimina") }
+                                        OutlinedButton(onClick = { beginEditPlaylist(playlist) }) { Text("Modifica") }
+                                        OutlinedButton(onClick = { pendingPlaylistDeleteId = playlist.optString("id") }) { Text("Elimina") }
                                     }
                                 }
                                 if (pendingPlaylistDeleteId != null) {
