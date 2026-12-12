@@ -526,6 +526,9 @@ class MainActivity : ComponentActivity() {
                                         Text(if (playlistShuffle) "Ordine casuale" else "Ordine lineare",
                                             modifier = Modifier.clickable { playlistShuffle = !playlistShuffle },
                                             fontSize = 8.sp, color = MaterialTheme.colorScheme.primary)
+                                        Button(onClick = { requestRemoteLibrary(); navigateTo(9) }, modifier = Modifier.fillMaxWidth()) {
+                                            Text("SELEZIONA BRANI", fontSize = 8.sp)
+                                        }
                                     }
                                 }
                             }
@@ -877,6 +880,72 @@ class MainActivity : ComponentActivity() {
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
+                        9 -> LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            item {
+                                Text("SELEZIONA BRANI", fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary)
+                                Text("${playlistSelection.size} selezionati · ${playlistNameInput.ifBlank { "Playlist" }}",
+                                    fontSize = 7.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            item { Text("OFFLINE WATCH", fontSize = 8.sp, fontWeight = FontWeight.Bold) }
+                            if (tracks.isEmpty()) {
+                                item { Text("Nessun brano offline.", fontSize = 7.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                            } else {
+                                items(tracks, key = { "newpl-watch-${it.name}" }) { track ->
+                                    val key = "watch:" + track.name
+                                    val chosen = playlistSelection.contains(key)
+                                    Card(onClick = { playlistSelection = if (chosen) playlistSelection - key else playlistSelection + key },
+                                        modifier = Modifier.fillMaxWidth()) {
+                                        Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 5.dp),
+                                            verticalAlignment = Alignment.CenterVertically) {
+                                            Text(if (chosen) "☑" else "□", fontSize = 12.sp,
+                                                color = MaterialTheme.colorScheme.primary)
+                                            Text(track.name, modifier = Modifier.weight(1f).padding(start = 6.dp),
+                                                fontSize = 8.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        }
+                                    }
+                                }
+                            }
+                            item { Text("MUSICA PHONE", fontSize = 8.sp, fontWeight = FontWeight.Bold) }
+                            if (remoteTracks.isEmpty()) {
+                                item { Text("Nessun brano remoto. Controlla la cartella musicale sul Phone.", fontSize = 7.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                            } else {
+                                items(remoteTracks, key = { "newpl-phone-${it.id}" }) { track ->
+                                    val key = "phone:" + track.id
+                                    val chosen = playlistSelection.contains(key)
+                                    Card(onClick = { playlistSelection = if (chosen) playlistSelection - key else playlistSelection + key },
+                                        modifier = Modifier.fillMaxWidth()) {
+                                        Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 5.dp),
+                                            verticalAlignment = Alignment.CenterVertically) {
+                                            Text(if (chosen) "☑" else "□", fontSize = 12.sp,
+                                                color = MaterialTheme.colorScheme.primary)
+                                            Column(Modifier.weight(1f).padding(start = 6.dp)) {
+                                                Text(track.name, fontSize = 8.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                Text(formatSize(track.size), fontSize = 7.sp,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            item {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    Button(onClick = ::createPlaylist, enabled = playlistSelection.isNotEmpty(),
+                                        modifier = Modifier.weight(1f)) { Text("SALVA", fontSize = 8.sp) }
+                                    Button(onClick = ::playSelectedTracks, enabled = playlistSelection.isNotEmpty(),
+                                        modifier = Modifier.weight(1f)) { Text("▶ PLAY", fontSize = 8.sp) }
+                                }
+                                Text(playlistStatus, fontSize = 7.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
                         else -> LazyColumn(
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(start = 27.dp, end = 27.dp, top = 12.dp, bottom = 26.dp),
@@ -1002,11 +1071,19 @@ class MainActivity : ComponentActivity() {
         return File(cacheDir, "wristpipe_remote_" + key + "." + extension)
     }
 
-    private fun temporaryCacheFiles(): List<File> =
-        cacheDir.listFiles()?.filter {
-            if (!it.isFile || it.name.endsWith(".part") || it.name.endsWith(".meta")) return@filter false
-            it.extension.lowercase() in setOf("mp3", "m4a", "aac", "ogg", "wav", "flac", "opus", "audio")
+    private fun temporaryCacheFiles(): List<File> {
+        val offlineNames = File(filesDir, "music").listFiles()?.filter { it.isFile }
+            ?.map { it.name }?.toSet().orEmpty()
+        return cacheDir.listFiles()?.filter { file ->
+            if (!file.isFile || !file.name.startsWith("wristpipe_remote_") ||
+                file.name.endsWith(".part") || file.name.endsWith(".meta")) return@filter false
+            if (file.extension.lowercase() !in setOf("mp3", "m4a", "audio")) return@filter false
+            val savedTrackName = try { cacheMetadataFile(file).readText(Charsets.UTF_8).trim() }
+                catch (_: Exception) { "" }
+            val safeSavedName = File(savedTrackName).name.replace(Regex("[^A-Za-z0-9._ -]"), "_")
+            savedTrackName.isBlank() || offlineNames.none { it == safeSavedName || it.endsWith("_" + safeSavedName) }
         }?.sortedByDescending { it.lastModified() } ?: emptyList()
+    }
 
     private fun cacheMetadataFile(file: File): File = File(file.parentFile, file.name + ".meta")
 
@@ -1032,7 +1109,12 @@ class MainActivity : ComponentActivity() {
             var destination = File(library, safeName)
             if (destination.exists()) destination = File(library, System.currentTimeMillis().toString() + "_" + safeName)
             source.copyTo(destination, overwrite = false)
+            // Once saved offline, remove its temporary cache copy and metadata.
+            try { source.delete() } catch (_: Exception) { }
+            try { cacheMetadataFile(source).delete() } catch (_: Exception) { }
+            if (remoteTempFile == source) remoteTempFile = null
             refreshLibrary()
+            refreshTemporaryCacheInfo()
             status = "Brano salvato nella libreria Watch: ${destination.name}"
         } catch (error: Exception) {
             status = "Salvataggio sul Watch non riuscito: ${error.localizedMessage}"
@@ -1308,15 +1390,17 @@ class MainActivity : ComponentActivity() {
                 if (id.isBlank() || name.isBlank()) continue
                 if (!found.containsKey(id)) found[id] = RemoteMusicTrack(id, name, item.optLong("size"))
             }
-            remoteTracks = found.values.toList()
-            status = "Libreria telefono aggiornata: " + found.size + " brani."
-            if (returnToPlaylistAfterLibrary) {
-                returnToPlaylistAfterLibrary = false
-                if (pageHistory.lastOrNull() == 4) pageHistory.removeAt(pageHistory.lastIndex)
-                currentPage = 4
+            runOnUiThread {
+                remoteTracks = found.values.toList()
+                status = "Libreria telefono aggiornata: " + found.size + " brani."
+                if (returnToPlaylistAfterLibrary) {
+                    returnToPlaylistAfterLibrary = false
+                    if (pageHistory.lastOrNull() == 4) pageHistory.removeAt(pageHistory.lastIndex)
+                    currentPage = 4
+                }
             }
         } catch (error: Exception) {
-            status = "Risposta libreria telefono non valida: " + error.localizedMessage
+            runOnUiThread { status = "Risposta libreria telefono non valida: " + error.localizedMessage }
         }
     }
 
