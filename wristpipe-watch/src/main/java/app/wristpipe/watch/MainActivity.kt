@@ -608,7 +608,7 @@ class MainActivity : ComponentActivity() {
                                 item { Text("Nessun brano trovato. Verifica la connessione con il telefono.", fontSize = 8.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant) }
                             } else {
-                                items(remoteTracks, key = { "playlist-phone-\${it.id}" }) { track ->
+                                items(remoteTracks, key = { "playlist-phone-${it.id}" }) { track ->
                                     val key = "phone:" + track.id
                                     val chosen = playlistSelection.contains(key)
                                     Card(onClick = {
@@ -1244,9 +1244,14 @@ class MainActivity : ComponentActivity() {
             val found = mutableListOf<RemoteMusicTrack>()
             for (i in 0 until array.length()) {
                 val item = array.getJSONObject(i)
-                found.add(RemoteMusicTrack(item.optString("id"), item.optString("name"), item.optLong("size")))
+                val trackId = item.optString("id").trim()
+                if (trackId.isNotBlank()) {
+                    found.add(RemoteMusicTrack(trackId, item.optString("name"), item.optLong("size")))
+                }
             }
-            remoteTracks = found
+            // Evita duplicati provenienti da risposte ripetute del provider SAF:
+            // ogni ID identifica un singolo documento remoto e deve essere univoco nella lista.
+            remoteTracks = found.distinctBy { it.id }
             status = "Libreria telefono aggiornata: " + found.size + " brani."
             if (returnToPlaylistAfterLibrary) {
                 returnToPlaylistAfterLibrary = false
