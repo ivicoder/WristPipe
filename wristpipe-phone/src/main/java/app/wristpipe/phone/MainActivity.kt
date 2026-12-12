@@ -400,7 +400,13 @@ class MainActivity : ComponentActivity() {
             val root = JSONObject(String(data, Charsets.UTF_8))
             val incoming = root.optJSONArray("playlists") ?: JSONArray()
             val deleted = root.optJSONArray("deletedIds") ?: JSONArray()
-            val deletedIds = (0 until deleted.length()).map { deleted.optString(it) }.filter { it.isNotBlank() }.toSet()
+            val prefs = getSharedPreferences("wristpipe_phone", MODE_PRIVATE)
+            val locallyDeleted = JSONArray(prefs.getString(PLAYLIST_DELETED_IDS_KEY, "[]") ?: "[]")
+            val allDeleted = LinkedHashSet<String>()
+            for (i in 0 until locallyDeleted.length()) locallyDeleted.optString(i).takeIf { it.isNotBlank() }?.let { allDeleted.add(it) }
+            for (i in 0 until deleted.length()) deleted.optString(i).takeIf { it.isNotBlank() }?.let { allDeleted.add(it) }
+            val deletedIds = allDeleted.toSet()
+            prefs.edit().putString(PLAYLIST_DELETED_IDS_KEY, JSONArray(allDeleted).toString()).apply()
             val existing = JSONArray(playlistsJson)
             val merged = LinkedHashMap<String, JSONObject>()
             for (i in 0 until existing.length()) existing.optJSONObject(i)?.let { if (it.optString("id") !in deletedIds) merged[it.optString("id")] = it }
@@ -468,7 +474,14 @@ class MainActivity : ComponentActivity() {
                 if (item.optString("id") != id) remaining.put(item)
             }
             savePhonePlaylists(remaining)
-            playlistStatus = "Playlist eliminata localmente sul Phone. La cancellazione remota non è ancora propagata dal protocollo attuale."
+            val prefs = getSharedPreferences("wristpipe_phone", MODE_PRIVATE)
+            val deleted = JSONArray(prefs.getString(PLAYLIST_DELETED_IDS_KEY, "[]") ?: "[]")
+            val ids = LinkedHashSet<String>()
+            for (i in 0 until deleted.length()) deleted.optString(i).takeIf { it.isNotBlank() }?.let { ids.add(it) }
+            ids.add(id)
+            prefs.edit().putString(PLAYLIST_DELETED_IDS_KEY, JSONArray(ids).toString()).apply()
+            syncPlaylistsToWatch()
+            playlistStatus = "Playlist eliminata dal Phone e tombstone inviato al Watch."
         } catch (error: Exception) {
             playlistStatus = "Eliminazione playlist fallita: \${error.localizedMessage}"
         }
