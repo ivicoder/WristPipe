@@ -18,7 +18,10 @@ private const val WATCH_LIBRARY_RESPONSE_PATH = "/wristpipe/playlist/library/res
 class WatchPlaylistSyncService : WearableListenerService() {
     override fun onMessageReceived(event: MessageEvent) {
         when (event.path) {
-            WATCH_PLAYLIST_SYNC_PATH -> mergePlaylists(event.data)
+            WATCH_PLAYLIST_SYNC_PATH -> {
+                mergePlaylists(event.data)
+                sendPlaylists(event.sourceNodeId)
+            }
             WATCH_PLAYLIST_REQUEST_PATH -> sendPlaylists(event.sourceNodeId)
             WATCH_LIBRARY_REQUEST_PATH -> sendWatchLibrary(event.sourceNodeId)
             else -> super.onMessageReceived(event)
