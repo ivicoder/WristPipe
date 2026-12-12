@@ -129,6 +129,8 @@ class MainActivity : ComponentActivity() {
     private var remoteTracks by mutableStateOf<List<RemoteMusicTrack>>(emptyList())
     private var playlistSelection by mutableStateOf<Set<String>>(emptySet())
     private var playlistNameInput by mutableStateOf("")
+    private var editingPlaylistId by mutableStateOf<String?>(null)
+    private var pendingPlaylistDeleteId by mutableStateOf<String?>(null)
     private var returnToPlaylistAfterLibrary by mutableStateOf(false)
     private var playlistStatus by mutableStateOf("Seleziona brani dalle due librerie.")
     private var playlistShuffle by mutableStateOf(false)
@@ -585,7 +587,7 @@ class MainActivity : ComponentActivity() {
                                         Button(onClick = ::playSelectedTracks, enabled = playlistSelection.isNotEmpty(),
                                             modifier = Modifier.fillMaxWidth()) { Text("▶ RIPRODUCI", fontSize = 8.sp) }
                                         Button(onClick = ::createPlaylist, enabled = playlistSelection.isNotEmpty(),
-                                            modifier = Modifier.fillMaxWidth()) { Text("SALVA PLAYLIST", fontSize = 8.sp) }
+                                            modifier = Modifier.fillMaxWidth()) { Text(if (editingPlaylistId == null) "SALVA PLAYLIST" else "SALVA MODIFICHE", fontSize = 8.sp) }
                                         Text(playlistStatus, fontSize = 7.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 2, overflow = TextOverflow.Ellipsis)
                                     }
@@ -604,8 +606,27 @@ class MainActivity : ComponentActivity() {
                                             }
                                             Text("▶", modifier = Modifier.clickable { playSavedPlaylist(playlist) }.padding(horizontal = 4.dp),
                                                 fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
-                                            Text("✕", modifier = Modifier.clickable { deleteSavedPlaylist(playlist) }.padding(horizontal = 4.dp),
+                                            Text("✎", modifier = Modifier.clickable { beginEditSavedPlaylist(playlist) }.padding(horizontal = 5.dp),
+                                                fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+                                            Text("✕", modifier = Modifier.clickable { pendingPlaylistDeleteId = playlist.optString("id") }.padding(horizontal = 4.dp),
                                                 fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
+                                        }
+                                    }
+                                }
+                                if (pendingPlaylistDeleteId != null) {
+                                    item {
+                                        Card(modifier = Modifier.fillMaxWidth()) {
+                                            Column(Modifier.fillMaxWidth().padding(7.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                Text("Eliminare questa playlist?", fontSize = 8.sp)
+                                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                    Button(onClick = {
+                                                        savedPlaylists.firstOrNull { it.optString("id") == pendingPlaylistDeleteId }?.let { deleteSavedPlaylist(it) }
+                                                        pendingPlaylistDeleteId = null
+                                                    }, modifier = Modifier.weight(1f)) { Text("✓", fontSize = 9.sp) }
+                                                    OutlinedButton(onClick = { pendingPlaylistDeleteId = null },
+                                                        modifier = Modifier.weight(1f)) { Text("✕", fontSize = 9.sp) }
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -1377,60 +1398,72 @@ class MainActivity : ComponentActivity() {
         navigateTo(1)
     }
 
+    private fun beginEditSavedPlaylist(playlist: JSONObject) {
+        editingPlaylistId = playlist.optString("id")
+        playlistNameInput = playlist.optString("name", "")
+        playlistShuffle = playlist.optString("mode", "linear") == "shuffle"
+        val savedTracks = playlist.optJSONArray("tracks") ?: JSONArray()
+        playlistSelection = (0 until savedTracks.length()).mapNotNull { index ->
+            savedTracks.optJSONObject(index)?.let { item ->
+                when (item.optString("source")) {
+                    "watch" -> "watch:" + item.optString("id")
+                    "phone" -> "phone:" + item.optString("id")
+                    else -> null
+                }
+            }
+        }.toSet()
+        requestRemoteLibrary()
+        playlistStatus = "Playlist caricata: modifica nome, ordine e brani."
+        navigateTo(4)
+    }
+
     private fun createPlaylist() {
         val selected = mutableListOf<PlaylistItem>()
         tracks.forEach { track ->
-            if (playlistSelection.contains("watch:" + track.name)) {
-                selected.add(PlaylistItem("watch", track.name, track.name, track.size))
-            }
+            if (playlistSelection.contains("watch:" + track.name)) selected.add(PlaylistItem("watch", track.name, track.name, track.size))
         }
         remoteTracks.forEach { track ->
-            if (playlistSelection.contains("phone:" + track.id)) {
-                selected.add(PlaylistItem("phone", track.id, track.name, track.size))
-            }
+            if (playlistSelection.contains("phone:" + track.id)) selected.add(PlaylistItem("phone", track.id, track.name, track.size))
         }
-        if (selected.isEmpty()) {
-            playlistStatus = "Seleziona almeno un brano."
-            return
-        }
+        if (selected.isEmpty()) { playlistStatus = "Seleziona almeno un brano."; return }
         try {
             val prefs = getSharedPreferences(PLAYLIST_PREFS, MODE_PRIVATE)
             val existing = JSONArray(prefs.getString(PLAYLIST_KEY, "[]") ?: "[]")
             val entries = JSONArray()
             selected.forEach { item ->
-                entries.put(JSONObject().put("source", item.source).put("id", item.id)
-                    .put("name", item.name).put("size", item.size))
+                entries.put(JSONObject().put("source", item.source).put("id", item.id).put("name", item.name).put("size", item.size))
             }
             val playlistName = playlistNameInput.trim().ifBlank { "Playlist " + (existing.length() + 1) }
-            existing.put(JSONObject().put("id", java.util.UUID.randomUUID().toString())
-                .put("name", playlistName).put("createdAt", System.currentTimeMillis())
-                .put("mode", if (playlistShuffle) "shuffle" else "linear")
-                .put("tracks", entries))
-            val root = JSONObject().put("version", 1).put("playlists", existing)
-            prefs.edit().putString(PLAYLIST_KEY, existing.toString()).apply()
+            val targetId = editingPlaylistId ?: java.util.UUID.randomUUID().toString()
+            val updated = JSONObject().put("id", targetId).put("name", playlistName)
+                .put("createdAt", System.currentTimeMillis())
+                .put("mode", if (playlistShuffle) "shuffle" else "linear").put("tracks", entries)
+            val result = JSONArray()
+            var replaced = false
+            for (i in 0 until existing.length()) {
+                val item = existing.optJSONObject(i) ?: continue
+                if (item.optString("id") == targetId) { result.put(updated); replaced = true } else result.put(item)
+            }
+            if (!replaced) result.put(updated)
+            val oldDeleted = JSONArray(prefs.getString(PLAYLIST_DELETED_KEY, "[]") ?: "[]")
+            val deletedIds = LinkedHashSet<String>()
+            for (i in 0 until oldDeleted.length()) oldDeleted.optString(i).takeIf { it.isNotBlank() && it != targetId }?.let { deletedIds.add(it) }
+            val deletedArray = JSONArray(deletedIds)
+            val payload = JSONObject().put("version", 2).put("playlists", result).put("deletedIds", deletedArray)
+            prefs.edit().putString(PLAYLIST_KEY, result.toString()).putString(PLAYLIST_DELETED_KEY, deletedArray.toString()).apply()
             refreshSavedPlaylists()
             playlistSelection = emptySet()
             playlistNameInput = ""
             playlistShuffle = false
+            editingPlaylistId = null
             Wearable.getNodeClient(this).connectedNodes.addOnSuccessListener { nodes ->
-                if (nodes.isNotEmpty()) {
-                    Wearable.getMessageClient(this).sendMessage(
-                        nodes.first().id, PLAYLIST_SYNC_PATH, root.toString().toByteArray(Charsets.UTF_8)
-                    ).addOnSuccessListener {
-                        playlistStatus = "$playlistName salvata e sincronizzata con il telefono."
-                        playlistSelection = emptySet()
-                        playlistNameInput = ""
-                        playlistShuffle = false
-                        refreshSavedPlaylists()
-                    }.addOnFailureListener { error ->
-                        playlistStatus = "$playlistName salvata sul Watch; sincronizzazione fallita: ${error.localizedMessage}"
-                    }
-                } else {
-                    playlistStatus = "$playlistName salvata sul Watch. Telefono non collegato: sincronizza quando si riconnetterà."
-                }
-            }.addOnFailureListener { error ->
-                playlistStatus = "$playlistName salvata sul Watch; telefono non raggiungibile: ${error.localizedMessage}"
-            }
+                if (nodes.isNotEmpty()) nodes.forEach { node ->
+                    Wearable.getMessageClient(this).sendMessage(node.id, PLAYLIST_SYNC_PATH,
+                        payload.toString().toByteArray(Charsets.UTF_8))
+                        .addOnSuccessListener { playlistStatus = "$playlistName salvata e sincronizzata con il telefono." }
+                        .addOnFailureListener { error -> playlistStatus = "$playlistName salvata sul Watch; sincronizzazione fallita: ${error.localizedMessage}" }
+                } else playlistStatus = "$playlistName salvata sul Watch. Telefono non collegato."
+            }.addOnFailureListener { error -> playlistStatus = "$playlistName salvata sul Watch; telefono non raggiungibile: ${error.localizedMessage}" }
         } catch (error: Exception) {
             playlistStatus = "Errore nel salvataggio playlist: ${error.localizedMessage}"
         }
