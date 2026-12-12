@@ -25,6 +25,9 @@ class WatchPlaylistSyncService : WearableListenerService() {
         }
     }
 
+    private fun playlistRevision(item: JSONObject): Long =
+        item.optLong("updatedAt", item.optLong("createdAt", 0L))
+
     private fun mergePlaylists(data: ByteArray) {
         try {
             val root = JSONObject(String(data, Charsets.UTF_8))
@@ -41,7 +44,13 @@ class WatchPlaylistSyncService : WearableListenerService() {
                 existing.optJSONObject(i)?.let { if (it.optString("id") !in deleted) merged[it.optString("id")] = it }
             }
             for (i in 0 until incoming.length()) {
-                incoming.optJSONObject(i)?.let { if (it.optString("id") !in deleted) merged[it.optString("id")] = it }
+                incoming.optJSONObject(i)?.let { item ->
+                    val id = item.optString("id")
+                    if (id.isNotBlank() && id !in deleted) {
+                        val previous = merged[id]
+                        if (previous == null || playlistRevision(item) > playlistRevision(previous)) merged[id] = item
+                    }
+                }
             }
             val combined = JSONArray()
             merged.values.forEach { combined.put(it) }
