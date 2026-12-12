@@ -10,6 +10,7 @@ private const val WATCH_PLAYLIST_SYNC_PATH = "/wristpipe/playlist/sync"
 private const val WATCH_PLAYLIST_REQUEST_PATH = "/wristpipe/playlist/request"
 private const val WATCH_PLAYLIST_PREFS = "wristpipe_playlists"
 private const val WATCH_PLAYLIST_KEY = "items"
+private const val WATCH_PLAYLIST_DELETED_KEY = "deleted_ids"
 private const val WATCH_LIBRARY_REQUEST_PATH = "/wristpipe/playlist/library/request"
 private const val WATCH_LIBRARY_RESPONSE_PATH = "/wristpipe/playlist/library/response"
 
@@ -29,17 +30,22 @@ class WatchPlaylistSyncService : WearableListenerService() {
             val root = JSONObject(String(data, Charsets.UTF_8))
             val incoming = root.optJSONArray("playlists") ?: return
             val prefs = getSharedPreferences(WATCH_PLAYLIST_PREFS, MODE_PRIVATE)
+            val incomingDeleted = root.optJSONArray("deletedIds") ?: JSONArray()
+            val deleted = LinkedHashSet<String>()
+            val storedDeleted = JSONArray(prefs.getString(WATCH_PLAYLIST_DELETED_KEY, "[]") ?: "[]")
+            for (i in 0 until storedDeleted.length()) storedDeleted.optString(i).takeIf { it.isNotBlank() }?.let { deleted.add(it) }
+            for (i in 0 until incomingDeleted.length()) incomingDeleted.optString(i).takeIf { it.isNotBlank() }?.let { deleted.add(it) }
             val existing = JSONArray(prefs.getString(WATCH_PLAYLIST_KEY, "[]") ?: "[]")
             val merged = LinkedHashMap<String, JSONObject>()
             for (i in 0 until existing.length()) {
-                existing.optJSONObject(i)?.let { merged[it.optString("id")] = it }
+                existing.optJSONObject(i)?.let { if (it.optString("id") !in deleted) merged[it.optString("id")] = it }
             }
             for (i in 0 until incoming.length()) {
-                incoming.optJSONObject(i)?.let { merged[it.optString("id")] = it }
+                incoming.optJSONObject(i)?.let { if (it.optString("id") !in deleted) merged[it.optString("id")] = it }
             }
             val combined = JSONArray()
             merged.values.forEach { combined.put(it) }
-            prefs.edit().putString(WATCH_PLAYLIST_KEY, combined.toString()).apply()
+            prefs.edit().putString(WATCH_PLAYLIST_KEY, combined.toString()).putString(WATCH_PLAYLIST_DELETED_KEY, JSONArray(deleted).toString()).apply()
         } catch (_: Exception) {
             // Keep the last valid local playlist set if a payload is malformed.
         }
@@ -65,7 +71,8 @@ class WatchPlaylistSyncService : WearableListenerService() {
     private fun sendPlaylists(nodeId: String) {
         val raw = getSharedPreferences(WATCH_PLAYLIST_PREFS, MODE_PRIVATE)
             .getString(WATCH_PLAYLIST_KEY, "[]") ?: "[]"
-        val payload = JSONObject().put("version", 1).put("playlists", JSONArray(raw))
+        val deleted = JSONArray(getSharedPreferences(WATCH_PLAYLIST_PREFS, MODE_PRIVATE).getString(WATCH_PLAYLIST_DELETED_KEY, "[]") ?: "[]")
+        val payload = JSONObject().put("version", 2).put("playlists", JSONArray(raw)).put("deletedIds", deleted)
             .toString().toByteArray(Charsets.UTF_8)
         Wearable.getMessageClient(this).sendMessage(nodeId, WATCH_PLAYLIST_SYNC_PATH, payload)
     }
