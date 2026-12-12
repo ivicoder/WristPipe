@@ -8,18 +8,24 @@
 - [x] Generate and commit the Gradle Wrapper.
 - [x] Configure the same application ID for phone/watch Data Layer communication.
 - [x] Add a foreground bidirectional ping/pong connectivity test.
+- [x] Verify phone/watch connectivity on the actual Realme and OnePlus Watch 4.
 
 ## Phase 1 — one-file MP3 transfer (first functional milestone)
 
-- [ ] Verify phone/watch connectivity on the actual Realme and OnePlus Watch 4.
-- [ ] Select one MP3 on the phone with the system document picker.
-- [ ] Send transfer metadata and receive an explicit acceptance.
-- [ ] Stream bytes through ChannelClient.
-- [ ] Save to a temporary file on the watch.
-- [ ] Verify file length and SHA-256.
-- [ ] Promote the verified file into the watch library.
-- [ ] Play it offline on the watch.
-- [ ] Transfer it back and verify the checksum again.
+Implementation is in progress on `feature/mp3-transfer`. Items marked implemented still require a successful build and on-device test.
+
+- [x] Select one MP3 on the phone with the system document picker.
+- [x] Calculate source size and SHA-256 without loading the entire file into memory.
+- [x] Send versioned transfer metadata and receive an explicit acceptance/rejection.
+- [x] Stream bytes through ChannelClient using bounded buffers.
+- [x] Save to a temporary file in watch app-private storage.
+- [x] Verify file length and SHA-256 on the watch.
+- [x] Promote only a verified file into the watch's app-private music folder.
+- [ ] Build both APKs and validate the transfer on the actual Realme and OnePlus Watch 4.
+- [ ] Confirm the received file's SHA-256 matches the source in a device test.
+- [ ] Add a browsable local library and offline playback.
+- [ ] Transfer the file back and verify the checksum again.
+- [ ] Validate interrupted transfers, duplicate offers, and low-storage behavior.
 
 **Acceptance criterion:** source, watch copy, and returned copy have identical SHA-256 values; playback works with the phone disconnected.
 

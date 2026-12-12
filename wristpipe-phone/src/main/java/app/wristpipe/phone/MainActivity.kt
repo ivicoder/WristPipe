@@ -1,67 +1,429 @@
 package app.wristpipe.phone
 
+import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
+import android.provider.OpenableColumns
+import android.provider.DocumentsContract
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Card
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.google.android.gms.tasks.Tasks
+import com.google.android.gms.wearable.ChannelClient
 import com.google.android.gms.wearable.MessageClient
 import com.google.android.gms.wearable.MessageEvent
 import com.google.android.gms.wearable.Wearable
+import org.json.JSONObject
+import org.json.JSONArray
+import java.io.InputStream
+import java.security.MessageDigest
+import java.util.UUID
+import java.util.concurrent.Executors
 
 private const val PING_PATH = "/wristpipe/connection/ping"
 private const val PONG_PATH = "/wristpipe/connection/pong"
+private const val OFFER_PATH = "/wristpipe/transfer/offer"
+private const val ACCEPT_PATH = "/wristpipe/transfer/accept"
+private const val CHANNEL_PREFIX = "/wristpipe/transfer/data/"
+private const val REMOTE_LIBRARY_REQUEST = "/wristpipe/remote/library/request"
+private const val REMOTE_LIBRARY_RESPONSE = "/wristpipe/remote/library/response"
+private const val REMOTE_PLAY_REQUEST = "/wristpipe/remote/play/request"
+private const val REMOTE_PLAY_READY = "/wristpipe/remote/play/ready"
+private const val REMOTE_CHANNEL_PREFIX = "/wristpipe/remote/play/data/"
+private const val PLAYLIST_SYNC_PATH = "/wristpipe/playlist/sync"
+private const val PLAYLIST_REQUEST_PATH = "/wristpipe/playlist/request"
+private const val WATCH_LIBRARY_REQUEST_PATH = "/wristpipe/playlist/library/request"
+private const val WATCH_LIBRARY_RESPONSE_PATH = "/wristpipe/playlist/library/response"
+private const val MUSIC_TREE_PREF = "phone_music_tree_uri"
+private const val BUFFER_SIZE = 256 * 1024
+private const val PROGRESS_UPDATE_BYTES = 1024L * 1024L
+private const val PROGRESS_UPDATE_MS = 400L
+
+private data class PendingSend(
+    val id: String,
+    val uri: Uri,
+    val nodeId: String,
+    val name: String,
+    val size: Long,
+    val sha256: String
+)
 
 class MainActivity : ComponentActivity() {
-    private var status by mutableStateOf("Apri WristPipe anche sull'orologio, poi invia un ping.")
+    private var status by mutableStateOf("Seleziona un MP3 per inviarlo all'orologio.")
     private var listenerRegistered = false
+    private var pendingSend: PendingSend? = null
+    private var musicTreeUri: Uri? = null
+    private var playlistSummary by mutableStateOf("Nessuna playlist ancora sincronizzata.")
+    private var playlistCount by mutableStateOf(0)
+    private var phoneTracks by mutableStateOf<List<PhoneMusicDocument>>(emptyList())
+    private var watchTracks by mutableStateOf<List<PhoneMusicDocument>>(emptyList())
+    private var playlistSelection by mutableStateOf<Set<String>>(emptySet())
+    private var playlistNameInput by mutableStateOf("")
+    private var playlistShuffle by mutableStateOf(false)
+    private var playlistsJson by mutableStateOf("[]")
+    private var playlistStatus by mutableStateOf("Seleziona brani e crea una playlist.")
+    private val executor = Executors.newSingleThreadExecutor()
+
+    private val picker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) prepareTransfer(uri)
+    }
+
+    private val musicFolderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            try {
+                contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                musicTreeUri = uri
+                getSharedPreferences("wristpipe_phone", MODE_PRIVATE).edit().putString(MUSIC_TREE_PREF, uri.toString()).apply()
+                val count = listPhoneMusic().size
+                refreshPhoneTracks()
+                status = "Cartella musica collegata: $count brani disponibili sul telefono."
+            } catch (error: Exception) {
+                status = "Non posso accedere alla cartella: ${error.localizedMessage}"
+            }
+        }
+    }
+
+    private val channelCallback = object : ChannelClient.ChannelCallback() {
+        override fun onOutputClosed(channel: ChannelClient.Channel, closeReason: Int, appSpecificErrorCode: Int) {
+            runOnUiThread {
+                status = "Dati inviati. Lo smartwatch sta verificando dimensione e SHA-256… (chiusura canale: $closeReason)"
+            }
+        }
+
+        override fun onInputClosed(channel: ChannelClient.Channel, closeReason: Int, appSpecificErrorCode: Int) {
+            // ChannelClient 20.0.1 does not expose CLOSE_REASON_NORMAL as a public constant.
+            // The callback itself confirms that the remote input side has closed.
+            Wearable.getChannelClient(this@MainActivity).close(channel)
+            if (closeReason != ChannelClient.ChannelCallback.CLOSE_REASON_NORMAL) {
+                runOnUiThread { status = "Il watch ha chiuso il canale (codice $closeReason)." }
+            }
+        }
+    }
 
     private val messageListener = MessageClient.OnMessageReceivedListener { event ->
         when (event.path) {
             PING_PATH -> {
                 status = "Ping ricevuto dall'orologio. Invio risposta…"
-                Wearable.getMessageClient(this)
-                    .sendMessage(event.sourceNodeId, PONG_PATH, byteArrayOf(1))
-                    .addOnSuccessListener { status = "Richiesta ricevuta e risposta inviata." }
-                    .addOnFailureListener { error ->
-                        status = "Errore nella risposta: ${error.localizedMessage ?: "sconosciuto"}"
-                    }
+                Wearable.getMessageClient(this).sendMessage(event.sourceNodeId, PONG_PATH, byteArrayOf(1))
+                    .addOnSuccessListener { status = "Connessione con l'orologio verificata." }
+                    .addOnFailureListener { error -> status = "Errore ping: ${error.localizedMessage}" }
             }
             PONG_PATH -> status = "Connessione bidirezionale verificata con l'orologio."
+            PLAYLIST_SYNC_PATH -> mergeIncomingPlaylists(event.data)
+            PLAYLIST_REQUEST_PATH -> syncPlaylistsToWatch(event.sourceNodeId)
+            WATCH_LIBRARY_RESPONSE_PATH -> receiveWatchLibrary(event.data)
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        musicTreeUri = getSharedPreferences("wristpipe_phone", MODE_PRIVATE).getString(MUSIC_TREE_PREF, null)?.let(Uri::parse)
+        refreshPlaylists()
+        refreshPhoneTracks()
         setContent {
-            MaterialTheme {
-                Surface(modifier = Modifier.fillMaxSize()) {
+            MaterialTheme(
+                colorScheme = darkColorScheme(
+                    primary = Color(0xFF9AAEFF),
+                    onPrimary = Color(0xFF10172B),
+                    secondary = Color(0xFFB7A7FF),
+                    tertiary = Color(0xFF65D7F2),
+                    background = Color(0xFF070B16),
+                    surface = Color(0xFF172033),
+                    onSurface = Color(0xFFF4F6FF),
+                    surfaceVariant = Color(0xFF202B43),
+                    onSurfaceVariant = Color(0xFFB6C0D8),
+                    error = Color(0xFFFF7185)
+                )
+            ) {
+                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     Column(
-                        modifier = Modifier.fillMaxSize().padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 28.dp)
+                            .verticalScroll(androidx.compose.foundation.rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        Text("WristPipe")
-                        Text("Companion phone")
-                        Text(status, modifier = Modifier.padding(vertical = 16.dp))
-                        Button(onClick = ::sendPing) {
-                            Text("Cerca orologio e invia ping")
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("WRISTPIPE", style = MaterialTheme.typography.headlineMedium,
+                                color = MaterialTheme.colorScheme.primary)
+                            Text("COMPANION PER IL TUO WATCH", style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("LIBRERIA MUSICA", style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    if (musicTreeUri == null) "Collega una cartella per rendere disponibili i brani sul Watch."
+                                    else "Cartella collegata. I brani MP3 e M4A saranno visibili nella libreria remota.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Button(onClick = { musicFolderPicker.launch(musicTreeUri) }, modifier = Modifier.fillMaxWidth()) {
+                                    Text(if (musicTreeUri == null) "Collega cartella musica" else "Cambia cartella")
+                                }
+                                OutlinedButton(onClick = {
+                                    executor.execute {
+                                        val count = try { listPhoneMusic().size } catch (_: Exception) { 0 }
+                                        runOnUiThread { status = "Libreria aggiornata: " + count + " brani disponibili." }
+                                    }
+                                }, modifier = Modifier.fillMaxWidth()) { Text("Aggiorna libreria") }
+                            }
+                        }
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("TRASFERIMENTO OFFLINE", style = MaterialTheme.typography.titleMedium)
+                                Text("Invia un file al Watch per conservarlo nella sua libreria e ascoltarlo senza telefono.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Button(onClick = { picker.launch(arrayOf("audio/mpeg", "audio/mp4", "audio/*")) },
+                                    modifier = Modifier.fillMaxWidth()) { Text("Scegli MP3 o M4A") }
+                            }
+                        }
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("PLAYLIST CONDIVISE", style = MaterialTheme.typography.titleMedium)
+                                Text("$playlistCount playlist sincronizzate", style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary)
+                                Text(playlistSummary, style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                OutlinedButton(onClick = ::syncPlaylistsWithWatch, modifier = Modifier.fillMaxWidth()) {
+                                    Text("Sincronizza con Watch")
+                                }
+                                OutlinedButton(onClick = ::refreshPlaylists, modifier = Modifier.fillMaxWidth()) {
+                                    Text("Aggiorna elenco")
+                                }
+                                Text("CREA PLAYLIST DAL TELEFONO", style = MaterialTheme.typography.titleSmall)
+                                OutlinedTextField(value = playlistNameInput, onValueChange = { playlistNameInput = it },
+                                    label = { Text("Nome playlist") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("Riproduzione casuale")
+                                    Spacer(Modifier.weight(1f))
+                                    androidx.compose.material3.Switch(checked = playlistShuffle, onCheckedChange = { playlistShuffle = it })
+                                }
+                                OutlinedButton(onClick = ::refreshPhoneTracks, modifier = Modifier.fillMaxWidth()) {
+                                    Text("Aggiorna brani Phone")
+                                }
+                                Text("BRANI DEL WATCH", style = MaterialTheme.typography.titleSmall)
+                                watchTracks.forEach { track ->
+                                    val key = "watch:" + track.id
+                                    Row(Modifier.fillMaxWidth().clickable {
+                                        playlistSelection = if (playlistSelection.contains(key)) playlistSelection - key else playlistSelection + key
+                                    }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        androidx.compose.material3.Checkbox(checked = playlistSelection.contains(key),
+                                            onCheckedChange = { checked ->
+                                                playlistSelection = if (checked) playlistSelection + key else playlistSelection - key
+                                            })
+                                        Column(Modifier.weight(1f)) {
+                                            Text(track.name, style = MaterialTheme.typography.bodyMedium)
+                                            Text("Sul Watch · ${track.size} byte", style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
+                                }
+                                Text("BRANI DEL PHONE", style = MaterialTheme.typography.titleSmall)
+                                Text("${playlistSelection.size} brani selezionati", style = MaterialTheme.typography.labelMedium)
+                                phoneTracks.forEach { track ->
+                                    Row(Modifier.fillMaxWidth().clickable {
+                                        val key = track.id
+                                        playlistSelection = if (playlistSelection.contains(key)) playlistSelection - key else playlistSelection + key
+                                    }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        androidx.compose.material3.Checkbox(checked = playlistSelection.contains(track.id),
+                                            onCheckedChange = { checked ->
+                                                playlistSelection = if (checked) playlistSelection + track.id else playlistSelection - track.id
+                                            })
+                                        Column(Modifier.weight(1f)) {
+                                            Text(track.name, style = MaterialTheme.typography.bodyMedium)
+                                            Text("${track.size} byte", style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
+                                }
+                                Button(onClick = ::createPhonePlaylist, enabled = playlistSelection.isNotEmpty(),
+                                    modifier = Modifier.fillMaxWidth()) { Text("Crea e sincronizza playlist") }
+                                Text(playlistStatus, style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("STATO", style = MaterialTheme.typography.titleMedium)
+                                Text(status, style = MaterialTheme.typography.bodyMedium)
+                                OutlinedButton(onClick = ::sendPing, modifier = Modifier.fillMaxWidth()) {
+                                    Text("Verifica connessione Watch")
+                                }
+                            }
+                        }
+                        Text("Il servizio di collegamento può ricevere le richieste audio anche quando questa schermata non è aperta.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshPlaylists()
+    }
+
+    private fun refreshPlaylists() {
+        try {
+            val raw = getSharedPreferences("wristpipe_phone", MODE_PRIVATE)
+                .getString("wristpipe_playlists_json", null)
+            if (raw.isNullOrBlank()) {
+                playlistCount = 0
+                playlistSummary = "Crea una playlist dal Watch: comparirà qui automaticamente."
+                return
+            }
+            val root = JSONObject(raw)
+            val playlists = root.optJSONArray("playlists") ?: JSONArray()
+            playlistCount = playlists.length()
+            val lines = mutableListOf<String>()
+            for (i in 0 until playlists.length()) {
+                val playlist = playlists.optJSONObject(i) ?: continue
+                val songs = playlist.optJSONArray("tracks") ?: JSONArray()
+                lines.add("• " + playlist.optString("name", "Playlist") + " (" + songs.length() + " brani)")
+                for (j in 0 until songs.length()) {
+                    val song = songs.optJSONObject(j) ?: continue
+                    val source = if (song.optString("source") == "phone") "Phone" else "Watch"
+                    lines.add("   $source · " + song.optString("name"))
+                }
+            }
+            playlistsJson = playlists.toString()
+            playlistSummary = if (lines.isEmpty()) "Nessuna playlist ancora sincronizzata." else lines.joinToString("\n")
+        } catch (_: Exception) {
+            playlistCount = 0
+            playlistSummary = "Non riesco a leggere le playlist sincronizzate."
+        }
+    }
+
+    private fun receiveWatchLibrary(data: ByteArray) {
+        try {
+            val root = JSONObject(String(data, Charsets.UTF_8))
+            val array = root.optJSONArray("tracks") ?: JSONArray()
+            val found = mutableListOf<PhoneMusicDocument>()
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i) ?: continue
+                found.add(PhoneMusicDocument(item.optString("id"), item.optString("name"),
+                    item.optLong("size"), Uri.EMPTY))
+            }
+            watchTracks = found
+            playlistStatus = "Libreria Watch aggiornata: ${found.size} brani."
+        } catch (error: Exception) {
+            playlistStatus = "Risposta libreria Watch non valida: ${error.localizedMessage}"
+        }
+    }
+
+    private fun refreshPhoneTracks() {
+        executor.execute {
+            try {
+                val found = listPhoneMusic()
+                runOnUiThread { phoneTracks = found }
+            } catch (error: Exception) {
+                runOnUiThread { playlistStatus = "Errore lettura libreria Phone: ${error.localizedMessage}" }
+            }
+        }
+    }
+
+    private fun savePhonePlaylists(array: JSONArray) {
+        val root = JSONObject().put("version", 1).put("playlists", array)
+        getSharedPreferences("wristpipe_phone", MODE_PRIVATE).edit()
+            .putString("wristpipe_playlists_json", root.toString()).apply()
+        playlistsJson = array.toString()
+        refreshPlaylists()
+    }
+
+    private fun mergeIncomingPlaylists(data: ByteArray) {
+        try {
+            val root = JSONObject(String(data, Charsets.UTF_8))
+            val incoming = root.optJSONArray("playlists") ?: JSONArray()
+            val existing = JSONArray(playlistsJson)
+            val merged = LinkedHashMap<String, JSONObject>()
+            for (i in 0 until existing.length()) existing.optJSONObject(i)?.let { merged[it.optString("id")] = it }
+            for (i in 0 until incoming.length()) incoming.optJSONObject(i)?.let { merged[it.optString("id")] = it }
+            val combined = JSONArray()
+            merged.values.forEach { combined.put(it) }
+            savePhonePlaylists(combined)
+            playlistStatus = "Ricevute e unite ${incoming.length()} playlist dal Watch."
+        } catch (error: Exception) {
+            playlistStatus = "Sincronizzazione ricevuta non valida: ${error.localizedMessage}"
+        }
+    }
+
+    private fun syncPlaylistsToWatch(nodeId: String? = null) {
+        val payload = JSONObject().put("version", 1).put("playlists", JSONArray(playlistsJson))
+            .toString().toByteArray(Charsets.UTF_8)
+        if (nodeId != null) {
+            Wearable.getMessageClient(this).sendMessage(nodeId, PLAYLIST_SYNC_PATH, payload)
+                .addOnSuccessListener { runOnUiThread { playlistStatus = "Playlist inviate al Watch." } }
+                .addOnFailureListener { error -> runOnUiThread { playlistStatus = "Invio playlist fallito: ${error.localizedMessage}" } }
+            return
+        }
+        Wearable.getNodeClient(this).connectedNodes.addOnSuccessListener { nodes ->
+            if (nodes.isEmpty()) { playlistStatus = "Watch non collegato."; return@addOnSuccessListener }
+            nodes.forEach { node -> syncPlaylistsToWatch(node.id) }
+        }.addOnFailureListener { error -> playlistStatus = "Watch non raggiungibile: ${error.localizedMessage}" }
+    }
+
+    private fun syncPlaylistsWithWatch() {
+        playlistStatus = "Sincronizzazione in corso…"
+        syncPlaylistsToWatch()
+        Wearable.getNodeClient(this).connectedNodes.addOnSuccessListener { nodes ->
+            nodes.forEach { node ->
+                Wearable.getMessageClient(this).sendMessage(node.id, PLAYLIST_REQUEST_PATH, byteArrayOf(1))
+                Wearable.getMessageClient(this).sendMessage(node.id, WATCH_LIBRARY_REQUEST_PATH, byteArrayOf(1))
+            }
+        }
+    }
+
+    private fun createPhonePlaylist() {
+        if (playlistSelection.isEmpty()) { playlistStatus = "Seleziona almeno un brano."; return }
+        try {
+            val existing = JSONArray(playlistsJson)
+            val tracksArray = JSONArray()
+            watchTracks.filter { playlistSelection.contains("watch:" + it.id) }.forEach { track ->
+                tracksArray.put(JSONObject().put("source", "watch").put("id", track.id)
+                    .put("name", track.name).put("size", track.size))
+            }
+            phoneTracks.filter { playlistSelection.contains(it.id) }.forEach { track ->
+                tracksArray.put(JSONObject().put("source", "phone").put("id", track.id)
+                    .put("name", track.name).put("size", track.size))
+            }
+            val name = playlistNameInput.trim().ifBlank { "Playlist ${existing.length()+1}" }
+            existing.put(JSONObject().put("id", UUID.randomUUID().toString()).put("name", name)
+                .put("createdAt", System.currentTimeMillis())
+                .put("mode", if (playlistShuffle) "shuffle" else "linear").put("tracks", tracksArray))
+            savePhonePlaylists(existing)
+            playlistSelection = emptySet()
+            playlistNameInput = ""
+            playlistShuffle = false
+            playlistStatus = "Playlist '$name' salvata sul Phone. Invio al Watch…"
+            syncPlaylistsToWatch()
+        } catch (error: Exception) {
+            playlistStatus = "Creazione playlist fallita: ${error.localizedMessage}"
         }
     }
 
@@ -70,9 +432,7 @@ class MainActivity : ComponentActivity() {
         if (!listenerRegistered) {
             Wearable.getMessageClient(this).addListener(messageListener)
                 .addOnSuccessListener { listenerRegistered = true }
-                .addOnFailureListener { error ->
-                    status = "Listener non disponibile: ${error.localizedMessage ?: "errore"}"
-                }
+                .addOnFailureListener { error -> status = "Listener non disponibile: ${error.localizedMessage}" }
         }
     }
 
@@ -84,28 +444,241 @@ class MainActivity : ComponentActivity() {
         super.onStop()
     }
 
+    override fun onDestroy() {
+        executor.shutdown()
+        super.onDestroy()
+    }
+
     private fun sendPing() {
-        status = "Ricerca dei dispositivi Wear OS collegati…"
+        status = "Ricerca dell'orologio…"
         Wearable.getNodeClient(this).connectedNodes
             .addOnSuccessListener { nodes ->
-                if (nodes.isEmpty()) {
-                    status = "Nessun dispositivo raggiungibile. Verifica associazione e app aperta sull'orologio."
-                } else {
-                    nodes.forEach { node ->
-                        status = "Invio ping a ${node.displayName}…"
-                        Wearable.getMessageClient(this)
-                            .sendMessage(node.id, PING_PATH, byteArrayOf(1))
-                            .addOnSuccessListener {
-                                status = "Ping inviato a ${node.displayName}. In attesa della risposta…"
-                            }
-                            .addOnFailureListener { error ->
-                                status = "Invio non riuscito: ${error.localizedMessage ?: "errore"}"
-                            }
-                    }
+                if (nodes.isEmpty()) status = "Nessun orologio collegato."
+                else nodes.forEach { node ->
+                    Wearable.getMessageClient(this).sendMessage(node.id, PING_PATH, byteArrayOf(1))
+                        .addOnSuccessListener { status = "Ping inviato a ${node.displayName}." }
+                        .addOnFailureListener { error -> status = "Ping fallito: ${error.localizedMessage}" }
                 }
             }
-            .addOnFailureListener { error ->
-                status = "Ricerca dispositivi non riuscita: ${error.localizedMessage ?: "errore"}"
+            .addOnFailureListener { error -> status = "Ricerca fallita: ${error.localizedMessage}" }
+    }
+
+    private fun prepareTransfer(uri: Uri) {
+        status = "Analisi del file e calcolo SHA-256…"
+        executor.execute {
+            try {
+                val name = queryDisplayName(uri) ?: "audio.mp3"
+                val extension = name.substringAfterLast(".", "").lowercase()
+                require(extension in setOf("mp3", "m4a")) { "Formato non supportato: scegli un file MP3 o M4A." }
+                val digest = MessageDigest.getInstance("SHA-256")
+                var size = 0L
+                contentResolver.openInputStream(uri).use { input ->
+                    requireNotNull(input) { "Impossibile leggere il file selezionato." }
+                    val buffer = ByteArray(BUFFER_SIZE)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        digest.update(buffer, 0, count)
+                        size += count
+                    }
+                }
+                require(size > 0) { "Il file è vuoto." }
+                try {
+                    contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                } catch (_: SecurityException) {
+                    // The picker grant remains valid for this foreground transfer.
+                }
+                val sha = digest.digest().joinToString("") { "%02x".format(it) }
+                Wearable.getNodeClient(this).connectedNodes.addOnSuccessListener { nodes ->
+                    if (nodes.isEmpty()) {
+                        status = "Nessun orologio raggiungibile. Apri WristPipe sul watch."
+                        return@addOnSuccessListener
+                    }
+                    val node = nodes.first()
+                    val transfer = PendingSend(UUID.randomUUID().toString(), uri, node.id, name, size, sha)
+                    pendingSend = transfer
+                    getSharedPreferences("wristpipe_phone", MODE_PRIVATE).edit()
+                        .putString("pending_offline_transfer", JSONObject()
+                            .put("id", transfer.id)
+                            .put("uri", transfer.uri.toString())
+                            .put("nodeId", transfer.nodeId)
+                            .put("name", transfer.name)
+                            .put("size", transfer.size)
+                            .put("sha256", transfer.sha256)
+                            .toString())
+                        .apply()
+                    val offer = JSONObject()
+                        .put("version", 1)
+                        .put("id", transfer.id)
+                        .put("name", transfer.name)
+                        .put("mime", if (transfer.name.lowercase().endsWith(".m4a")) "audio/mp4" else "audio/mpeg")
+                        .put("size", transfer.size)
+                        .put("sha256", transfer.sha256)
+                    Wearable.getMessageClient(this).sendMessage(node.id, OFFER_PATH, offer.toString().toByteArray(Charsets.UTF_8))
+                        .addOnSuccessListener { status = "Richiesta inviata: ${transfer.name} (${transfer.size} byte). Conferma sullo smartwatch." }
+                        .addOnFailureListener { error -> status = "Invio richiesta fallito: ${error.localizedMessage}" }
+                }.addOnFailureListener { error -> status = "Ricerca orologio fallita: ${error.localizedMessage}" }
+            } catch (error: Exception) {
+                runOnUiThread { status = "File non utilizzabile: ${error.localizedMessage ?: error.javaClass.simpleName}" }
             }
+        }
+    }
+
+    private fun queryDisplayName(uri: Uri): String? =
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        }
+
+    private data class PhoneMusicDocument(val id: String, val name: String, val size: Long, val uri: Uri)
+
+    private fun listPhoneMusic(): List<PhoneMusicDocument> {
+        val tree = musicTreeUri ?: return emptyList()
+        val rootId = DocumentsContract.getTreeDocumentId(tree)
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, rootId)
+        val projection = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_SIZE,
+            DocumentsContract.Document.COLUMN_MIME_TYPE
+        )
+        val found = mutableListOf<PhoneMusicDocument>()
+        contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+            val idCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+            val nameCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+            val sizeCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
+            val mimeCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+            while (cursor.moveToNext() && found.size < 120) {
+                val id = cursor.getString(idCol)
+                val name = cursor.getString(nameCol) ?: continue
+                val mime = if (mimeCol >= 0) cursor.getString(mimeCol) else null
+                val lowerName = name.lowercase()
+                val lowerMime = mime?.lowercase()
+                val supportedByName = lowerName.endsWith(".mp3") || lowerName.endsWith(".m4a")
+                val supportedByMime = lowerMime in setOf("audio/mpeg", "audio/mp4", "audio/x-m4a", "audio/aac")
+                if (!supportedByName && !supportedByMime) continue
+                val size = if (sizeCol >= 0 && !cursor.isNull(sizeCol)) cursor.getLong(sizeCol) else 0L
+                val documentUri = DocumentsContract.buildDocumentUriUsingTree(tree, id)
+                found.add(PhoneMusicDocument(id, name, size, documentUri))
+            }
+        }
+        return found.sortedBy { it.name.lowercase() }
+    }
+
+    private fun sendRemoteLibrary(nodeId: String) {
+        executor.execute {
+            try {
+                val tracks = listPhoneMusic()
+                val array = JSONArray()
+                tracks.forEach { track ->
+                    array.put(JSONObject().put("id", track.id).put("name", track.name).put("size", track.size))
+                }
+                val payload = JSONObject().put("version", 1).put("tracks", array)
+                    .toString().toByteArray(Charsets.UTF_8)
+                Wearable.getMessageClient(this).sendMessage(nodeId, REMOTE_LIBRARY_RESPONSE, payload)
+                    .addOnSuccessListener { status = "Libreria telefono inviata al Watch: ${tracks.size} MP3." }
+                    .addOnFailureListener { error -> status = "Invio libreria remota fallito: ${error.localizedMessage}" }
+            } catch (error: Exception) {
+                runOnUiThread { status = "Errore lettura cartella musica: ${error.localizedMessage}" }
+            }
+        }
+    }
+
+    private fun sendRemoteTrack(nodeId: String, data: ByteArray) {
+        val request = try { JSONObject(String(data, Charsets.UTF_8)) } catch (_: Exception) { return }
+        val documentId = request.optString("id")
+        val requestId = request.optString("requestId")
+        if (documentId.isBlank() || requestId.isBlank()) return
+        runOnUiThread { status = "Richiesta audio ricevuta. Preparo il brano dal telefono…" }
+        executor.execute {
+            var channel: ChannelClient.Channel? = null
+            try {
+                runOnUiThread { status = "Ricerca del file nella cartella collegata…" }
+                val track = listPhoneMusic().firstOrNull { it.id == documentId }
+                    ?: error("Il brano non è più disponibile nella cartella del telefono.")
+                val ready = JSONObject().put("requestId", requestId).put("name", track.name).put("size", track.size)
+                    .toString().toByteArray(Charsets.UTF_8)
+                runOnUiThread { status = "File trovato: ${track.name}. Apro il canale verso il Watch…" }
+                Tasks.await(Wearable.getMessageClient(this).sendMessage(nodeId, REMOTE_PLAY_READY, ready))
+                val client = Wearable.getChannelClient(this)
+                channel = Tasks.await(client.openChannel(nodeId, REMOTE_CHANNEL_PREFIX + requestId))
+                    ?: error("Impossibile aprire il canale audio.")
+                val output = Tasks.await(client.getOutputStream(channel))
+                contentResolver.openInputStream(track.uri).use { input ->
+                    requireNotNull(input) { "File sorgente non leggibile." }
+                    output.use { out ->
+                        val buffer = ByteArray(BUFFER_SIZE)
+                        var sent = 0L
+                        var lastReportedBytes = 0L
+                        var lastReportAt = SystemClock.elapsedRealtime()
+                        runOnUiThread { status = "Trasferimento di ${track.name}: 0% · ${track.size} byte" }
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            out.write(buffer, 0, count)
+                            sent += count
+                            val now = SystemClock.elapsedRealtime()
+                            if (sent - lastReportedBytes >= PROGRESS_UPDATE_BYTES || now - lastReportAt >= PROGRESS_UPDATE_MS) {
+                                val progress = sent
+                                runOnUiThread {
+                                    val percent = if (track.size > 0) (progress * 100 / track.size).toInt().coerceIn(0, 100) else 0
+                                    status = "Trasferimento ${track.name}: $percent% · $progress / ${track.size} byte"
+                                }
+                                lastReportedBytes = sent
+                                lastReportAt = now
+                            }
+                        }
+                        val completed = sent
+                        runOnUiThread { status = "Trasferimento ${track.name}: 100% · $completed / ${track.size} byte" }
+                        out.flush()
+                    }
+                }
+                runOnUiThread { status = "Audio remoto inviato al Watch (cache temporanea)." }
+            } catch (error: Exception) {
+                channel?.let { Wearable.getChannelClient(this).close(it) }
+                runOnUiThread { status = "Invio audio remoto fallito: ${error.cause?.localizedMessage ?: error.localizedMessage}" }
+            }
+        }
+    }
+
+    private fun handleAcceptance(event: MessageEvent) {
+        val accepted = try { JSONObject(String(event.data, Charsets.UTF_8)) } catch (_: Exception) { return }
+        val transfer = pendingSend ?: return
+        if (accepted.optString("id") != transfer.id) return
+        if (!accepted.optBoolean("accepted")) {
+            pendingSend = null
+            status = "Trasferimento rifiutato dallo smartwatch."
+            return
+        }
+        status = "Accettato. Apertura del canale di trasferimento…"
+        executor.execute {
+            var channel: ChannelClient.Channel? = null
+            try {
+                val client = Wearable.getChannelClient(this)
+                channel = Tasks.await(client.openChannel(transfer.nodeId, CHANNEL_PREFIX + transfer.id))
+                    ?: error("Il canale non è stato aperto.")
+                val activeChannel = channel
+                Tasks.await(client.registerChannelCallback(activeChannel, channelCallback))
+                val output = Tasks.await(client.getOutputStream(activeChannel))
+                contentResolver.openInputStream(transfer.uri).use { input ->
+                    requireNotNull(input) { "Il file originale non è più accessibile." }
+                    output.use { out ->
+                        val buffer = ByteArray(BUFFER_SIZE)
+                        var sent = 0L
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            out.write(buffer, 0, count)
+                            sent += count
+                            val progress = sent
+                            runOnUiThread { status = "Trasferimento: $progress / ${transfer.size} byte" }
+                        }
+                        out.flush()
+                    }
+                }
+            } catch (error: Exception) {
+                channel?.let { Wearable.getChannelClient(this).close(it) }
+                runOnUiThread { status = "Trasferimento fallito: ${error.cause?.localizedMessage ?: error.localizedMessage}" }
+            }
+        }
     }
 }

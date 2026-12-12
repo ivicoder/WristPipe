@@ -1,0 +1,345 @@
+package app.wristpipe.phone
+
+import android.net.Uri
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.PowerManager
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
+import android.provider.DocumentsContract
+import com.google.android.gms.tasks.Tasks
+import com.google.android.gms.wearable.MessageEvent
+import com.google.android.gms.wearable.Wearable
+import com.google.android.gms.wearable.WearableListenerService
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+
+private const val SERVICE_LIBRARY_REQUEST = "/wristpipe/remote/library/request"
+private const val SERVICE_LIBRARY_RESPONSE = "/wristpipe/remote/library/response"
+private const val SERVICE_PLAY_REQUEST = "/wristpipe/remote/play/request"
+private const val SERVICE_PLAY_READY = "/wristpipe/remote/play/ready"
+private const val SERVICE_PLAY_FAILED = "/wristpipe/remote/play/failed"
+private const val SERVICE_CHANNEL_PREFIX = "/wristpipe/remote/play/data/"
+private const val SERVICE_TREE_PREF = "phone_music_tree_uri"
+private const val SERVICE_PLAYLIST_SYNC = "/wristpipe/playlist/sync"
+private const val SERVICE_PLAYLIST_REQUEST = "/wristpipe/playlist/request"
+private const val SERVICE_ACCEPT = "/wristpipe/transfer/accept"
+private const val SERVICE_TRANSFER_STATUS = "/wristpipe/transfer/status"
+private const val SERVICE_BUFFER_SIZE = 512 * 1024
+
+/** Handles Data Layer requests independently of the companion Activity lifecycle. */
+class PhoneWearableListenerService : WearableListenerService() {
+    private data class MusicDocument(val id: String, val name: String, val size: Long, val uri: Uri)
+    private val activeRequests = ConcurrentHashMap.newKeySet<String>()
+    private val transferExecutor = Executors.newFixedThreadPool(2)
+    private var transferWakeLock: PowerManager.WakeLock? = null
+    private val notificationId = 7314
+    private val notificationChannelId = "wristpipe_audio_transfer"
+
+    override fun onCreate() {
+        super.onCreate()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                notificationChannelId,
+                "Trasferimento audio WristPipe",
+                NotificationManager.IMPORTANCE_LOW
+            ).apply { description = "Mantiene attivo il trasferimento audio verso lo smartwatch." }
+            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        }
+    }
+
+    private fun beginForegroundTransfer(trackName: String) {
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(this, notificationChannelId)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+        }
+        val notification = builder
+            .setSmallIcon(android.R.drawable.stat_sys_upload)
+            .setContentTitle("WristPipe · invio audio")
+            .setContentText("Invio di $trackName allo smartwatch")
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .build()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(notificationId, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        } else {
+            startForeground(notificationId, notification)
+        }
+        try {
+            val power = getSystemService(Context.POWER_SERVICE) as PowerManager
+            if (transferWakeLock?.isHeld != true) {
+                transferWakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "WristPipe:AudioTransfer")
+                    .apply { setReferenceCounted(false); acquire(10 * 60 * 1000L) }
+            }
+        } catch (_: Exception) { }
+    }
+
+    private fun endForegroundTransferIfIdle() {
+        if (activeRequests.isEmpty()) {
+            try { transferWakeLock?.let { if (it.isHeld) it.release() } } catch (_: Exception) { }
+            transferWakeLock = null
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) stopForeground(STOP_FOREGROUND_REMOVE)
+            else {
+                @Suppress("DEPRECATION")
+                stopForeground(true)
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        transferExecutor.shutdownNow()
+        try { transferWakeLock?.let { if (it.isHeld) it.release() } } catch (_: Exception) { }
+        transferWakeLock = null
+        super.onDestroy()
+    }
+
+    override fun onMessageReceived(event: MessageEvent) {
+        when (event.path) {
+            SERVICE_LIBRARY_REQUEST -> {
+                val nodeId = event.sourceNodeId
+                transferExecutor.execute { sendRemoteLibrary(nodeId) }
+            }
+            SERVICE_PLAY_REQUEST -> {
+                val nodeId = event.sourceNodeId
+                val payload = event.data.copyOf()
+                transferExecutor.execute { sendRemoteTrack(nodeId, payload) }
+            }
+            SERVICE_PLAYLIST_SYNC -> savePlaylists(event.data, event.sourceNodeId)
+            SERVICE_PLAYLIST_REQUEST -> sendPlaylists(event.sourceNodeId)
+            SERVICE_ACCEPT -> {
+                val nodeId = event.sourceNodeId
+                val payload = event.data.copyOf()
+                transferExecutor.execute { sendOfflineTransfer(nodeId, payload) }
+            }
+            else -> super.onMessageReceived(event)
+        }
+    }
+
+    private fun sendOfflineTransfer(nodeId: String, data: ByteArray) {
+        val accepted = try { JSONObject(String(data, Charsets.UTF_8)) } catch (_: Exception) { return }
+        if (!accepted.optBoolean("accepted")) {
+            getSharedPreferences("wristpipe_phone", MODE_PRIVATE).edit()
+                .remove("pending_offline_transfer").apply()
+            return
+        }
+        val prefs = getSharedPreferences("wristpipe_phone", MODE_PRIVATE)
+        val pending = try { JSONObject(prefs.getString("pending_offline_transfer", null) ?: return) }
+            catch (_: Exception) { return }
+        val transferId = pending.optString("id")
+        if (transferId.isBlank() || accepted.optString("id") != transferId) return
+        val requestKey = "offline:" + transferId
+        if (!activeRequests.add(requestKey)) return
+        beginForegroundTransfer(pending.optString("name", "file audio"))
+        var channel: com.google.android.gms.wearable.ChannelClient.Channel? = null
+        try {
+            val uri = Uri.parse(pending.getString("uri"))
+            val expectedSize = pending.getLong("size")
+            val client = Wearable.getChannelClient(this)
+            channel = Tasks.await(client.openChannel(nodeId, "/wristpipe/transfer/data/" + transferId))
+                ?: error("Impossibile aprire il canale di trasferimento.")
+            val rawOutput = Tasks.await(client.getOutputStream(channel))
+            BufferedOutputStream(rawOutput, SERVICE_BUFFER_SIZE).use { output ->
+                contentResolver.openInputStream(uri).use { rawInput ->
+                    val input = requireNotNull(rawInput) { "Il file originale non è più accessibile." }
+                    BufferedInputStream(input, SERVICE_BUFFER_SIZE).use { source ->
+                        val buffer = ByteArray(SERVICE_BUFFER_SIZE)
+                        var sent = 0L
+                        while (true) {
+                            val count = source.read(buffer)
+                            if (count < 0) break
+                            output.write(buffer, 0, count)
+                            sent += count
+                        }
+                        output.flush()
+                        require(sent == expectedSize) { "Trasferimento incompleto: $sent / $expectedSize byte." }
+                    }
+                }
+            }
+            prefs.edit().remove("pending_offline_transfer").apply()
+            val manager = getSystemService(NotificationManager::class.java)
+            manager.notify(notificationId, buildTransferNotification("File inviato: " + pending.optString("name")))
+        } catch (error: Exception) {
+            try { channel?.let { Wearable.getChannelClient(this).close(it) } } catch (_: Exception) { }
+            val manager = getSystemService(NotificationManager::class.java)
+            manager.notify(notificationId, buildTransferNotification(
+                "Trasferimento non completato: " + (error.cause?.localizedMessage ?: error.localizedMessage)
+            ))
+        } finally {
+            activeRequests.remove(requestKey)
+            endForegroundTransferIfIdle()
+        }
+    }
+
+    private fun buildTransferNotification(message: String): Notification {
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(this, notificationChannelId)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+        }
+        return builder.setSmallIcon(android.R.drawable.stat_sys_upload)
+            .setContentTitle("WristPipe · trasferimento")
+            .setContentText(message)
+            .setOnlyAlertOnce(true)
+            .build()
+    }
+
+    private fun savePlaylists(data: ByteArray, sourceNodeId: String) {
+        try {
+            val incoming = JSONObject(String(data, Charsets.UTF_8))
+            val incomingArray = incoming.optJSONArray("playlists") ?: error("Formato playlist non valido.")
+            val prefs = getSharedPreferences("wristpipe_phone", MODE_PRIVATE)
+            val oldRoot = try { JSONObject(prefs.getString("wristpipe_playlists_json", null) ?: "{}") }
+                catch (_: Exception) { JSONObject() }
+            val oldArray = oldRoot.optJSONArray("playlists") ?: JSONArray()
+            val merged = LinkedHashMap<String, JSONObject>()
+            for (i in 0 until oldArray.length()) oldArray.optJSONObject(i)?.let { merged[it.optString("id")] = it }
+            for (i in 0 until incomingArray.length()) incomingArray.optJSONObject(i)?.let { merged[it.optString("id")] = it }
+            val combined = JSONArray()
+            merged.values.forEach { combined.put(it) }
+            val root = JSONObject().put("version", 1).put("playlists", combined)
+            prefs.edit().putString("wristpipe_playlists_json", root.toString()).apply()
+        } catch (_: Exception) {
+            // Ignore malformed playlist payloads; local data remains intact.
+        }
+    }
+
+    private fun sendPlaylists(nodeId: String) {
+        val raw = getSharedPreferences("wristpipe_phone", MODE_PRIVATE)
+            .getString("wristpipe_playlists_json", null)
+        val root = try { JSONObject(raw ?: "{}") } catch (_: Exception) { JSONObject() }
+        if (root.optJSONArray("playlists") == null) root.put("playlists", JSONArray())
+        Wearable.getMessageClient(this).sendMessage(nodeId, SERVICE_PLAYLIST_SYNC,
+            root.toString().toByteArray(Charsets.UTF_8))
+    }
+
+    private fun listPhoneMusic(): List<MusicDocument> {
+        val rawTree = getSharedPreferences("wristpipe_phone", MODE_PRIVATE)
+            .getString(SERVICE_TREE_PREF, null) ?: return emptyList()
+        val tree = Uri.parse(rawTree)
+        val rootId = DocumentsContract.getTreeDocumentId(tree)
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, rootId)
+        val projection = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_SIZE,
+            DocumentsContract.Document.COLUMN_MIME_TYPE
+        )
+        val found = mutableListOf<MusicDocument>()
+        contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+            val idCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+            val nameCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+            val sizeCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
+            val mimeCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+            while (cursor.moveToNext() && found.size < 120) {
+                if (idCol < 0 || nameCol < 0) continue
+                val id = cursor.getString(idCol) ?: continue
+                val name = cursor.getString(nameCol) ?: continue
+                val mime = if (mimeCol >= 0) cursor.getString(mimeCol)?.lowercase() else null
+                val lower = name.lowercase()
+                val supported = lower.endsWith(".mp3") || lower.endsWith(".m4a") ||
+                    mime in setOf("audio/mpeg", "audio/mp4", "audio/x-m4a", "audio/aac")
+                if (!supported) continue
+                val size = if (sizeCol >= 0 && !cursor.isNull(sizeCol)) cursor.getLong(sizeCol) else 0L
+                found.add(MusicDocument(id, name, size,
+                    DocumentsContract.buildDocumentUriUsingTree(tree, id)))
+            }
+        }
+        return found.sortedBy { it.name.lowercase() }
+    }
+
+    private fun sendRemoteLibrary(nodeId: String) {
+        try {
+            val tracks = listPhoneMusic()
+            val array = JSONArray()
+            tracks.forEach { track ->
+                array.put(JSONObject().put("id", track.id).put("name", track.name).put("size", track.size))
+            }
+            val payload = JSONObject().put("version", 1).put("tracks", array)
+                .toString().toByteArray(Charsets.UTF_8)
+            Tasks.await(Wearable.getMessageClient(this).sendMessage(nodeId, SERVICE_LIBRARY_RESPONSE, payload))
+        } catch (_: Exception) {
+            // The Watch reports a timeout if the library cannot be retrieved.
+        }
+    }
+
+    private fun sendRemoteTrack(nodeId: String, data: ByteArray) {
+        val request = try { JSONObject(String(data, Charsets.UTF_8)) } catch (_: Exception) { return }
+        val documentId = request.optString("id")
+        val requestId = request.optString("requestId")
+        val offset = request.optLong("offset", 0L).coerceAtLeast(0L)
+        if (documentId.isBlank() || requestId.isBlank()) return
+        val requestKey = requestId
+        if (!activeRequests.add(requestKey)) return
+        beginForegroundTransfer(request.optString("name", "brano audio"))
+        var channel: com.google.android.gms.wearable.ChannelClient.Channel? = null
+        try {
+            val track = listPhoneMusic().firstOrNull { it.id == documentId }
+                ?: error("Brano non trovato nella cartella collegata.")
+            require(track.size > 0L && offset <= track.size) { "Posizione di ripresa non valida." }
+            val ready = JSONObject()
+                .put("requestId", requestId)
+                .put("name", track.name)
+                .put("size", track.size)
+                .put("offset", offset)
+                .toString().toByteArray(Charsets.UTF_8)
+            Tasks.await(Wearable.getMessageClient(this).sendMessage(nodeId, SERVICE_PLAY_READY, ready))
+            val client = Wearable.getChannelClient(this)
+            channel = Tasks.await(client.openChannel(nodeId, SERVICE_CHANNEL_PREFIX + requestId))
+                ?: error("Impossibile aprire il canale verso il Watch.")
+            val rawOutput = Tasks.await(client.getOutputStream(channel))
+            BufferedOutputStream(rawOutput, SERVICE_BUFFER_SIZE).use { output ->
+                contentResolver.openInputStream(track.uri).use { rawInput ->
+                    val input = requireNotNull(rawInput) { "Il telefono non riesce a leggere il file selezionato." }
+                    BufferedInputStream(input, SERVICE_BUFFER_SIZE).use { source ->
+                        var remaining = offset
+                        while (remaining > 0L) {
+                            val skipped = source.skip(remaining)
+                            if (skipped > 0L) {
+                                remaining -= skipped
+                            } else {
+                                val consumed = source.read()
+                                if (consumed < 0) error("Impossibile raggiungere il punto di ripresa del file.")
+                                remaining--
+                            }
+                        }
+                        val buffer = ByteArray(SERVICE_BUFFER_SIZE)
+                        var sent = offset
+                        while (true) {
+                            val count = source.read(buffer)
+                            if (count < 0) break
+                            output.write(buffer, 0, count)
+                            sent += count
+                        }
+                        output.flush()
+                        require(sent == track.size) {
+                            "Trasferimento incompleto: " + sent + " di " + track.size + " byte."
+                        }
+                    }
+                }
+            }
+        } catch (error: Exception) {
+            try { channel?.let { Wearable.getChannelClient(this).close(it) } } catch (_: Exception) { }
+            try {
+                val failed = JSONObject()
+                    .put("requestId", requestId)
+                    .put("offset", offset)
+                    .put("retryable", true)
+                    .put("message", error.cause?.localizedMessage ?: error.localizedMessage ?: "Errore di trasferimento")
+                    .toString().toByteArray(Charsets.UTF_8)
+                Tasks.await(Wearable.getMessageClient(this).sendMessage(nodeId, SERVICE_PLAY_FAILED, failed))
+            } catch (_: Exception) { }
+        } finally {
+            activeRequests.remove(requestKey)
+            endForegroundTransferIfIdle()
+        }
+    }
+}
