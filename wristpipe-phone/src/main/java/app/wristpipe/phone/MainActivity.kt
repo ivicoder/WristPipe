@@ -137,8 +137,6 @@ class MainActivity : ComponentActivity() {
                     .addOnFailureListener { error -> status = "Errore ping: ${error.localizedMessage}" }
             }
             PONG_PATH -> status = "Connessione bidirezionale verificata con l'orologio."
-            PLAYLIST_SYNC_PATH -> mergeIncomingPlaylists(event.data)
-            PLAYLIST_REQUEST_PATH -> syncPlaylistsToWatch(event.sourceNodeId)
             WATCH_LIBRARY_RESPONSE_PATH -> receiveWatchLibrary(event.data)
         }
     }
