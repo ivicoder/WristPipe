@@ -148,6 +148,7 @@ class MainActivity : ComponentActivity() {
         musicTreeUri = getSharedPreferences("wristpipe_phone", MODE_PRIVATE).getString(MUSIC_TREE_PREF, null)?.let(Uri::parse)
         refreshPlaylists()
         refreshPhoneTracks()
+        loadCachedWatchLibrary()
         setContent {
             MaterialTheme(
                 colorScheme = darkColorScheme(
@@ -257,6 +258,7 @@ class MainActivity : ComponentActivity() {
                                         modifier = Modifier.weight(1f)) { Text("BRANI PHONE") }
                                     OutlinedButton(onClick = {
                                         librarySourceTab = "watch"
+                                        loadCachedWatchLibrary()
                                         Wearable.getNodeClient(this@MainActivity).connectedNodes.addOnSuccessListener { nodes ->
                                             nodes.forEach { node ->
                                                 Wearable.getMessageClient(this@MainActivity)
@@ -347,6 +349,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         refreshPlaylists()
+        loadCachedWatchLibrary()
     }
 
     private fun refreshPlaylists() {
@@ -391,9 +394,32 @@ class MainActivity : ComponentActivity() {
                     item.optLong("size"), Uri.EMPTY))
             }
             watchTracks = found
+            getSharedPreferences("wristpipe_phone", MODE_PRIVATE).edit()
+                .putString("wristpipe_watch_library_json", root.toString()).apply()
             playlistStatus = "Libreria Watch aggiornata: ${found.size} brani."
         } catch (error: Exception) {
             playlistStatus = "Risposta libreria Watch non valida: ${error.localizedMessage}"
+        }
+    }
+
+    private fun loadCachedWatchLibrary() {
+        try {
+            val raw = getSharedPreferences("wristpipe_phone", MODE_PRIVATE)
+                .getString("wristpipe_watch_library_json", null) ?: return
+            val root = JSONObject(raw)
+            val array = root.optJSONArray("tracks") ?: JSONArray()
+            val found = mutableListOf<PhoneMusicDocument>()
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i) ?: continue
+                val id = item.optString("id").trim()
+                val name = item.optString("name").trim()
+                if (id.isNotBlank() && name.isNotBlank()) {
+                    found.add(PhoneMusicDocument(id, name, item.optLong("size"), Uri.EMPTY))
+                }
+            }
+            watchTracks = found
+        } catch (_: Exception) {
+            // Keep the last in-memory list if the cached snapshot is malformed.
         }
     }
 
