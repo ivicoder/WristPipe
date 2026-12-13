@@ -147,13 +147,29 @@ private fun WearPageTitle(title: String, subtitle: String? = null) {
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center
-            )
+            val titleIcon = when {
+                title.contains("PLAYLIST SALVATE") -> "list"
+                title.contains("PLAYLIST") -> "list-music"
+                title.contains("WATCH") -> "watch"
+                title.contains("TELEFONO") -> "smartphone"
+                title.contains("DOWNLOAD") -> "download"
+                title.contains("SPAZIO") || title == "CACHE" -> "clock"
+                title.contains("SELEZIONA") -> "list"
+                else -> null
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                if (titleIcon != null) {
+                    WearOutlineIcon(titleIcon, MaterialTheme.colorScheme.primary, Modifier.size(16.dp))
+                    Spacer(Modifier.size(6.dp))
+                }
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                )
+            }
             if (!subtitle.isNullOrBlank()) {
                 Text(
                     text = subtitle,
@@ -256,6 +272,7 @@ private fun WearOutlineIcon(name: String, tint: Color, modifier: Modifier = Modi
             "wifi-off" -> { l(3f,3f,21f,21f); l(6f,8f,18f,8f); l(9f,12f,15f,18f); c(12f,20f,0.8f) }
             "refresh-cw" -> { l(5f,7f,5f,3f); l(5f,3f,9f,3f); l(5f,3f,9f,7f); l(19f,17f,19f,21f); l(19f,21f,15f,21f); l(19f,21f,15f,17f); l(6f,8f,9f,5f); l(18f,16f,15f,19f); }
             "link" -> { l(8f,16f,16f,8f); l(5f,9f,8f,6f); l(8f,6f,11f,6f); l(13f,18f,16f,18f); l(16f,18f,19f,15f) }
+            "circle" -> c(12f,12f,9f)
             "check-circle" -> { c(12f,12f,9f); l(7f,12f,10f,15f); l(10f,15f,17f,8f) }
             "chevron-right" -> { l(9f,5f,16f,12f); l(16f,12f,9f,19f) }
             "edit-3" -> { l(5f,19f,7f,14f); l(7f,14f,16f,5f); l(16f,5f,19f,8f); l(19f,8f,10f,17f) }
