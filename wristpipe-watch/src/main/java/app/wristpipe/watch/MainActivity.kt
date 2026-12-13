@@ -470,7 +470,13 @@ class MainActivity : ComponentActivity() {
                         LaunchedEffect(currentPage) {
                             if (currentPage != 1) wearListState.scrollToItem(0)
                         }
-                        BackHandler(enabled = currentPage != 0) { goBack() }
+                        BackHandler(enabled = currentPage != 0) {
+                            when (currentPage) {
+                                9 -> currentPage = 12
+                                12 -> currentPage = 9
+                                else -> goBack()
+                            }
+                        }
                 LaunchedEffect(currentPage) {
                     if (currentPage == 1) {
                         delay(100)
@@ -965,7 +971,8 @@ class MainActivity : ComponentActivity() {
                                                                     Modifier.fillMaxWidth().padding(horizontal = 3.dp, vertical = 2.dp)
                                                                          .pointerInput(playlistId, index) {
                                                                              var accumulated = 0f
-                                                                             var currentIndex = index                                                                             detectDragGesturesAfterLongPress(
+                                                                             var currentIndex = index
+                                                                             detectDragGesturesAfterLongPress(
                                                                                  onDragStart = {
                                                                                      draggingPlaylistTrackIndex = currentIndex
                                                                                      haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -974,12 +981,13 @@ class MainActivity : ComponentActivity() {
                                                                                  onDragCancel = { draggingPlaylistTrackIndex = null }
                                                                              ) { change, dragAmount ->
                                                                                  accumulated += dragAmount.y
-                                                                                 val step = if (accumulated > 0f) 1 else -1
                                                                                  if (abs(accumulated) >= 30.dp.toPx()) {
+                                                                                     val step = if (accumulated > 0f) 1 else -1
                                                                                      val nextIndex = currentIndex + step
                                                                                      if (moveSavedPlaylistTrack(playlistId, currentIndex, nextIndex)) {
                                                                                          currentIndex = nextIndex
                                                                                          draggingPlaylistTrackIndex = currentIndex
+                                                                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                                                      }
                                                                                      accumulated = 0f
                                                                                  }
@@ -1646,19 +1654,72 @@ class MainActivity : ComponentActivity() {
                             .transformedHeight(this, transformationSpec)
                     ) {
 
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                    Button(onClick = ::playSelectedTracks, enabled = playlistSelection.isNotEmpty(), modifier = Modifier.weight(1f)) {
-                                        WearOutlineIcon("play", MaterialTheme.colorScheme.onPrimary, Modifier.size(14.dp))
-                                        Spacer(Modifier.size(4.dp)); Text("PLAY", fontSize = 11.sp)
-                                    }
-                                    Button(onClick = ::createPlaylist, enabled = playlistSelection.isNotEmpty(), modifier = Modifier.weight(1f)) {
-                                        WearOutlineIcon("save", MaterialTheme.colorScheme.onPrimary, Modifier.size(14.dp))
-                                        Spacer(Modifier.size(4.dp)); Text("SALVA", fontSize = 11.sp)
-                                    }
-                                }
+                                Text(
+                                    "Torna indietro per scegliere Play, Salva o Annulla.",
+                                    modifier = Modifier.fillMaxWidth(),
+                                    fontSize = 10.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                )
                             
                 }
 }
+                        }
+                        12 -> LazyColumn(
+                            state = wearListState,
+                            modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
+                            contentPadding = scaffoldPadding,
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            item { WearPageTitle("PLAYLIST", "Scegli un'azione") }
+                            item {
+                                Card(
+                                    onClick = { playSelectedTracks() },
+                                    enabled = playlistSelection.isNotEmpty(),
+                                    modifier = Modifier.fillMaxWidth(),
+                                    transformation = SurfaceTransformation(transformationSpec)
+                                ) {
+                                    Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
+                                        verticalAlignment = Alignment.CenterVertically) {
+                                        WearOutlineIcon("play", MaterialTheme.colorScheme.primary, Modifier.size(20.dp))
+                                        Text("PLAY", modifier = Modifier.weight(1f).padding(start = 10.dp),
+                                            fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                        WearOutlineIcon("chevron-right", MaterialTheme.colorScheme.primary, Modifier.size(16.dp))
+                                    }
+                                }
+                            }
+                            item {
+                                Card(
+                                    onClick = { createPlaylist() },
+                                    enabled = playlistSelection.isNotEmpty(),
+                                    modifier = Modifier.fillMaxWidth(),
+                                    transformation = SurfaceTransformation(transformationSpec)
+                                ) {
+                                    Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
+                                        verticalAlignment = Alignment.CenterVertically) {
+                                        WearOutlineIcon("save", MaterialTheme.colorScheme.primary, Modifier.size(20.dp))
+                                        Text("SALVA", modifier = Modifier.weight(1f).padding(start = 10.dp),
+                                            fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                        WearOutlineIcon("chevron-right", MaterialTheme.colorScheme.primary, Modifier.size(16.dp))
+                                    }
+                                }
+                            }
+                            item {
+                                Card(
+                                    onClick = { currentPage = 9 },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    transformation = SurfaceTransformation(transformationSpec)
+                                ) {
+                                    Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
+                                        verticalAlignment = Alignment.CenterVertically) {
+                                        WearOutlineIcon("x", MaterialTheme.colorScheme.error, Modifier.size(20.dp))
+                                        Text("ANNULLA", modifier = Modifier.weight(1f).padding(start = 10.dp),
+                                            fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                        WearOutlineIcon("chevron-right", MaterialTheme.colorScheme.onSurfaceVariant, Modifier.size(16.dp))
+                                    }
+                                }
+                            }
                         }
                         else -> LazyColumn(
                             state = wearListState,
