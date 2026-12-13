@@ -25,6 +25,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.Alignment
@@ -66,6 +71,14 @@ private const val BUFFER_SIZE = 256 * 1024
 private const val PROGRESS_UPDATE_BYTES = 1024L * 1024L
 private const val PROGRESS_UPDATE_MS = 400L
 
+private data class PlaylistTrackChoice(
+    val key: String,
+    val source: String,
+    val id: String,
+    val name: String,
+    val size: Long
+)
+
 private data class PendingSend(
     val id: String,
     val uri: Uri,
@@ -86,6 +99,8 @@ class MainActivity : ComponentActivity() {
     private var watchTracks by mutableStateOf<List<PhoneMusicDocument>>(emptyList())
     private var librarySourceTab by mutableStateOf("phone")
     private var playlistSelection by mutableStateOf<Set<String>>(emptySet())
+    private var playlistSelectionOrder by mutableStateOf<List<PlaylistTrackChoice>>(emptyList())
+    private var draggingSelectionIndex by mutableStateOf<Int?>(null)
     private var playlistNameInput by mutableStateOf("")
     private var playlistShuffle by mutableStateOf(false)
     private var playlistsJson by mutableStateOf("[]")
@@ -269,6 +284,58 @@ class MainActivity : ComponentActivity() {
                                     }, modifier = Modifier.weight(1f)) { Text("BRANI WATCH") }
                                 }
                                 Text("${playlistSelection.size} brani selezionati", style = MaterialTheme.typography.labelMedium)
+                                if (playlistSelectionOrder.isNotEmpty()) {
+                                    Text("ORDINE PLAYLIST · tieni premuto e trascina", style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary)
+                                    playlistSelectionOrder.forEachIndexed { index, choice ->
+                                        val haptic = LocalHapticFeedback.current
+                                        Row(
+                                            Modifier.fillMaxWidth()
+                                                .pointerInput(index, playlistSelectionOrder.size) {
+                                                    var accumulated = 0f
+                                                    var currentIndex = index
+                                                    detectDragGesturesAfterLongPress(
+                                                        onDragStart = {
+                                                            draggingSelectionIndex = currentIndex
+                                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                        },
+                                                        onDragEnd = { draggingSelectionIndex = null },
+                                                        onDragCancel = { draggingSelectionIndex = null }
+                                                    ) { change, dragAmount ->
+                                                        accumulated += dragAmount.y
+                                                        if (kotlin.math.abs(accumulated) >= 34.dp.toPx()) {
+                                                            val nextIndex = currentIndex + if (accumulated > 0f) 1 else -1
+                                                            if (movePlaylistSelection(currentIndex, nextIndex)) {
+                                                                currentIndex = nextIndex
+                                                                draggingSelectionIndex = currentIndex
+                                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                            }
+                                                            accumulated = 0f
+                                                        }
+                                                        change.consume()
+                                                    }
+                                                }
+                                                .graphicsLayer {
+                                                    val active = draggingSelectionIndex == index
+                                                    scaleX = if (active) 1.035f else 1f
+                                                    scaleY = if (active) 1.035f else 1f
+                                                }
+                                                .padding(vertical = 3.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text("${index + 1}.", color = MaterialTheme.colorScheme.primary,
+                                                style = MaterialTheme.typography.labelMedium)
+                                            Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                                                Text(choice.name, style = MaterialTheme.typography.bodyMedium)
+                                                Text(if (choice.source == "watch") "Watch" else "Phone",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                            Text("≡", color = MaterialTheme.colorScheme.primary,
+                                                style = MaterialTheme.typography.titleLarge)
+                                        }
+                                    }
+                                }
                                 if (librarySourceTab == "watch") {
                                     if (watchTracks.isEmpty()) {
                                         Text("Nessun brano ricevuto dal Watch. Aggiorna la libreria o verifica la connessione.",
@@ -277,13 +344,12 @@ class MainActivity : ComponentActivity() {
                                     } else {
                                         watchTracks.forEach { track ->
                                             val key = "watch:" + track.id
+                                            val choice = PlaylistTrackChoice(key, "watch", track.id, track.name, track.size)
                                             Row(Modifier.fillMaxWidth().clickable {
-                                                playlistSelection = if (playlistSelection.contains(key)) playlistSelection - key else playlistSelection + key
+                                                setPlaylistTrackSelected(choice, !playlistSelection.contains(key))
                                             }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                                                 androidx.compose.material3.Checkbox(checked = playlistSelection.contains(key),
-                                                    onCheckedChange = { checked ->
-                                                        playlistSelection = if (checked) playlistSelection + key else playlistSelection - key
-                                                    })
+                                                    onCheckedChange = { checked -> setPlaylistTrackSelected(choice, checked) })
                                                 Column(Modifier.weight(1f)) {
                                                     Text(track.name, style = MaterialTheme.typography.bodyMedium)
                                                     Text("Sul Watch · ${track.size} byte", style = MaterialTheme.typography.labelSmall,
@@ -306,13 +372,12 @@ class MainActivity : ComponentActivity() {
                                         }
                                     } else {
                                         phoneTracks.forEach { track ->
+                                            val choice = PlaylistTrackChoice(track.id, "phone", track.id, track.name, track.size)
                                             Row(Modifier.fillMaxWidth().clickable {
-                                                playlistSelection = if (playlistSelection.contains(track.id)) playlistSelection - track.id else playlistSelection + track.id
+                                                setPlaylistTrackSelected(choice, !playlistSelection.contains(track.id))
                                             }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                                                 androidx.compose.material3.Checkbox(checked = playlistSelection.contains(track.id),
-                                                    onCheckedChange = { checked ->
-                                                        playlistSelection = if (checked) playlistSelection + track.id else playlistSelection - track.id
-                                                    })
+                                                    onCheckedChange = { checked -> setPlaylistTrackSelected(choice, checked) })
                                                 Column(Modifier.weight(1f)) {
                                                     Text(track.name, style = MaterialTheme.typography.bodyMedium)
                                                     Text("${track.size} byte", style = MaterialTheme.typography.labelSmall,
@@ -324,7 +389,14 @@ class MainActivity : ComponentActivity() {
                                 }
                                 Button(onClick = ::createPhonePlaylist, enabled = playlistSelection.isNotEmpty(),
                                     modifier = Modifier.fillMaxWidth()) { Text(if (editingPlaylistId == null) "Crea e sincronizza playlist" else "Salva modifiche e sincronizza") }
-                                if (editingPlaylistId != null) OutlinedButton(onClick = { editingPlaylistId = null; playlistSelection = emptySet(); playlistNameInput = ""; playlistShuffle = false }, modifier = Modifier.fillMaxWidth()) { Text("Annulla modifica") }
+                                if (editingPlaylistId != null) OutlinedButton(onClick = {
+                                        editingPlaylistId = null
+                                        playlistSelection = emptySet()
+                                        playlistSelectionOrder = emptyList()
+                                        draggingSelectionIndex = null
+                                        playlistNameInput = ""
+                                        playlistShuffle = false
+                                    }, modifier = Modifier.fillMaxWidth()) { Text("Annulla modifica") }
                                 Text(playlistStatus, style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
@@ -504,20 +576,44 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun setPlaylistTrackSelected(choice: PlaylistTrackChoice, selected: Boolean) {
+        playlistSelection = if (selected) playlistSelection + choice.key else playlistSelection - choice.key
+        playlistSelectionOrder = if (selected) {
+            if (playlistSelectionOrder.any { it.key == choice.key }) playlistSelectionOrder
+            else playlistSelectionOrder + choice
+        } else playlistSelectionOrder.filterNot { it.key == choice.key }
+    }
+
+    private fun movePlaylistSelection(from: Int, to: Int): Boolean {
+        if (from !in playlistSelectionOrder.indices || to !in playlistSelectionOrder.indices || from == to) return false
+        val reordered = playlistSelectionOrder.toMutableList()
+        val moved = reordered.removeAt(from)
+        reordered.add(to, moved)
+        playlistSelectionOrder = reordered
+        return true
+    }
+
     private fun beginEditPlaylist(playlist: JSONObject) {
         editingPlaylistId = playlist.optString("id")
         playlistNameInput = playlist.optString("name", "")
         playlistShuffle = playlist.optString("mode", "linear") == "shuffle"
         val tracks = playlist.optJSONArray("tracks") ?: JSONArray()
-        playlistSelection = (0 until tracks.length()).mapNotNull { tracks.optJSONObject(it) }.mapNotNull { item ->
+        val orderedChoices = (0 until tracks.length()).mapNotNull { index ->
+            val item = tracks.optJSONObject(index) ?: return@mapNotNull null
             val source = item.optString("source")
             val id = item.optString("id")
-            when (source) {
-                "watch" -> "watch:" + id
-                "phone" -> id
-                else -> null
-            }
-        }.toSet()
+            if (source !in setOf("watch", "phone") || id.isBlank()) return@mapNotNull null
+            PlaylistTrackChoice(
+                key = if (source == "watch") "watch:$id" else id,
+                source = source,
+                id = id,
+                name = item.optString("name", "Brano"),
+                size = item.optLong("size")
+            )
+        }
+        playlistSelectionOrder = orderedChoices
+        playlistSelection = orderedChoices.map { it.key }.toSet()
+        draggingSelectionIndex = null
         refreshPhoneTracks()
         playlistStatus = "Playlist caricata in modifica. Controlla la selezione prima di salvare."
     }
@@ -549,12 +645,8 @@ class MainActivity : ComponentActivity() {
         try {
             val existing = JSONArray(playlistsJson)
             val tracksArray = JSONArray()
-            watchTracks.filter { playlistSelection.contains("watch:" + it.id) }.forEach { track ->
-                tracksArray.put(JSONObject().put("source", "watch").put("id", track.id)
-                    .put("name", track.name).put("size", track.size))
-            }
-            phoneTracks.filter { playlistSelection.contains(it.id) }.forEach { track ->
-                tracksArray.put(JSONObject().put("source", "phone").put("id", track.id)
+            playlistSelectionOrder.forEach { track ->
+                tracksArray.put(JSONObject().put("source", track.source).put("id", track.id)
                     .put("name", track.name).put("size", track.size))
             }
             val name = playlistNameInput.trim().ifBlank { "Playlist " + (existing.length() + 1) }
@@ -584,6 +676,8 @@ class MainActivity : ComponentActivity() {
                 prefs.edit().putString(PLAYLIST_DELETED_IDS_KEY, JSONArray(stillDeleted).toString()).apply()
             }
             playlistSelection = emptySet()
+            playlistSelectionOrder = emptyList()
+            draggingSelectionIndex = null
             playlistNameInput = ""
             playlistShuffle = false
             editingPlaylistId = null
