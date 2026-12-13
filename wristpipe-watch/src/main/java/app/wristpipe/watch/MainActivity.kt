@@ -63,6 +63,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.wear.compose.material3.Button
+import androidx.wear.compose.material3.lazy.transformedHeight
+import androidx.wear.compose.material3.lazy.rememberTransformationSpec
+import androidx.wear.compose.material3.CompactButton
+import androidx.wear.compose.material3.SurfaceTransformation
+import androidx.wear.compose.material3.CardDefaults
+import androidx.wear.compose.material3.ListHeader
+import androidx.wear.compose.material3.ScrollIndicator
+import androidx.wear.compose.material3.ScreenScaffold
+import androidx.wear.compose.material3.AppScaffold
+import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.compose.material3.Card
 import androidx.wear.compose.material3.ColorScheme
 import androidx.wear.compose.material3.MaterialTheme
@@ -119,6 +129,51 @@ private data class PlaylistItem(val source: String, val id: String, val name: St
 private data class MusicTrack(val file: File) {
     val name: String get() = file.name
     val size: Long get() = file.length()
+}
+
+
+@Composable
+private fun WearPageTitle(title: String, subtitle: String? = null) {
+    val transformationSpec = rememberTransformationSpec()
+    ListHeader(
+        modifier = Modifier.fillMaxWidth(),
+        transformation = SurfaceTransformation(transformationSpec)
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WearIconBadge(
+    glyph: String,
+    tint: Color,
+    container: Color
+) {
+    Box(
+        modifier = Modifier
+            .size(36.dp)
+            .clip(CircleShape)
+            .background(container),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(glyph, style = MaterialTheme.typography.titleMedium, color = tint)
+    }
 }
 
 class MainActivity : ComponentActivity() {
@@ -265,7 +320,26 @@ class MainActivity : ComponentActivity() {
                     error = Color(0xFFFF7185)
                 )
             ) {
-                BackHandler(enabled = currentPage != 0) { goBack() }
+                val wearListState = rememberTransformingLazyColumnState()
+                val transformationSpec = rememberTransformationSpec()
+                AppScaffold {
+                    ScreenScaffold(
+                        scrollState = wearListState,
+                        timeText = if (currentPage == 1) ({}) else null,
+                        scrollIndicator = {
+                            if (currentPage != 1) ScrollIndicator(state = wearListState)
+                        }
+                    ) { scaffoldPadding ->
+                        val watchContentPadding = PaddingValues(
+                            start = 14.dp,
+                            top = scaffoldPadding.calculateTopPadding(),
+                            end = 14.dp,
+                            bottom = scaffoldPadding.calculateBottomPadding()
+                        )
+                        LaunchedEffect(currentPage) {
+                            if (currentPage != 1) wearListState.scrollToItem(0)
+                        }
+                        BackHandler(enabled = currentPage != 0) { goBack() }
                 LaunchedEffect(Unit) { rotaryFocusRequester.requestFocus() }
                 LaunchedEffect(currentPage, playerPrepared, isPlaying, playingName, remotePlayingName) {
                     if (currentPage == 1 && playerPrepared) {
@@ -306,76 +380,126 @@ class MainActivity : ComponentActivity() {
                 ) {
                     when (currentPage) {
                         0 -> LazyColumn(
+                            state = wearListState,
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 20.dp),
+                            contentPadding = watchContentPadding,
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             item {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text("WRISTPIPE", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                                    Text("MUSICA AL POLSO", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                            }
+                    Box(
+                        modifier = Modifier
+                            .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec)
+                    ) {
+ WearPageTitle("WRISTPIPE", "MUSICA AL POLSO") 
+                }
+}
                             item {
-                                Card(onClick = { navigateTo(1) }, modifier = Modifier.fillMaxWidth()) {
+                    Box(
+                        modifier = Modifier
+                            .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec)
+                    ) {
+
+                                Card(onClick = { navigateTo(1) }, modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) {
                                     Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp),
                                         verticalAlignment = Alignment.CenterVertically) {
-                                        Text("▶", fontSize = 21.sp, color = MaterialTheme.colorScheme.primary)
+                                        WearIconBadge("▶", Color(0xFF72DFFF), Color(0x333A8CCB))
                                         Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                                            Text("LETTORE", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                            Text(selectedTrack?.name ?: "Apri il lettore", fontSize = 10.sp,
+                                            Text("LETTORE", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                            Text(selectedTrack?.name ?: "Apri il lettore", fontSize = 12.sp,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         }
                                     }
                                 }
-                            }
+                            
+                }
+}
                             item {
-                                Card(onClick = { navigateTo(2); refreshLibrary() }, modifier = Modifier.fillMaxWidth()) {
+                    Box(
+                        modifier = Modifier
+                            .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec)
+                    ) {
+
+                                Card(onClick = { navigateTo(2); refreshLibrary() }, modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) {
                                     Row(Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically) {
-                                        Text("♫", fontSize = 21.sp, color = MaterialTheme.colorScheme.primary)
+                                        WearIconBadge("♫", Color(0xFF77E2D2), Color(0x33317E79))
                                         Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                                            Text("BRANI OFFLINE", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                            Text("${tracks.size} brani sul Watch", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text("BRANI OFFLINE", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                            Text("${tracks.size} brani sul Watch", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                     }
                                 }
-                            }
+                            
+                }
+}
                             item {
-                                Card(onClick = { navigateTo(3); requestRemoteLibrary() }, modifier = Modifier.fillMaxWidth()) {
+                    Box(
+                        modifier = Modifier
+                            .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec)
+                    ) {
+
+                                Card(onClick = { navigateTo(3); requestRemoteLibrary() }, modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) {
                                     Row(Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically) {
-                                        Text("▣", fontSize = 21.sp, color = MaterialTheme.colorScheme.primary)
+                                        WearIconBadge("▣", Color(0xFFC5B4FF), Color(0x334E3E91))
                                         Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                                            Text("MUSICA TELEFONO", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                            Text("${remoteTracks.size} brani remoti", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text("MUSICA TELEFONO", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                            Text("${remoteTracks.size} brani remoti", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                     }
                                 }
-                            }
+                            
+                }
+}
                             item {
-                                Card(onClick = { navigateTo(5); refreshTemporaryCacheInfo() }, modifier = Modifier.fillMaxWidth()) {
+                    Box(
+                        modifier = Modifier
+                            .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec)
+                    ) {
+
+                                Card(onClick = { navigateTo(5); refreshTemporaryCacheInfo() }, modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) {
                                     Row(Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically) {
-                                        Text("⋯", fontSize = 21.sp, color = MaterialTheme.colorScheme.primary)
+                                        WearIconBadge("⋯", Color(0xFFD4DDF2), Color(0x33475A78))
                                         Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                                            Text("ALTRO", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                            Text("Manutenzione e spazio sul Watch", fontSize = 10.sp,
+                                            Text("ALTRO", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                            Text("Manutenzione e spazio sul Watch", fontSize = 12.sp,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                         Text("›", fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
-                            }
+                            
+                }
+}
                             item {
-                                Card(modifier = Modifier.fillMaxWidth()) {
+                    Box(
+                        modifier = Modifier
+                            .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec)
+                    ) {
+
+                                Card(modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) {
                                     Text(status, modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-                                        fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 2, overflow = TextOverflow.Ellipsis,
                                         textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                 }
-                            }
+                            
+                }
+}
                         }
                         1 -> Box(Modifier.fillMaxSize().pointerInput(currentPage) {
                             var horizontalDrag = 0f
@@ -426,7 +550,7 @@ class MainActivity : ComponentActivity() {
                                     Text(artistName ?: if (selectedTrack != null) (albumName ?: "Artista non indicato")
                                         else if (remotePlayingName != null) "Dal telefono · cache temporanea"
                                         else "La tua musica, sempre con te",
-                                        modifier = Modifier.fillMaxWidth().height(12.dp),
+                                        modifier = Modifier.fillMaxWidth().height(18.dp),
                                         fontSize = 10.sp, color = Color(0xFFC1D9EE), maxLines = 1,
                                         overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                 }
@@ -502,230 +626,387 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                     Spacer(Modifier.height(2.dp))
-                                    Text(status.replace("\n", " · "), modifier = Modifier.fillMaxWidth().height(22.dp).basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 0, velocity = 35.dp),
-                                        fontSize = 10.sp, color = Color(0xFF79DFFF), maxLines = 1,
-                                        overflow = TextOverflow.Clip, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                    Text(status.replace("\n", " · "), modifier = Modifier.fillMaxWidth().height(24.dp).basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 0, velocity = 35.dp),
+                                        fontSize = 11.sp, color = Color(0xFF79DFFF), maxLines = 1, softWrap = false,
+                                        overflow = TextOverflow.Clip, textAlign = androidx.compose.ui.text.style.TextAlign.Start)
                                 }
                             }
                         }
                         4 -> LazyColumn(
+                            state = wearListState,
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 12.dp, bottom = 20.dp),
+                            contentPadding = watchContentPadding,
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             item {
-                                Text("BRANI E PLAYLIST", fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary)
-                            }
+                    Box(
+                        modifier = Modifier
+                            .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec)
+                    ) {
+ WearPageTitle("BRANI E PLAYLIST") 
+                }
+}
                             item {
-                                Card(modifier = Modifier.fillMaxWidth()) {
+                    Box(
+                        modifier = Modifier
+                            .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec)
+                    ) {
+
+                                Card(modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) {
                                     Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                        Text("NUOVA PLAYLIST", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        Text("NUOVA PLAYLIST", fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                         BasicTextField(value = playlistNameInput, onValueChange = { playlistNameInput = it },
                                             singleLine = true,
-                                            textStyle = androidx.compose.ui.text.TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp),
+                                            textStyle = androidx.compose.ui.text.TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp),
                                             decorationBox = { inner ->
-                                                if (playlistNameInput.isBlank()) Text("Nome playlist", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                if (playlistNameInput.isBlank()) Text("Nome playlist", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                                 inner()
                                             })
                                         Text(if (playlistShuffle) "Ordine casuale" else "Ordine lineare",
                                             modifier = Modifier.clickable { playlistShuffle = !playlistShuffle },
-                                            fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+                                            fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
                                         Button(onClick = { requestRemoteLibrary(); navigateTo(9) }, modifier = Modifier.fillMaxWidth()) {
-                                            Text("SELEZIONA BRANI", fontSize = 11.sp)
+                                            Text("SELEZIONA BRANI", fontSize = 13.sp)
                                         }
                                     }
                                 }
-                            }
+                            
+                }
+}
                             item {
-                                Card(onClick = { refreshLibrary(); navigateTo(6) }, modifier = Modifier.fillMaxWidth()) {
+                    Box(
+                        modifier = Modifier
+                            .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec)
+                    ) {
+
+                                Card(onClick = { refreshLibrary(); navigateTo(6) }, modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) {
                                     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
                                         verticalAlignment = Alignment.CenterVertically) {
-                                        Text("⌚", fontSize = 18.sp)
+                                        WearIconBadge("⌚", Color(0xFF72DFFF), Color(0x333A8CCB))
                                         Column(Modifier.weight(1f).padding(start = 8.dp)) {
-                                            Text("LIBRERIA WATCH", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                            Text("\${tracks.size} brani offline", fontSize = 10.sp,
+                                            Text("LIBRERIA WATCH", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                            Text("\${tracks.size} brani offline", fontSize = 12.sp,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                         Text("›", fontSize = 16.sp, color = MaterialTheme.colorScheme.primary)
                                     }
                                 }
-                            }
+                            
+                }
+}
                             item {
-                                Card(onClick = { requestRemoteLibrary(); navigateTo(7) }, modifier = Modifier.fillMaxWidth()) {
+                    Box(
+                        modifier = Modifier
+                            .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec)
+                    ) {
+
+                                Card(onClick = { requestRemoteLibrary(); navigateTo(7) }, modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) {
                                     Row(Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 7.dp),
                                         verticalAlignment = Alignment.CenterVertically) {
-                                        Text("📱", fontSize = 18.sp)
+                                        WearIconBadge("▣", Color(0xFFC5B4FF), Color(0x334E3E91))
                                         Column(Modifier.weight(1f).padding(start = 8.dp)) {
-                                            Text("LIBRERIA PHONE", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                            Text("\${remoteTracks.size} brani sul telefono", fontSize = 9.sp,
+                                            Text("LIBRERIA PHONE", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                            Text("\${remoteTracks.size} brani sul telefono", fontSize = 11.sp,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                         Text("›", fontSize = 16.sp, color = MaterialTheme.colorScheme.primary)
                                     }
                                 }
-                            }
+                            
+                }
+}
                             item {
-                                Card(onClick = { navigateTo(8) }, modifier = Modifier.fillMaxWidth()) {
+                    Box(
+                        modifier = Modifier
+                            .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec)
+                    ) {
+
+                                Card(onClick = { navigateTo(8) }, modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) {
                                     Row(Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 7.dp),
                                         verticalAlignment = Alignment.CenterVertically) {
-                                        Text("⇅", fontSize = 18.sp, color = MaterialTheme.colorScheme.primary)
+                                        WearIconBadge("⇅", Color(0xFF77E2D2), Color(0x33317E79))
                                         Column(Modifier.weight(1f).padding(start = 8.dp)) {
-                                            Text("TRASFERIMENTI", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                            Text("Stato download e buffering", fontSize = 9.sp,
+                                            Text("TRASFERIMENTI", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                            Text("Stato download e buffering", fontSize = 11.sp,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                         Text("›", fontSize = 16.sp, color = MaterialTheme.colorScheme.primary)
                                     }
                                 }
-                            }
+                            
+                }
+}
                             item {
-                                Card(modifier = Modifier.fillMaxWidth()) {
+                    Box(
+                        modifier = Modifier
+                            .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec)
+                    ) {
+
+                                Card(modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) {
                                     Column(Modifier.fillMaxWidth().padding(7.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Text("\${playlistSelection.size} selezionati", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                        Text("\${playlistSelection.size} selezionati", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                         Button(onClick = ::playSelectedTracks, enabled = playlistSelection.isNotEmpty(),
-                                            modifier = Modifier.fillMaxWidth()) { Text("▶ RIPRODUCI", fontSize = 11.sp) }
+                                            modifier = Modifier.fillMaxWidth()) { Text("▶ RIPRODUCI", fontSize = 13.sp) }
                                         Button(onClick = ::createPlaylist, enabled = playlistSelection.isNotEmpty(),
-                                            modifier = Modifier.fillMaxWidth()) { Text(if (editingPlaylistId == null) "SALVA PLAYLIST" else "SALVA MODIFICHE", fontSize = 11.sp) }
-                                        Text(playlistStatus, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.fillMaxWidth()) { Text(if (editingPlaylistId == null) "SALVA PLAYLIST" else "SALVA MODIFICHE", fontSize = 13.sp) }
+                                        Text(playlistStatus, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 2, overflow = TextOverflow.Ellipsis)
                                     }
                                 }
-                            }
+                            
+                }
+}
                             if (savedPlaylists.isNotEmpty()) {
-                                item { Text("PLAYLIST SALVATE", fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary) }
-                                items(savedPlaylists, key = { "saved-playlist-" + it.optString("id") }) { playlist ->
-                                    Card(onClick = { playSavedPlaylist(playlist) }, modifier = Modifier.fillMaxWidth()) {
+                                item {
+                    Box(
+                        modifier = Modifier
+                            .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec)
+                    ) {
+ Text("PLAYLIST SALVATE", fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary) 
+                }
+}
+                                items(savedPlaylists, key = { "saved-playlist-" + it.optString("id") }) {
+                    Box(
+                        modifier = Modifier
+                            .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec)
+                    ) {
+ playlist ->
+                                    Card(onClick = { playSavedPlaylist(playlist) }, modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) {
                                         Row(Modifier.fillMaxWidth().padding(9.dp), verticalAlignment = Alignment.CenterVertically) {
                                             Column(Modifier.weight(1f)) {
-                                                Text(playlist.optString("name", "Playlist"), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                                Text(playlist.optString("name", "Playlist"), fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                                 val count = playlist.optJSONArray("tracks")?.length() ?: 0
-                                                Text("\$count brani", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Text("\$count brani", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
                                             Text("▶", modifier = Modifier.clickable { playSavedPlaylist(playlist) }.padding(horizontal = 4.dp),
-                                                fontSize = 14.sp, color = MaterialTheme.colorScheme.primary)
+                                                fontSize = 16.sp, color = MaterialTheme.colorScheme.primary)
                                             Text("✎", modifier = Modifier.clickable { beginEditSavedPlaylist(playlist) }.padding(horizontal = 5.dp),
-                                                fontSize = 14.sp, color = MaterialTheme.colorScheme.primary)
+                                                fontSize = 16.sp, color = MaterialTheme.colorScheme.primary)
                                             Text("✕", modifier = Modifier.clickable { pendingPlaylistDeleteId = playlist.optString("id") }.padding(horizontal = 4.dp),
-                                                fontSize = 14.sp, color = MaterialTheme.colorScheme.error)
+                                                fontSize = 16.sp, color = MaterialTheme.colorScheme.error)
                                         }
                                     }
-                                }
+                                
+                }
+}
                                 if (pendingPlaylistDeleteId != null) {
                                     item {
-                                        Card(modifier = Modifier.fillMaxWidth()) {
+                    Box(
+                        modifier = Modifier
+                            .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec)
+                    ) {
+
+                                        Card(modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) {
                                             Column(Modifier.fillMaxWidth().padding(7.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                                Text("Eliminare questa playlist?", fontSize = 10.sp)
+                                                Text("Eliminare questa playlist?", fontSize = 12.sp)
                                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                                     Button(onClick = {
                                                         savedPlaylists.firstOrNull { it.optString("id") == pendingPlaylistDeleteId }?.let { deleteSavedPlaylist(it) }
                                                         pendingPlaylistDeleteId = null
-                                                    }, modifier = Modifier.weight(1f)) { Text("✓", fontSize = 11.sp) }
+                                                    }, modifier = Modifier.weight(1f)) { Text("✓", fontSize = 13.sp) }
                                                     Button(onClick = { pendingPlaylistDeleteId = null },
-                                                        modifier = Modifier.weight(1f)) { Text("✕", fontSize = 11.sp) }
+                                                        modifier = Modifier.weight(1f)) { Text("✕", fontSize = 13.sp) }
                                                 }
                                             }
                                         }
-                                    }
+                                    
+                }
+}
                                 }
                             }
                         }
                         6 -> LazyColumn(
+                            state = wearListState,
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 12.dp, bottom = 20.dp),
+                            contentPadding = watchContentPadding,
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             item {
-                                Text("BRANI SUL WATCH", fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary)
-                                Text("Tocca un brano per selezionarlo", fontSize = 10.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
+                    Box(
+                        modifier = Modifier
+                            .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec)
+                    ) {
+ WearPageTitle("BRANI SUL WATCH", "Tocca un brano per selezionarlo") 
+                }
+}
                             if (tracks.isEmpty()) {
-                                item { Text("Nessun brano offline sul Watch.", fontSize = 10.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                item {
+                    Box(
+                        modifier = Modifier
+                            .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec)
+                    ) {
+ Text("Nessun brano offline sul Watch.", fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant) 
+                }
+}
                             } else {
-                                items(tracks, key = { "playlist-watch-${it.name}" }) { track ->
+                                items(tracks, key = { "playlist-watch-${it.name}" }) {
+                    Box(
+                        modifier = Modifier
+                            .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec)
+                    ) {
+ track ->
                                     val key = "watch:" + track.name
                                     val chosen = playlistSelection.contains(key)
                                     Card(onClick = {
                                         playlistSelection = if (chosen) playlistSelection - key else playlistSelection + key
-                                    }, modifier = Modifier.fillMaxWidth()) {
+                                    }, modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) {
                                         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                             Text(if (chosen) "☑" else "□", fontSize = 16.sp,
                                                 color = MaterialTheme.colorScheme.primary)
                                             Text(track.name, modifier = Modifier.weight(1f).padding(start = 7.dp),
-                                                fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                             Text("▶", modifier = Modifier.clickable { playTrack(track); navigateTo(1) }.padding(4.dp),
-                                                fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+                                                fontSize = 14.sp, color = MaterialTheme.colorScheme.primary)
                                         }
                                     }
-                                }
+                                
+                }
+}
                             }
                             item {
-                                Text("\${playlistSelection.size} selezionati", fontSize = 10.sp,
+                    Box(
+                        modifier = Modifier
+                            .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec)
+                    ) {
+
+                                Text("\${playlistSelection.size} selezionati", fontSize = 12.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
+                            
+                }
+}
                         }
                         7 -> LazyColumn(
+                            state = wearListState,
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 10.dp, bottom = 18.dp),
+                            contentPadding = watchContentPadding,
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             item {
-                                Text("BRANI SUL TELEFONO", fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary)
-                                Text("Tocca un brano per selezionarlo", fontSize = 9.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
+                    Box(
+                        modifier = Modifier
+                            .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec)
+                    ) {
+ WearPageTitle("BRANI SUL TELEFONO", "Tocca un brano per selezionarlo") 
+                }
+}
                             if (remoteTracks.isEmpty()) {
-                                item { Text("Nessun brano trovato. Verifica la connessione con il telefono.", fontSize = 10.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                item {
+                    Box(
+                        modifier = Modifier
+                            .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec)
+                    ) {
+ Text("Nessun brano trovato. Verifica la connessione con il telefono.", fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant) 
+                }
+}
                             } else {
-                                items(remoteTracks, key = { "playlist-phone-${it.id}" }) { track ->
+                                items(remoteTracks, key = { "playlist-phone-${it.id}" }) {
+                    Box(
+                        modifier = Modifier
+                            .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec)
+                    ) {
+ track ->
                                     val key = "phone:" + track.id
                                     val chosen = playlistSelection.contains(key)
                                     Card(onClick = {
                                         playlistSelection = if (chosen) playlistSelection - key else playlistSelection + key
-                                    }, modifier = Modifier.fillMaxWidth()) {
+                                    }, modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) {
                                         Row(Modifier.fillMaxWidth().padding(7.dp), verticalAlignment = Alignment.CenterVertically) {
-                                            Text(if (chosen) "☑" else "□", fontSize = 14.sp,
+                                            Text(if (chosen) "☑" else "□", fontSize = 16.sp,
                                                 color = MaterialTheme.colorScheme.primary)
                                             Column(Modifier.weight(1f).padding(start = 7.dp)) {
-                                                Text(track.name, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                                Text(formatSize(track.size), fontSize = 10.sp,
+                                                Text(track.name, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                Text(formatSize(track.size), fontSize = 12.sp,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
                                             Text("▶", modifier = Modifier.clickable { playRemoteTrack(track); navigateTo(1) }.padding(4.dp),
-                                                fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+                                                fontSize = 14.sp, color = MaterialTheme.colorScheme.primary)
                                         }
                                     }
-                                }
+                                
+                }
+}
                             }
                             item {
-                                Text("\${playlistSelection.size} selezionati", fontSize = 10.sp,
+                    Box(
+                        modifier = Modifier
+                            .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec)
+                    ) {
+
+                                Text("\${playlistSelection.size} selezionati", fontSize = 12.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
+                            
+                }
+}
                         }
                         8 -> LazyColumn(
+                            state = wearListState,
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 10.dp, bottom = 18.dp),
+                            contentPadding = watchContentPadding,
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             item {
-                                Text("DOWNLOAD E BUFFERING", fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary)
-                            }
+                    Box(
+                        modifier = Modifier
+                            .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec)
+                    ) {
+ WearPageTitle("DOWNLOAD E BUFFERING") 
+                }
+}
                             item {
-                                Card(modifier = Modifier.fillMaxWidth()) {
+                    Box(
+                        modifier = Modifier
+                            .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec)
+                    ) {
+
+                                Card(modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) {
                                     Column(Modifier.fillMaxWidth().padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                        Text("STATO ATTUALE", fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                                        Text("STATO ATTUALE", fontSize = 12.sp, fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.primary)
                                         val transferProgress = if (remoteExpectedSize > 0L)
                                             (remoteReceivedBytes.toFloat() / remoteExpectedSize.toFloat()).coerceIn(0f, 1f)
@@ -739,147 +1020,247 @@ class MainActivity : ComponentActivity() {
                                         }
                                         if (remoteExpectedSize > 0L) Text(
                                             "${(transferProgress * 100).toInt()}% · ${formatSize(remoteReceivedBytes)} / ${formatSize(remoteExpectedSize)}",
-                                            fontSize = 10.sp, color = MaterialTheme.colorScheme.primary
+                                            fontSize = 12.sp, color = MaterialTheme.colorScheme.primary
                                         )
-                                        Text(status.replace("\n", " · "), fontSize = 11.sp,
+                                        Text(status.replace("\n", " · "), fontSize = 13.sp,
                                             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                             maxLines = 5, overflow = TextOverflow.Ellipsis)
                                     }
                                 }
-                            }
+                            
+                }
+}
                         }
                         3 -> LazyColumn(
+                            state = wearListState,
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 14.dp, bottom = 22.dp),
+                            contentPadding = watchContentPadding,
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             item {
-                                Text("LISTA PHONE", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                                Text("I file restano sul telefono", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
+                    Box(
+                        modifier = Modifier
+                            .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec)
+                    ) {
+ WearPageTitle("MUSICA DEL TELEFONO", "I file restano sul telefono") 
+                }
+}
                             if (remoteTracks.isEmpty()) {
                                 item {
-                                    Card(onClick = { requestRemoteLibrary() }, modifier = Modifier.fillMaxWidth()) {
-                                        Text("Aggiorna libreria remota", modifier = Modifier.fillMaxWidth().padding(10.dp), fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    Box(
+                        modifier = Modifier
+                            .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec)
+                    ) {
+
+                                    Card(onClick = { requestRemoteLibrary() }, modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) {
+                                        Text("Aggiorna libreria remota", modifier = Modifier.fillMaxWidth().padding(10.dp), fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                     }
-                                }
+                                
+                }
+}
                             } else {
-                                items(remoteTracks, key = { "remote-" + it.id }) { track ->
-                                    Card(onClick = { playRemoteTrack(track); navigateTo(1) }, modifier = Modifier.fillMaxWidth()) {
+                                items(remoteTracks, key = { "remote-" + it.id }) {
+                    Box(
+                        modifier = Modifier
+                            .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec)
+                    ) {
+ track ->
+                                    Card(onClick = { playRemoteTrack(track); navigateTo(1) }, modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) {
                                         Row(Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                                            Text("▣", fontSize = 19.sp, color = MaterialTheme.colorScheme.primary)
+                                            WearIconBadge("▣", Color(0xFFC5B4FF), Color(0x334E3E91))
                                             Column(Modifier.weight(1f).padding(start = 7.dp)) {
-                                                Text(track.name, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                                Text(formatSize(track.size), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Text(track.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                Text(formatSize(track.size), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
-                                            Text("▶", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+                                            Text("▶", fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
                                         }
                                     }
-                                }
+                                
+                }
+}
                             }
-                            item { Card(onClick = { requestRemoteLibrary() }, modifier = Modifier.fillMaxWidth()) { Text("AGGIORNA ELENCO", modifier = Modifier.fillMaxWidth().padding(9.dp), fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center) } }
+                            item {
+                    Box(
+                        modifier = Modifier
+                            .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec)
+                    ) {
+ Card(onClick = { requestRemoteLibrary() }, modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) { Text("AGGIORNA ELENCO", modifier = Modifier.fillMaxWidth().padding(9.dp), fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center) } 
+                }
+}
                         }
                         5 -> LazyColumn(
+                            state = wearListState,
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 14.dp, bottom = 22.dp),
+                            contentPadding = watchContentPadding,
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(9.dp)
                         ) {
                             item {
-                                Text("GESTIONE SPAZIO", fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary)
-                            }
+                    Box(
+                        modifier = Modifier
+                            .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec)
+                    ) {
+ WearPageTitle("GESTIONE SPAZIO") 
+                }
+}
                             item {
-                                Card(onClick = { refreshTemporaryCacheInfo(); navigateTo(10) }, modifier = Modifier.fillMaxWidth()) {
+                    Box(
+                        modifier = Modifier
+                            .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec)
+                    ) {
+
+                                Card(onClick = { refreshTemporaryCacheInfo(); navigateTo(10) }, modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) {
                                     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
                                         verticalAlignment = Alignment.CenterVertically) {
-                                        Text("◷", fontSize = 22.sp, color = MaterialTheme.colorScheme.primary)
+                                        WearIconBadge("◷", Color(0xFFFFCF78), Color(0x335E4B26))
                                         Column(Modifier.weight(1f).padding(start = 9.dp)) {
-                                            Text("CACHE TEMPORANEA", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                            Text("CACHE TEMPORANEA", fontSize = 14.sp, fontWeight = FontWeight.Bold)
                                             Text("File temporanei · ${formatSize(temporaryCacheSize)} occupati · Apri elenco",
-                                                fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 maxLines = 2, overflow = TextOverflow.Ellipsis)
                                         }
                                         Text("›", fontSize = 17.sp, color = MaterialTheme.colorScheme.primary)
                                     }
                                 }
-                            }
+                            
+                }
+}
                             item {
-                                Card(onClick = { showClearCacheConfirmation = true }, modifier = Modifier.fillMaxWidth()) {
+                    Box(
+                        modifier = Modifier
+                            .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec)
+                    ) {
+
+                                Card(onClick = { showClearCacheConfirmation = true }, modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) {
                                     Row(Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 10.dp),
                                         verticalAlignment = Alignment.CenterVertically) {
-                                        Text("⌫", fontSize = 21.sp, color = MaterialTheme.colorScheme.error)
+                                        WearIconBadge("⌫", Color(0xFFFF9AA8), Color(0x335D2632))
                                         Column(Modifier.weight(1f).padding(start = 9.dp)) {
-                                            Text("SVUOTA CACHE", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                            Text("SVUOTA CACHE", fontSize = 14.sp, fontWeight = FontWeight.Bold)
                                             Text("Libera spazio senza eliminare i brani offline",
-                                                fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                         Text("›", fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
-                            }
+                            
+                }
+}
                             if (showClearCacheConfirmation) {
                                 item {
-                                    Card(modifier = Modifier.fillMaxWidth()) {
+                    Box(
+                        modifier = Modifier
+                            .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec)
+                    ) {
+
+                                    Card(modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) {
                                         Column(Modifier.fillMaxWidth().padding(9.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                            Text("Confermi di svuotare la cache temporanea?", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                            Text("Confermi di svuotare la cache temporanea?", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                                 Button(onClick = ::clearTemporaryCache, modifier = Modifier.weight(1f)) {
-                                                    Text("CONFERMA", fontSize = 10.sp)
+                                                    Text("CONFERMA", fontSize = 12.sp)
                                                 }
                                                 Button(onClick = { showClearCacheConfirmation = false }, modifier = Modifier.weight(1f)) {
-                                                    Text("ANNULLA", fontSize = 10.sp)
+                                                    Text("ANNULLA", fontSize = 12.sp)
                                                 }
                                             }
                                         }
                                     }
-                                }
+                                
+                }
+}
                             }
                             item {
-                                Text(status, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    Box(
+                        modifier = Modifier
+                            .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec)
+                    ) {
+
+                                Text(status, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 2, overflow = TextOverflow.Ellipsis,
                                     textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                            }
+                            
+                }
+}
                         }
                         10 -> LazyColumn(
+                            state = wearListState,
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 12.dp, bottom = 22.dp),
+                            contentPadding = watchContentPadding,
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(7.dp)
                         ) {
                             item {
-                                Text("CACHE TEMPORANEA", fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary)
-                                Text("I file scadono automaticamente dopo 24 ore",
-                                    fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
+                    Box(
+                        modifier = Modifier
+                            .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec)
+                    ) {
+ WearPageTitle("CACHE TEMPORANEA", "I file scadono automaticamente dopo 24 ore") 
+                }
+}
                             val cacheFiles = temporaryCacheFiles()
                             if (cacheFiles.isEmpty()) {
                                 item {
-                                    Card(modifier = Modifier.fillMaxWidth()) {
+                    Box(
+                        modifier = Modifier
+                            .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec)
+                    ) {
+
+                                    Card(modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) {
                                         Column(Modifier.fillMaxWidth().padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                             Text("◷", fontSize = 26.sp, color = MaterialTheme.colorScheme.primary)
-                                            Text("Cache vuota", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                            Text("Cache vuota", fontSize = 14.sp, fontWeight = FontWeight.Bold)
                                             Text("I brani riprodotti dal telefono compariranno qui.",
-                                                fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                         }
                                     }
-                                }
+                                
+                }
+}
                             } else {
-                                items(cacheFiles, key = { it.name }) { cacheFile ->
+                                items(cacheFiles, key = { it.name }) {
+                    Box(
+                        modifier = Modifier
+                            .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec)
+                    ) {
+ cacheFile ->
                                     val cacheName = temporaryCacheDisplayName(cacheFile)
                                     val remaining = formatCacheRemaining(cacheFile, cacheCountdownTick)
                                     Card(onClick = {
                                         selectedCacheFile = if (selectedCacheFile == cacheFile) null else cacheFile
                                         pendingCacheActionFile = null
                                         pendingCacheAction = ""
-                                    }, modifier = Modifier.fillMaxWidth()) {
+                                    }, modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) {
                                         Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                            Text(cacheName, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                            Text(cacheName, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                                             Text("${formatSize(cacheFile.length())} · scadenza tra $remaining",
-                                                fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             if (selectedCacheFile == cacheFile) {
                                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End,
                                                     verticalAlignment = Alignment.CenterVertically) {
@@ -901,7 +1282,7 @@ class MainActivity : ComponentActivity() {
                                                     verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                                     Text(if (pendingCacheAction == "save") "Salvare questo brano nella libreria offline del Watch?"
                                                         else "Eliminare definitivamente questo file temporaneo?",
-                                                        fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
+                                                        fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                                                         color = MaterialTheme.colorScheme.onSurface)
                                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp),
                                                         verticalAlignment = Alignment.CenterVertically) {
@@ -928,145 +1309,278 @@ class MainActivity : ComponentActivity() {
                                             }
                                         }
                                     }
-                                }
+                                
+                }
+}
                             }
                             item {
-                                Text("Spazio occupato: ${formatSize(temporaryCacheSize)}", fontSize = 10.sp,
+                    Box(
+                        modifier = Modifier
+                            .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec)
+                    ) {
+
+                                Text("Spazio occupato: ${formatSize(temporaryCacheSize)}", fontSize = 12.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
+                            
+                }
+}
                         }
                         9 -> LazyColumn(
+                            state = wearListState,
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 12.dp, bottom = 20.dp),
+                            contentPadding = watchContentPadding,
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             item {
-                                Text("SELEZIONA BRANI", fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary)
-                                Text("${playlistSelection.size} selezionati · ${playlistNameInput.ifBlank { "Playlist" }}",
-                                    fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                            item { Text("OFFLINE WATCH", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                    Box(
+                        modifier = Modifier
+                            .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec)
+                    ) {
+ WearPageTitle("SELEZIONA BRANI", "${playlistSelection.size} selezionati · ${playlistNameInput.ifBlank { "Playlist" }}") 
+                }
+}
+                            item {
+                    Box(
+                        modifier = Modifier
+                            .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec)
+                    ) {
+ Text("OFFLINE WATCH", fontSize = 13.sp, fontWeight = FontWeight.Bold) 
+                }
+}
                             if (tracks.isEmpty()) {
-                                item { Text("Nessun brano offline.", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                item {
+                    Box(
+                        modifier = Modifier
+                            .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec)
+                    ) {
+ Text("Nessun brano offline.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) 
+                }
+}
                             } else {
-                                items(tracks, key = { "newpl-watch-${it.name}" }) { track ->
+                                items(tracks, key = { "newpl-watch-${it.name}" }) {
+                    Box(
+                        modifier = Modifier
+                            .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec)
+                    ) {
+ track ->
                                     val key = "watch:" + track.name
                                     val chosen = playlistSelection.contains(key)
                                     Card(onClick = { playlistSelection = if (chosen) playlistSelection - key else playlistSelection + key },
-                                        modifier = Modifier.fillMaxWidth()) {
+                                        modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) {
                                         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
                                             verticalAlignment = Alignment.CenterVertically) {
                                             Text(if (chosen) "☑" else "□", fontSize = 16.sp,
                                                 color = MaterialTheme.colorScheme.primary)
                                             Text(track.name, modifier = Modifier.weight(1f).padding(start = 6.dp),
-                                                fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                         }
                                     }
-                                }
+                                
+                }
+}
                             }
-                            item { Text("MUSICA PHONE", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                            item {
+                    Box(
+                        modifier = Modifier
+                            .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec)
+                    ) {
+ Text("MUSICA PHONE", fontSize = 13.sp, fontWeight = FontWeight.Bold) 
+                }
+}
                             if (remoteTracks.isEmpty()) {
-                                item { Text("Nessun brano remoto. Controlla la cartella musicale sul Phone.", fontSize = 9.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                item {
+                    Box(
+                        modifier = Modifier
+                            .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec)
+                    ) {
+ Text("Nessun brano remoto. Controlla la cartella musicale sul Phone.", fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant) 
+                }
+}
                             } else {
-                                items(remoteTracks, key = { "newpl-phone-${it.id}" }) { track ->
+                                items(remoteTracks, key = { "newpl-phone-${it.id}" }) {
+                    Box(
+                        modifier = Modifier
+                            .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec)
+                    ) {
+ track ->
                                     val key = "phone:" + track.id
                                     val chosen = playlistSelection.contains(key)
                                     Card(onClick = { playlistSelection = if (chosen) playlistSelection - key else playlistSelection + key },
-                                        modifier = Modifier.fillMaxWidth()) {
+                                        modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) {
                                         Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 5.dp),
                                             verticalAlignment = Alignment.CenterVertically) {
-                                            Text(if (chosen) "☑" else "□", fontSize = 13.sp,
+                                            Text(if (chosen) "☑" else "□", fontSize = 15.sp,
                                                 color = MaterialTheme.colorScheme.primary)
                                             Column(Modifier.weight(1f).padding(start = 6.dp)) {
-                                                Text(track.name, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                                Text(formatSize(track.size), fontSize = 9.sp,
+                                                Text(track.name, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                Text(formatSize(track.size), fontSize = 11.sp,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
                                         }
                                     }
-                                }
+                                
+                }
+}
                             }
                             item {
+                    Box(
+                        modifier = Modifier
+                            .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec)
+                    ) {
+
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                     Button(onClick = ::createPlaylist, enabled = playlistSelection.isNotEmpty(),
-                                        modifier = Modifier.weight(1f)) { Text("SALVA", fontSize = 10.sp) }
+                                        modifier = Modifier.weight(1f)) { Text("SALVA", fontSize = 12.sp) }
                                     Button(onClick = ::playSelectedTracks, enabled = playlistSelection.isNotEmpty(),
-                                        modifier = Modifier.weight(1f)) { Text("▶ PLAY", fontSize = 10.sp) }
+                                        modifier = Modifier.weight(1f)) { Text("▶ PLAY", fontSize = 12.sp) }
                                 }
-                                Text(playlistStatus, fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                Text(playlistStatus, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            }
+                            
+                }
+}
                         }
                         else -> LazyColumn(
+                            state = wearListState,
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 14.dp, bottom = 22.dp),
+                            contentPadding = watchContentPadding,
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             item {
-                                Text("LISTA WATCH · ${tracks.size}", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                            }
+                    Box(
+                        modifier = Modifier
+                            .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec)
+                    ) {
+ WearPageTitle("BRANI OFFLINE", "${tracks.size} brani sul Watch") 
+                }
+}
                             if (tracks.isEmpty()) {
                                 item {
-                                    Card(modifier = Modifier.fillMaxWidth()) {
+                    Box(
+                        modifier = Modifier
+                            .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec)
+                    ) {
+
+                                    Card(modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) {
                                         Column(Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                             Text("♫", fontSize = 27.sp, color = MaterialTheme.colorScheme.primary)
-                                            Text("Libreria vuota", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                            Text("Invia un MP3 dal telefono", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text("Libreria vuota", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                            Text("Invia un MP3 dal telefono", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                     }
-                                }
+                                
+                }
+}
                             } else {
-                                items(tracks, key = { it.name }) { track ->
-                                    Card(onClick = { playTrack(track); navigateTo(1) }, modifier = Modifier.fillMaxWidth()) {
+                                items(tracks, key = { it.name }) {
+                    Box(
+                        modifier = Modifier
+                            .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec)
+                    ) {
+ track ->
+                                    Card(onClick = { playTrack(track); navigateTo(1) }, modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) {
                                         Row(Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                                             Text(if (playingName == track.name && isPlaying) "♫" else "♪", fontSize = 17.sp, color = MaterialTheme.colorScheme.primary)
                                             Column(Modifier.weight(1f).padding(start = 7.dp)) {
-                                                Text(track.name, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                                Text(formatSize(track.size), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Text(track.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                Text(formatSize(track.size), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
-                                            Button(onClick = { selectedTrack = track; pendingDelete = track }) { Text("⋮", fontSize = 12.sp) }
+                                            Button(onClick = { selectedTrack = track; pendingDelete = track }) { Text("⋮", fontSize = 14.sp) }
                                         }
                                     }
-                                }
+                                
+                }
+}
                             }
                             if (pendingDelete != null) {
                                 val track = pendingDelete!!
                                 item(key = "delete-${track.name}") {
-                                    Card(modifier = Modifier.fillMaxWidth()) {
+                    Box(
+                        modifier = Modifier
+                            .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec)
+                    ) {
+
+                                    Card(modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) {
                                         Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                            Text("ELIMINARE IL BRANO?", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
-                                            Text(track.name, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                            Text("ELIMINARE IL BRANO?", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
+                                            Text(track.name, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                                Button(onClick = { deleteTrack(track) }, modifier = Modifier.weight(1f)) { Text("Elimina", fontSize = 11.sp) }
-                                                Button(onClick = { pendingDelete = null; selectedTrack = null }, modifier = Modifier.weight(1f)) { Text("Annulla", fontSize = 11.sp) }
+                                                Button(onClick = { deleteTrack(track) }, modifier = Modifier.weight(1f)) { Text("Elimina", fontSize = 13.sp) }
+                                                Button(onClick = { pendingDelete = null; selectedTrack = null }, modifier = Modifier.weight(1f)) { Text("Annulla", fontSize = 13.sp) }
                                             }
                                         }
                                     }
-                                }
+                                
+                }
+}
                             }
                             offer?.let { incoming ->
                                 item(key = "incoming-${incoming.id}") {
-                                    Card(modifier = Modifier.fillMaxWidth()) {
+                    Box(
+                        modifier = Modifier
+                            .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec)
+                    ) {
+
+                                    Card(modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) {
                                         Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                            Text("MP3 IN ARRIVO", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                                            Text(incoming.name, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                            Text("MP3 IN ARRIVO", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                            Text(incoming.name, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                                Button(onClick = { acceptOffer(incoming) }, modifier = Modifier.weight(1f)) { Text("Accetta", fontSize = 11.sp) }
-                                                Button(onClick = { rejectOffer(incoming) }, modifier = Modifier.weight(1f)) { Text("Rifiuta", fontSize = 11.sp) }
+                                                Button(onClick = { acceptOffer(incoming) }, modifier = Modifier.weight(1f)) { Text("Accetta", fontSize = 13.sp) }
+                                                Button(onClick = { rejectOffer(incoming) }, modifier = Modifier.weight(1f)) { Text("Rifiuta", fontSize = 13.sp) }
                                             }
                                         }
                                     }
-                                }
+                                
+                }
+}
                             }
                             item {
-                                Text(status, modifier = Modifier.padding(6.dp), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    Box(
+                        modifier = Modifier
+                            .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec)
+                    ) {
+
+                                Text(status, modifier = Modifier.padding(6.dp), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 3, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                            }
+                            
+                }
+}
+                        }
+                    }
                         }
                     }
                 }
