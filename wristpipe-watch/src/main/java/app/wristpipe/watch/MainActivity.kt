@@ -1066,9 +1066,28 @@ class MainActivity : ComponentActivity() {
                             .fillMaxWidth()
                             .transformedHeight(this, transformationSpec)
                     ) {
- WearPageTitle("MUSICA DEL TELEFONO", "I file restano sul telefono") 
+ WearPageTitle("♫  ▣", "I file restano sul telefono") 
                 }
 }
+                            item {
+                    val itemTransformation = SurfaceTransformation(transformationSpec)
+                    Box(
+                        modifier = Modifier
+                            .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec)
+                    ) {
+                        Card(modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                                WearIconBadge("♫", Color(0xFFC5B4FF), Color(0x334E3E91))
+                                Column(Modifier.weight(1f).padding(start = 9.dp)) {
+                                    Text("Libreria telefono", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("${remoteTracks.size} brani", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                    }
+                }
                             if (remoteTracks.isEmpty()) {
                                 item {
                     val itemTransformation = SurfaceTransformation(transformationSpec)
@@ -1202,12 +1221,13 @@ class MainActivity : ComponentActivity() {
                                     Card(modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
                                         Column(Modifier.fillMaxWidth().padding(9.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                             Text("Confermi di svuotare la cache temporanea?", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                Button(onClick = ::clearTemporaryCache, modifier = Modifier.weight(1f)) {
-                                                    Text("CONFERMA", fontSize = 12.sp)
+                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                                                CompactButton(onClick = { showClearCacheConfirmation = false }) {
+                                                    Text("×", fontSize = 22.sp, fontWeight = FontWeight.Bold)
                                                 }
-                                                Button(onClick = { showClearCacheConfirmation = false }, modifier = Modifier.weight(1f)) {
-                                                    Text("ANNULLA", fontSize = 12.sp)
+                                                Spacer(Modifier.size(18.dp))
+                                                CompactButton(onClick = ::clearTemporaryCache) {
+                                                    Text("✓", fontSize = 20.sp, fontWeight = FontWeight.Bold)
                                                 }
                                             }
                                         }
@@ -1225,9 +1245,11 @@ class MainActivity : ComponentActivity() {
                             .transformedHeight(this, transformationSpec)
                     ) {
 
-                                Text(status, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 2, overflow = TextOverflow.Ellipsis,
-                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                if (!status.startsWith("Libreria telefono aggiornata")) {
+                                    Text(status, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                }
                             
                 }
 }
@@ -1247,7 +1269,7 @@ class MainActivity : ComponentActivity() {
                             .fillMaxWidth()
                             .transformedHeight(this, transformationSpec)
                     ) {
- WearPageTitle("CACHE TEMPORANEA", "I file scadono automaticamente dopo 24 ore") 
+ WearPageTitle("CACHE", "Scadenza automatica: 24 ore") 
                 }
 }
                             val cacheFiles = temporaryCacheFiles()
@@ -1520,7 +1542,7 @@ class MainActivity : ComponentActivity() {
                             .fillMaxWidth()
                             .transformedHeight(this, transformationSpec)
                     ) {
- WearPageTitle("BRANI OFFLINE", "${tracks.size} brani sul Watch") 
+ WearPageTitle("♫  ⌚") 
                 }
 }
                             if (tracks.isEmpty()) {
@@ -2068,7 +2090,7 @@ class MainActivity : ComponentActivity() {
             }
             runOnUiThread {
                 remoteTracks = found.values.toList()
-                status = "Libreria telefono aggiornata: " + found.size + " brani."
+                // Il conteggio viene mostrato nella schermata Musica telefono, non nel messaggio globale.
                 if (returnToPlaylistAfterLibrary) {
                     returnToPlaylistAfterLibrary = false
                     if (pageHistory.lastOrNull() == 4) pageHistory.removeAt(pageHistory.lastIndex)
