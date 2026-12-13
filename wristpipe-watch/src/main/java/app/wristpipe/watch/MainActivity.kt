@@ -257,6 +257,10 @@ private fun WearOutlineIcon(name: String, tint: Color, modifier: Modifier = Modi
         fun c(x: Float, y: Float, r: Float = 1.8f) =
             drawCircle(tint, r*k, p(x,y), style = Stroke(1.8f*k))
         when(name) {
+            "save" -> { drawRoundRect(tint,p(4f,3f),androidx.compose.ui.geometry.Size(16*k,18*k),androidx.compose.ui.geometry.CornerRadius(1.5f*k),style=Stroke(1.8f*k)); l(8f,3f,8f,9f); l(8f,9f,16f,9f); l(16f,9f,16f,3f); drawRoundRect(tint,p(8f,13f),androidx.compose.ui.geometry.Size(8*k,8*k),androidx.compose.ui.geometry.CornerRadius(1*k),style=Stroke(1.5f*k)) }
+            "database" -> { drawOval(tint,p(4f,3f),androidx.compose.ui.geometry.Size(16*k,6*k),style=Stroke(1.8f*k)); l(4f,6f,4f,18f); l(20f,6f,20f,18f); drawArc(tint,0f,180f,false,p(4f,15f),androidx.compose.ui.geometry.Size(16*k,6*k),style=Stroke(1.8f*k)); drawArc(tint,0f,180f,false,p(4f,9f),androidx.compose.ui.geometry.Size(16*k,6*k),style=Stroke(1.4f*k)) }
+            "log-out" -> { drawRoundRect(tint,p(3f,3f),androidx.compose.ui.geometry.Size(11*k,18*k),androidx.compose.ui.geometry.CornerRadius(1.5f*k),style=Stroke(1.8f*k)); l(10f,12f,22f,12f); l(18f,8f,22f,12f); l(18f,16f,22f,12f) }
+            "arrow-left" -> { l(20f,12f,4f,12f); l(4f,12f,11f,5f); l(4f,12f,11f,19f) }
             "play" -> drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(7*k,4*k); lineTo(19*k,12*k); lineTo(7*k,20*k); close() }, tint, style = Stroke(1.8f*k))
             "pause" -> { l(8f,5f,8f,19f,3f); l(16f,5f,16f,19f,3f) }
             "skip-back" -> { l(6f,5f,6f,19f); l(19f,6f,9f,12f); l(9f,12f,19f,18f) }
@@ -697,7 +701,7 @@ class MainActivity : ComponentActivity() {
                                         overflow = TextOverflow.Clip, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                         color = Color.White)
                                     Text(artistName ?: if (selectedTrack != null) (albumName ?: "Artista non indicato")
-                                        else if (remotePlayingName != null) "Dal telefono · cache temporanea"
+                                        else if (remotePlayingName != null) "Dal telefono · cache"
                                         else "La tua musica, sempre con te",
                                         modifier = Modifier.fillMaxWidth().height(18.dp),
                                         fontSize = 10.sp, color = Color(0xFFC1D9EE), maxLines = 1,
@@ -786,6 +790,17 @@ class MainActivity : ComponentActivity() {
                                             .basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 0, velocity = 45.dp),
                                             fontSize = 10.sp, color = Color(0xFF79DFFF), maxLines = 1, softWrap = false,
                                             overflow = TextOverflow.Clip, textAlign = androidx.compose.ui.text.style.TextAlign.Start)
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Box(Modifier.size(6.dp).clip(CircleShape).background(Color(0xFF72DFFF)))
+                                        Spacer(Modifier.size(7.dp))
+                                        Canvas(Modifier.size(6.dp)) {
+                                            drawCircle(Color(0xFF52657D), style = Stroke(width = 1.dp.toPx()))
+                                        }
                                     }
                                 }
                             }
@@ -1344,8 +1359,8 @@ class MainActivity : ComponentActivity() {
                                         verticalAlignment = Alignment.CenterVertically) {
                                         WearIconBadge("clock", Color(0xFFFFCF78), Color(0x335E4B26))
                                         Column(Modifier.weight(1f).padding(start = 9.dp)) {
-                                            Text("CACHE TEMPORANEA", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                            Text("File temporanei · ${formatSize(temporaryCacheSize)} occupati · Apri elenco",
+                                            Text("CACHE", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                            Text("File in cache · ${formatSize(temporaryCacheSize)} occupati · Apri elenco",
                                                 fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 maxLines = 2, overflow = TextOverflow.Ellipsis)
                                         }
@@ -1490,7 +1505,7 @@ class MainActivity : ComponentActivity() {
                                     horizontalArrangement = Arrangement.Center,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    WearOutlineIcon("hard-drive", MaterialTheme.colorScheme.onSurfaceVariant, Modifier.size(19.dp))
+                                    WearOutlineIcon("database", MaterialTheme.colorScheme.onSurfaceVariant, Modifier.size(19.dp))
                                     Text(formatSize(temporaryCacheSize), modifier = Modifier.padding(start = 7.dp),
                                         fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
@@ -1672,51 +1687,45 @@ class MainActivity : ComponentActivity() {
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            item { WearPageTitle("PLAYLIST", "Scegli un'azione") }
-                            item {
-                                Card(
-                                    onClick = { playSelectedTracks() },
-                                    enabled = playlistSelection.isNotEmpty(),
-                                    modifier = Modifier.fillMaxWidth(),
-                                    transformation = SurfaceTransformation(transformationSpec)
+                            Box(
+                                modifier = Modifier.fillMaxSize().padding(scaffoldPadding),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(24.dp)
                                 ) {
-                                    Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
+                                    Row(horizontalArrangement = Arrangement.spacedBy(42.dp),
                                         verticalAlignment = Alignment.CenterVertically) {
-                                        WearOutlineIcon("play", MaterialTheme.colorScheme.primary, Modifier.size(20.dp))
-                                        Text("PLAY", modifier = Modifier.weight(1f).padding(start = 10.dp),
-                                            fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                        WearOutlineIcon("chevron-right", MaterialTheme.colorScheme.primary, Modifier.size(16.dp))
+                                        Box(Modifier.size(54.dp).clickable(enabled = playlistSelection.isNotEmpty()) {
+                                            playSelectedTracks()
+                                        }, contentAlignment = Alignment.Center) {
+                                            WearOutlineIcon("play", MaterialTheme.colorScheme.primary, Modifier.size(28.dp))
+                                        }
+                                        Box(Modifier.size(54.dp).clickable(enabled = playlistSelection.isNotEmpty()) {
+                                            createPlaylist()
+                                        }, contentAlignment = Alignment.Center) {
+                                            WearOutlineIcon("save", MaterialTheme.colorScheme.primary, Modifier.size(28.dp))
+                                        }
                                     }
-                                }
-                            }
-                            item {
-                                Card(
-                                    onClick = { createPlaylist() },
-                                    enabled = playlistSelection.isNotEmpty(),
-                                    modifier = Modifier.fillMaxWidth(),
-                                    transformation = SurfaceTransformation(transformationSpec)
-                                ) {
-                                    Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
+                                    Row(horizontalArrangement = Arrangement.spacedBy(42.dp),
                                         verticalAlignment = Alignment.CenterVertically) {
-                                        WearOutlineIcon("save", MaterialTheme.colorScheme.primary, Modifier.size(20.dp))
-                                        Text("SALVA", modifier = Modifier.weight(1f).padding(start = 10.dp),
-                                            fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                        WearOutlineIcon("chevron-right", MaterialTheme.colorScheme.primary, Modifier.size(16.dp))
-                                    }
-                                }
-                            }
-                            item {
-                                Card(
-                                    onClick = { currentPage = 9 },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    transformation = SurfaceTransformation(transformationSpec)
-                                ) {
-                                    Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
-                                        verticalAlignment = Alignment.CenterVertically) {
-                                        WearOutlineIcon("x", MaterialTheme.colorScheme.error, Modifier.size(20.dp))
-                                        Text("ANNULLA", modifier = Modifier.weight(1f).padding(start = 10.dp),
-                                            fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                        WearOutlineIcon("chevron-right", MaterialTheme.colorScheme.onSurfaceVariant, Modifier.size(16.dp))
+                                        Box(Modifier.size(54.dp).clickable {
+                                            currentPage = 9
+                                        }, contentAlignment = Alignment.Center) {
+                                            WearOutlineIcon("arrow-left", MaterialTheme.colorScheme.primary, Modifier.size(28.dp))
+                                        }
+                                        Box(Modifier.size(54.dp).clickable {
+                                            playlistSelection = emptySet()
+                                            playlistNameInput = ""
+                                            playlistShuffle = false
+                                            editingPlaylistId = null
+                                            playlistStatus = "Seleziona brani dalle due librerie."
+                                            pageHistory.clear()
+                                            currentPage = 4
+                                        }, contentAlignment = Alignment.Center) {
+                                            WearOutlineIcon("log-out", MaterialTheme.colorScheme.primary, Modifier.size(28.dp))
+                                        }
                                     }
                                 }
                             }
@@ -2051,7 +2060,7 @@ class MainActivity : ComponentActivity() {
         }
         refreshTemporaryCacheInfo()
         status = if (deleted == files.size) {
-            "Cache temporanea svuotata: ${formatSize(bytes)} liberati."
+            "Cache svuotata: ${formatSize(bytes)} liberati."
         } else {
             "Eliminati ${deleted} di ${files.size} file temporanei."
         }
@@ -2644,7 +2653,7 @@ class MainActivity : ComponentActivity() {
                     try { cacheCompletionTimestampFile(finalCache).writeText(System.currentTimeMillis().toString(), Charsets.UTF_8) }
                     catch (_: Exception) { }
                     pendingRemoteRequestId = null
-                    status = "Trasferimento completato. File disponibile nella Cache temporanea (24 ore)."
+                    status = "Trasferimento completato. File disponibile nella Cache (24 ore)."
                     refreshTemporaryCacheInfo()
                 }
             }
@@ -2714,7 +2723,7 @@ class MainActivity : ComponentActivity() {
                     if (requestAudioFocus()) {
                         ready.start()
                         isPlaying = true
-                        status = "Riproduzione dalla cache temporanea."
+                        status = "Riproduzione dalla cache."
                     }
                     updateVolumeLabel()
                 }
