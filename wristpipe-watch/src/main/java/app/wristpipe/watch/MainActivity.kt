@@ -796,11 +796,14 @@ class MainActivity : ComponentActivity() {
                                         horizontalArrangement = Arrangement.Center,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Box(Modifier.size(6.dp).clip(CircleShape).background(Color(0xFF72DFFF)))
-                                        Spacer(Modifier.size(7.dp))
-                                        Canvas(Modifier.size(6.dp)) {
-                                            drawCircle(Color(0xFF52657D), style = Stroke(width = 1.dp.toPx()))
-                                        }
+                                        Box(Modifier.size(7.dp).clip(CircleShape)
+                                            .background(Color(0xFF72DFFF))
+                                            .clickable { currentPage = 1 })
+                                        Spacer(Modifier.size(9.dp))
+                                        Box(Modifier.size(7.dp).clip(CircleShape)
+                                            .background(Color.Transparent)
+                                            .border(1.dp, Color(0xFF72DFFF), CircleShape)
+                                            .clickable { refreshLibrary(); requestRemoteLibrary(); navigateTo(4) })
                                     }
                                 }
                             }
@@ -1328,6 +1331,22 @@ class MainActivity : ComponentActivity() {
  Card(onClick = { requestRemoteLibrary() }, modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) { Text("AGGIORNA ELENCO", modifier = Modifier.fillMaxWidth().padding(9.dp), fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center) } 
                 }
 }
+                            item {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(Modifier.size(7.dp).clip(CircleShape)
+                                        .background(Color.Transparent)
+                                        .border(1.dp, Color(0xFF72DFFF), CircleShape)
+                                        .clickable { navigateTo(1) })
+                                    Spacer(Modifier.size(9.dp))
+                                    Box(Modifier.size(7.dp).clip(CircleShape)
+                                        .background(Color(0xFF72DFFF))
+                                        .clickable { refreshLibrary(); requestRemoteLibrary(); navigateTo(4) })
+                                }
+                            }
                         }
                         5 -> LazyColumn(
                             state = wearListState,
@@ -1680,44 +1699,50 @@ class MainActivity : ComponentActivity() {
                 }
 }
                         }
-                        12 -> Box(
-                            modifier = Modifier.fillMaxSize().padding(scaffoldPadding),
-                            contentAlignment = Alignment.Center
+                        12 -> LazyColumn(
+                            state = wearListState,
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = scaffoldPadding,
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
                         ) {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(24.dp)
-                                ) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(42.dp),
-                                        verticalAlignment = Alignment.CenterVertically) {
-                                        Box(Modifier.size(54.dp).clickable(enabled = playlistSelection.isNotEmpty()) {
-                                            playSelectedTracks()
-                                        }, contentAlignment = Alignment.Center) {
-                                            WearOutlineIcon("play", MaterialTheme.colorScheme.primary, Modifier.size(28.dp))
+                            item {
+                                Box(Modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(24.dp)
+                                    ) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(42.dp),
+                                            verticalAlignment = Alignment.CenterVertically) {
+                                            Box(Modifier.size(54.dp).clickable(enabled = playlistSelection.isNotEmpty()) {
+                                                playSelectedTracks()
+                                            }, contentAlignment = Alignment.Center) {
+                                                WearOutlineIcon("play", MaterialTheme.colorScheme.primary, Modifier.size(28.dp))
+                                            }
+                                            Box(Modifier.size(54.dp).clickable(enabled = playlistSelection.isNotEmpty()) {
+                                                createPlaylist()
+                                            }, contentAlignment = Alignment.Center) {
+                                                WearOutlineIcon("save", MaterialTheme.colorScheme.primary, Modifier.size(28.dp))
+                                            }
                                         }
-                                        Box(Modifier.size(54.dp).clickable(enabled = playlistSelection.isNotEmpty()) {
-                                            createPlaylist()
-                                        }, contentAlignment = Alignment.Center) {
-                                            WearOutlineIcon("save", MaterialTheme.colorScheme.primary, Modifier.size(28.dp))
-                                        }
-                                    }
-                                    Row(horizontalArrangement = Arrangement.spacedBy(42.dp),
-                                        verticalAlignment = Alignment.CenterVertically) {
-                                        Box(Modifier.size(54.dp).clickable {
-                                            currentPage = 9
-                                        }, contentAlignment = Alignment.Center) {
-                                            WearOutlineIcon("arrow-left", MaterialTheme.colorScheme.primary, Modifier.size(28.dp))
-                                        }
-                                        Box(Modifier.size(54.dp).clickable {
-                                            playlistSelection = emptySet()
-                                            playlistNameInput = ""
-                                            playlistShuffle = false
-                                            editingPlaylistId = null
-                                            playlistStatus = "Seleziona brani dalle due librerie."
-                                            pageHistory.clear()
-                                            currentPage = 4
-                                        }, contentAlignment = Alignment.Center) {
-                                            WearOutlineIcon("log-out", MaterialTheme.colorScheme.primary, Modifier.size(28.dp))
+                                        Row(horizontalArrangement = Arrangement.spacedBy(42.dp),
+                                            verticalAlignment = Alignment.CenterVertically) {
+                                            Box(Modifier.size(54.dp).clickable {
+                                                currentPage = 9
+                                            }, contentAlignment = Alignment.Center) {
+                                                WearOutlineIcon("arrow-left", MaterialTheme.colorScheme.primary, Modifier.size(28.dp))
+                                            }
+                                            Box(Modifier.size(54.dp).clickable {
+                                                playlistSelection = emptySet()
+                                                playlistNameInput = ""
+                                                playlistShuffle = false
+                                                editingPlaylistId = null
+                                                playlistStatus = "Seleziona brani dalle due librerie."
+                                                pageHistory.clear()
+                                                currentPage = 4
+                                            }, contentAlignment = Alignment.Center) {
+                                                WearOutlineIcon("log-out", MaterialTheme.colorScheme.primary, Modifier.size(28.dp))
+                                            }
                                         }
                                     }
                                 }
