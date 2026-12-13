@@ -962,14 +962,20 @@ class MainActivity : ComponentActivity() {
                                                                     Modifier.fillMaxWidth().padding(horizontal = 3.dp, vertical = 2.dp)
                                                                          .pointerInput(playlistId, index) {
                                                                              var accumulated = 0f
+                                                                             var currentIndex = index
                                                                              detectDragGesturesAfterLongPress(
-                                                                                 onDragStart = { draggingPlaylistTrackIndex = index },
+                                                                                 onDragStart = { draggingPlaylistTrackIndex = currentIndex },
                                                                                  onDragEnd = { draggingPlaylistTrackIndex = null },
                                                                                  onDragCancel = { draggingPlaylistTrackIndex = null }
                                                                              ) { change, dragAmount ->
                                                                                  accumulated += dragAmount.y
+                                                                                 val step = if (accumulated > 0f) 1 else -1
                                                                                  if (abs(accumulated) >= 30.dp.toPx()) {
-                                                                                     moveSavedPlaylistTrack(playlistId, index, index + if (accumulated > 0f) 1 else -1)
+                                                                                     val nextIndex = currentIndex + step
+                                                                                     if (moveSavedPlaylistTrack(playlistId, currentIndex, nextIndex)) {
+                                                                                         currentIndex = nextIndex
+                                                                                         draggingPlaylistTrackIndex = currentIndex
+                                                                                     }
                                                                                      accumulated = 0f
                                                                                  }
                                                                                  change.consume()
@@ -2188,7 +2194,7 @@ class MainActivity : ComponentActivity() {
         currentPage = 4
     }
 
-    private fun moveSavedPlaylistTrack(playlistId: String, from: Int, to: Int) {
+    private fun moveSavedPlaylistTrack(playlistId: String, from: Int, to: Int): Boolean {
         try {
             val prefs = getSharedPreferences(PLAYLIST_PREFS, MODE_PRIVATE)
             val stored = JSONArray(prefs.getString(PLAYLIST_KEY, "[]") ?: "[]")
@@ -2219,8 +2225,10 @@ class MainActivity : ComponentActivity() {
             Wearable.getNodeClient(this).connectedNodes.addOnSuccessListener { nodes ->
                 nodes.forEach { node -> Wearable.getMessageClient(this).sendMessage(node.id, PLAYLIST_SYNC_PATH, payload) }
             }
+            return true
         } catch (error: Exception) {
             playlistStatus = "Riordino non riuscito: ${error.localizedMessage}"
+            return false
         }
     }
 
