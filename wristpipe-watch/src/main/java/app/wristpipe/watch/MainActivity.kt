@@ -330,12 +330,6 @@ class MainActivity : ComponentActivity() {
                             if (currentPage != 1) ScrollIndicator(state = wearListState)
                         }
                     ) { scaffoldPadding ->
-                        val watchContentPadding = PaddingValues(
-                            start = 14.dp,
-                            top = scaffoldPadding.calculateTopPadding(),
-                            end = 14.dp,
-                            bottom = scaffoldPadding.calculateBottomPadding()
-                        )
                         LaunchedEffect(currentPage) {
                             if (currentPage != 1) wearListState.scrollToItem(0)
                         }
@@ -381,8 +375,8 @@ class MainActivity : ComponentActivity() {
                     when (currentPage) {
                         0 -> LazyColumn(
                             state = wearListState,
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = watchContentPadding,
+                            modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
+                            contentPadding = scaffoldPadding,
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
@@ -634,8 +628,8 @@ class MainActivity : ComponentActivity() {
                         }
                         4 -> LazyColumn(
                             state = wearListState,
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = watchContentPadding,
+                            modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
+                            contentPadding = scaffoldPadding,
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
@@ -837,8 +831,8 @@ class MainActivity : ComponentActivity() {
                         }
                         6 -> LazyColumn(
                             state = wearListState,
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = watchContentPadding,
+                            modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
+                            contentPadding = scaffoldPadding,
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
@@ -907,8 +901,8 @@ class MainActivity : ComponentActivity() {
                         }
                         7 -> LazyColumn(
                             state = wearListState,
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = watchContentPadding,
+                            modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
+                            contentPadding = scaffoldPadding,
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
@@ -980,8 +974,8 @@ class MainActivity : ComponentActivity() {
                         }
                         8 -> LazyColumn(
                             state = wearListState,
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = watchContentPadding,
+                            modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
+                            contentPadding = scaffoldPadding,
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
@@ -1033,8 +1027,8 @@ class MainActivity : ComponentActivity() {
                         }
                         3 -> LazyColumn(
                             state = wearListState,
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = watchContentPadding,
+                            modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
+                            contentPadding = scaffoldPadding,
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
@@ -1099,8 +1093,8 @@ class MainActivity : ComponentActivity() {
                         }
                         5 -> LazyColumn(
                             state = wearListState,
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = watchContentPadding,
+                            modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
+                            contentPadding = scaffoldPadding,
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(9.dp)
                         ) {
@@ -1204,8 +1198,8 @@ class MainActivity : ComponentActivity() {
                         }
                         10 -> LazyColumn(
                             state = wearListState,
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = watchContentPadding,
+                            modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
+                            contentPadding = scaffoldPadding,
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(7.dp)
                         ) {
@@ -1329,8 +1323,8 @@ class MainActivity : ComponentActivity() {
                         }
                         9 -> LazyColumn(
                             state = wearListState,
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = watchContentPadding,
+                            modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
+                            contentPadding = scaffoldPadding,
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
@@ -1462,8 +1456,8 @@ class MainActivity : ComponentActivity() {
                         }
                         else -> LazyColumn(
                             state = wearListState,
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = watchContentPadding,
+                            modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
+                            contentPadding = scaffoldPadding,
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
