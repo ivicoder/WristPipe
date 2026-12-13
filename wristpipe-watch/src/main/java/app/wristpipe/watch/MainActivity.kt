@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.asImageBitmap
@@ -62,6 +63,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.lazy.transformedHeight
 import androidx.wear.compose.material3.lazy.rememberTransformationSpec
@@ -152,6 +155,63 @@ private fun WearPageTitle(title: String, subtitle: String? = null) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 )
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun IconChoiceDialog(
+    title: String,
+    message: String,
+    destructive: Boolean = true,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Box(
+            modifier = Modifier.fillMaxSize().padding(12.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Card(modifier = Modifier.fillMaxWidth(0.86f)) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        title,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                    Text(
+                        message,
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        CompactButton(onClick = onDismiss) {
+                            Text("×", fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.size(20.dp))
+                        CompactButton(onClick = onConfirm) {
+                            Text("✓", fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
             }
         }
     }
@@ -332,7 +392,12 @@ class MainActivity : ComponentActivity() {
                             if (currentPage != 1) wearListState.scrollToItem(0)
                         }
                         BackHandler(enabled = currentPage != 0) { goBack() }
-                LaunchedEffect(Unit) { rotaryFocusRequester.requestFocus() }
+                LaunchedEffect(currentPage) {
+                    if (currentPage == 1) {
+                        delay(100)
+                        rotaryFocusRequester.requestFocus()
+                    }
+                }
                 LaunchedEffect(currentPage, playerPrepared, isPlaying, playingName, remotePlayingName) {
                     if (currentPage == 1 && playerPrepared) {
                         while (currentPage == 1 && playerPrepared) {
@@ -360,21 +425,15 @@ class MainActivity : ComponentActivity() {
                 Box(
                     modifier = Modifier.fillMaxSize()
                         .background(MaterialTheme.colorScheme.background)
-                        .focusRequester(rotaryFocusRequester)
-                        .onRotaryScrollEvent { event ->
-                            if (currentPage != 1) return@onRotaryScrollEvent false
-                            val direction = if (event.verticalScrollPixels > 0f) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER
-                            audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, 0)
-                            updateVolumeLabel()
-                            true
-                        }
-                        .focusable()
                 ) {
                     when (currentPage) {
                         0 -> LazyColumn(
                             state = wearListState,
                             modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
-                            contentPadding = scaffoldPadding,
+                            contentPadding = PaddingValues(
+                                top = (scaffoldPadding.calculateTopPadding() - 8.dp).coerceAtLeast(0.dp),
+                                bottom = scaffoldPadding.calculateBottomPadding()
+                            ),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
@@ -501,7 +560,18 @@ class MainActivity : ComponentActivity() {
                 }
 }
                         }
-                        1 -> Box(Modifier.fillMaxSize().pointerInput(currentPage) {
+                        1 -> Box(
+                            Modifier.fillMaxSize()
+                                .focusRequester(rotaryFocusRequester)
+                                .onRotaryScrollEvent { event ->
+                                    if (event.verticalScrollPixels == 0f) return@onRotaryScrollEvent false
+                                    val direction = if (event.verticalScrollPixels > 0f) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER
+                                    audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, 0)
+                                    updateVolumeLabel()
+                                    true
+                                }
+                                .focusable()
+                                .pointerInput(currentPage) {
                             var horizontalDrag = 0f
                             detectHorizontalDragGestures(
                                 onHorizontalDrag = { change, dragAmount ->
@@ -626,7 +696,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                     Spacer(Modifier.height(2.dp))
-                                    Text(status.replace("\n", " · "), modifier = Modifier.fillMaxWidth().height(24.dp).basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 0, velocity = 35.dp),
+                                    Text(status.replace("\n", " · "), modifier = Modifier.fillMaxWidth().height(24.dp).clipToBounds().basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 0, velocity = 45.dp),
                                         fontSize = 11.sp, color = Color(0xFF79DFFF), maxLines = 1, softWrap = false,
                                         overflow = TextOverflow.Clip, textAlign = androidx.compose.ui.text.style.TextAlign.Start)
                                 }
@@ -816,33 +886,6 @@ class MainActivity : ComponentActivity() {
                                 
                 }
 }
-                                if (pendingPlaylistDeleteId != null) {
-                                    item {
-                    val itemTransformation = SurfaceTransformation(transformationSpec)
-                    Box(
-                        modifier = Modifier
-                            .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
-                            .fillMaxWidth()
-                            .transformedHeight(this, transformationSpec)
-                    ) {
-
-                                        Card(modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
-                                            Column(Modifier.fillMaxWidth().padding(7.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                                Text("Eliminare questa playlist?", fontSize = 12.sp)
-                                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                    Button(onClick = {
-                                                        savedPlaylists.firstOrNull { it.optString("id") == pendingPlaylistDeleteId }?.let { deleteSavedPlaylist(it) }
-                                                        pendingPlaylistDeleteId = null
-                                                    }, modifier = Modifier.weight(1f)) { Text("✓", fontSize = 13.sp) }
-                                                    Button(onClick = { pendingPlaylistDeleteId = null },
-                                                        modifier = Modifier.weight(1f)) { Text("✕", fontSize = 13.sp) }
-                                                }
-                                            }
-                                        }
-                                    
-                }
-}
-                                }
                             }
                         }
                         6 -> LazyColumn(
@@ -1210,34 +1253,6 @@ class MainActivity : ComponentActivity() {
                             
                 }
 }
-                            if (showClearCacheConfirmation) {
-                                item {
-                    val itemTransformation = SurfaceTransformation(transformationSpec)
-                    Box(
-                        modifier = Modifier
-                            .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
-                            .fillMaxWidth()
-                            .transformedHeight(this, transformationSpec)
-                    ) {
-
-                                    Card(modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
-                                        Column(Modifier.fillMaxWidth().padding(9.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                            Text("Confermi di svuotare la cache temporanea?", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                                                CompactButton(onClick = { showClearCacheConfirmation = false }) {
-                                                    Text("×", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                                                }
-                                                Spacer(Modifier.size(18.dp))
-                                                CompactButton(onClick = ::clearTemporaryCache) {
-                                                    Text("✓", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                                                }
-                                            }
-                                        }
-                                    }
-                                
-                }
-}
-                            }
                             item {
                     val itemTransformation = SurfaceTransformation(transformationSpec)
                     Box(
@@ -1332,36 +1347,6 @@ class MainActivity : ComponentActivity() {
                                                         .clickable { pendingCacheActionFile = cacheFile; pendingCacheAction = "delete" },
                                                         contentAlignment = Alignment.Center) {
                                                         Text("♲", fontSize = 19.sp, color = Color.White)
-                                                    }
-                                                }
-                                            }
-                                            if (pendingCacheActionFile == cacheFile) {
-                                                Column(Modifier.fillMaxWidth().background(Color(0x332D3D60), RoundedCornerShape(10.dp)).padding(6.dp),
-                                                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                                    Text(if (pendingCacheAction == "save") "Salvare questo brano nella libreria offline del Watch?"
-                                                        else "Eliminare definitivamente questo file temporaneo?",
-                                                        fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                                                        color = MaterialTheme.colorScheme.onSurface)
-                                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                                        verticalAlignment = Alignment.CenterVertically) {
-                                                        Box(Modifier.size(38.dp).clip(CircleShape).background(Color(0xFF16834A))
-                                                            .clickable {
-                                                                if (pendingCacheAction == "save") saveCacheFileToLibrary(cacheFile, cacheName)
-                                                                else deleteTemporaryCacheFile(cacheFile)
-                                                                pendingCacheActionFile = null
-                                                                pendingCacheAction = ""
-                                                                selectedCacheFile = null
-                                                            }, contentAlignment = Alignment.Center) {
-                                                            Text("✓", fontSize = 22.sp, color = Color.White)
-                                                        }
-                                                        Box(Modifier.size(38.dp).clip(CircleShape).background(Color(0xFFC03939))
-                                                            .clickable {
-                                                                pendingCacheActionFile = null
-                                                                pendingCacheAction = ""
-                                                                selectedCacheFile = null
-                                                            }, contentAlignment = Alignment.Center) {
-                                                            Text("×", fontSize = 22.sp, color = Color.White)
-                                                        }
                                                     }
                                                 }
                                             }
@@ -1592,31 +1577,6 @@ class MainActivity : ComponentActivity() {
                 }
 }
                             }
-                            if (pendingDelete != null) {
-                                val track = pendingDelete!!
-                                item(key = "delete-${track.name}") {
-                    val itemTransformation = SurfaceTransformation(transformationSpec)
-                    Box(
-                        modifier = Modifier
-                            .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
-                            .fillMaxWidth()
-                            .transformedHeight(this, transformationSpec)
-                    ) {
-
-                                    Card(modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
-                                        Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                            Text("ELIMINARE IL BRANO?", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
-                                            Text(track.name, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                                Button(onClick = { deleteTrack(track) }, modifier = Modifier.weight(1f)) { Text("Elimina", fontSize = 13.sp) }
-                                                Button(onClick = { pendingDelete = null; selectedTrack = null }, modifier = Modifier.weight(1f)) { Text("Annulla", fontSize = 13.sp) }
-                                            }
-                                        }
-                                    }
-                                
-                }
-}
-                            }
                             offer?.let { incoming ->
                                 item(key = "incoming-${incoming.id}") {
                     val itemTransformation = SurfaceTransformation(transformationSpec)
@@ -1655,6 +1615,59 @@ class MainActivity : ComponentActivity() {
                             
                 }
 }
+                        }
+                    }
+                    pendingDelete?.let { track ->
+                        IconChoiceDialog(
+                            title = "ELIMINARE IL BRANO?",
+                            message = track.name,
+                            onConfirm = { deleteTrack(track) },
+                            onDismiss = { pendingDelete = null; selectedTrack = null }
+                        )
+                    }
+                    if (showClearCacheConfirmation) {
+                        IconChoiceDialog(
+                            title = "SVUOTARE LA CACHE?",
+                            message = "I file temporanei verranno eliminati.",
+                            onConfirm = ::clearTemporaryCache,
+                            onDismiss = { showClearCacheConfirmation = false }
+                        )
+                    }
+                    pendingCacheActionFile?.let { file ->
+                        val displayName = temporaryCacheDisplayName(file)
+                        val saveAction = pendingCacheAction == "save"
+                        IconChoiceDialog(
+                            title = if (saveAction) "SALVARE IL BRANO?" else "ELIMINARE IL FILE?",
+                            message = displayName,
+                            destructive = !saveAction,
+                            onConfirm = {
+                                if (saveAction) saveCacheFileToLibrary(file, displayName)
+                                else deleteTemporaryCacheFile(file)
+                                pendingCacheActionFile = null
+                                pendingCacheAction = ""
+                                selectedCacheFile = null
+                            },
+                            onDismiss = {
+                                pendingCacheActionFile = null
+                                pendingCacheAction = ""
+                                selectedCacheFile = null
+                            }
+                        )
+                    }
+                    pendingPlaylistDeleteId?.let { playlistId ->
+                        val playlist = savedPlaylists.firstOrNull { it.optString("id") == playlistId }
+                        if (playlist != null) {
+                            IconChoiceDialog(
+                                title = "ELIMINARE LA PLAYLIST?",
+                                message = playlist.optString("name", "Playlist"),
+                                onConfirm = {
+                                    deleteSavedPlaylist(playlist)
+                                    pendingPlaylistDeleteId = null
+                                },
+                                onDismiss = { pendingPlaylistDeleteId = null }
+                            )
+                        } else {
+                            pendingPlaylistDeleteId = null
                         }
                     }
                         }
