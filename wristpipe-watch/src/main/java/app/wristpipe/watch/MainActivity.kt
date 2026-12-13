@@ -144,7 +144,7 @@ private data class MusicTrack(val file: File) {
 @Composable
 private fun WearPageTitle(title: String, subtitle: String? = null) {
     Column(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = 7.dp, bottom = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         val titleIcon = when {
@@ -159,21 +159,23 @@ private fun WearPageTitle(title: String, subtitle: String? = null) {
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
             if (titleIcon != null) {
-                WearOutlineIcon(titleIcon, MaterialTheme.colorScheme.primary, Modifier.size(16.dp))
-                Spacer(Modifier.size(6.dp))
+                WearOutlineIcon(titleIcon, MaterialTheme.colorScheme.primary, Modifier.size(14.dp))
+                Spacer(Modifier.size(4.dp))
             }
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleMedium,
+                fontSize = if (title.length > 16) 12.sp else 13.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
             )
         }
         if (!subtitle.isNullOrBlank()) {
             Text(
                 text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
+                fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
             )
@@ -503,7 +505,7 @@ class MainActivity : ComponentActivity() {
                             state = wearListState,
                             modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
                             contentPadding = PaddingValues(
-                                top = (scaffoldPadding.calculateTopPadding() - 16.dp).coerceAtLeast(0.dp),
+                                top = scaffoldPadding.calculateTopPadding() + 8.dp,
                                 bottom = scaffoldPadding.calculateBottomPadding()
                             ),
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -919,10 +921,11 @@ class MainActivity : ComponentActivity() {
                                                         ) {
                                                             Text(
                                                                 playlist.optString("name", "Playlist"),
+                                                                modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE),
                                                                 fontSize = 13.sp,
                                                                 fontWeight = FontWeight.Bold,
                                                                 maxLines = 1,
-                                                                overflow = TextOverflow.Ellipsis
+                                                                overflow = TextOverflow.Clip
                                                             )
                                                             Text(
                                                                 "${playlistTracks.length()} brani",
@@ -943,10 +946,7 @@ class MainActivity : ComponentActivity() {
                                                             Box(Modifier.size(23.dp).clickable { pendingPlaylistDeleteId = playlistId }, contentAlignment = Alignment.Center) {
                                                                 WearOutlineIcon("x", MaterialTheme.colorScheme.error, Modifier.size(17.dp))
                                                             }
-                                                            Box(Modifier.size(23.dp).clickable { expandedPlaylistId = if (isExpanded) null else playlistId }, contentAlignment = Alignment.Center) {
-                                                                WearOutlineIcon(if (isExpanded) "chevron-up" else "chevron-down", MaterialTheme.colorScheme.onSurfaceVariant, Modifier.size(16.dp))
-                                                            }
-                                                        }
+remove duplicate playlist expand control                                                        }
                                                     }
                                                     if (isExpanded) {
                                                         if (playlistTracks.length() == 0) {
@@ -1251,10 +1251,23 @@ class MainActivity : ComponentActivity() {
                     ) {
  
                                     Card(onClick = { playRemoteTrack(track); navigateTo(1) }, modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
+                                        val offlineAvailable = tracks.any {
+                                            canonicalLibraryName(it.name) == canonicalLibraryName(track.name)
+                                        }
+                                        val cachedFile = remoteCacheFile(track)
+                                        val cacheAvailable = !offlineAvailable &&
+                                            track.size > 0L && cachedFile.exists() && cachedFile.length() == track.size
                                         Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                                            WearIconBadge("smartphone", Color(0xFFC5B4FF), Color(0x334E3E91))
+                                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                                WearIconBadge("smartphone", Color(0xFFC5B4FF), Color(0x334E3E91))
+                                                if (offlineAvailable) {
+                                                    WearOutlineIcon("watch", Color(0xFF77E2D2), Modifier.size(13.dp))
+                                                } else if (cacheAvailable) {
+                                                    WearOutlineIcon("clock", Color(0xFFFFCF78), Modifier.size(13.dp))
+                                                }
+                                            }
                                             Column(Modifier.weight(1f).padding(start = 7.dp)) {
-                                                Text(track.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                Text(track.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                                 Text(formatSize(track.size), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
                                             WearOutlineIcon("play", MaterialTheme.colorScheme.primary, Modifier.size(16.dp))
