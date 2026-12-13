@@ -53,6 +53,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.runtime.getValue
@@ -468,7 +470,7 @@ class MainActivity : ComponentActivity() {
                         LaunchedEffect(currentPage) {
                             if (currentPage != 1) wearListState.scrollToItem(0)
                         }
-                        BackHandler(enabled = currentPage != 0) { if (currentPage == 9) navigateTo(12) else goBack() }
+                        BackHandler(enabled = currentPage != 0) { goBack() }
                 LaunchedEffect(currentPage) {
                     if (currentPage == 1) {
                         delay(100)
@@ -559,7 +561,7 @@ class MainActivity : ComponentActivity() {
                                         verticalAlignment = Alignment.CenterVertically) {
                                         WearIconBadge("music", Color(0xFF77E2D2), Color(0x33317E79))
                                         Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                                            Text("BRANI WATCH", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                            Text("MUSICA WATCH", fontSize = 15.sp, fontWeight = FontWeight.Bold)
                                             Text("${tracks.size} brani", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                     }
@@ -580,7 +582,7 @@ class MainActivity : ComponentActivity() {
                                         verticalAlignment = Alignment.CenterVertically) {
                                         WearIconBadge("smartphone", Color(0xFFC5B4FF), Color(0x334E3E91))
                                         Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                                            Text("MUSICA TELEFONO", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                            Text("MUSICA PHONE", fontSize = 15.sp, fontWeight = FontWeight.Bold)
                                             Text("${remoteTracks.size} brani", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                     }
@@ -963,8 +965,12 @@ class MainActivity : ComponentActivity() {
                                                                          .pointerInput(playlistId, index) {
                                                                              var accumulated = 0f
                                                                              var currentIndex = index
+                                                                             val haptic = LocalHapticFeedback.current
                                                                              detectDragGesturesAfterLongPress(
-                                                                                 onDragStart = { draggingPlaylistTrackIndex = currentIndex },
+                                                                                 onDragStart = {
+                                                                                     draggingPlaylistTrackIndex = currentIndex
+                                                                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                                                 },
                                                                                  onDragEnd = { draggingPlaylistTrackIndex = null },
                                                                                  onDragCancel = { draggingPlaylistTrackIndex = null }
                                                                              ) { change, dragAmount ->
@@ -983,9 +989,9 @@ class MainActivity : ComponentActivity() {
                                                                          }
                                                                          .graphicsLayer {
                                                                              val active = draggingPlaylistTrackIndex == index
-                                                                             scaleX = if (active) 1.035f else 1f
-                                                                             scaleY = if (active) 1.035f else 1f
-                                                                             rotationZ = if (active) 1.2f else 0f
+                                                                             scaleX = if (active) 1.075f else 1f
+                                                                             scaleY = if (active) 1.075f else 1f
+                                                                             rotationZ = if (active) 2.4f else 0f
                                                                          },
                                                                     verticalAlignment = Alignment.CenterVertically
                                                                 ) {
@@ -1217,7 +1223,7 @@ class MainActivity : ComponentActivity() {
                             .fillMaxWidth()
                             .transformedHeight(this, transformationSpec)
                     ) {
- WearPageTitle("MUSICA TELEFONO", "I file restano sul telefono") 
+ WearPageTitle("MUSICA PHONE", "I file restano sul telefono") 
                 }
 }
                             item {
@@ -1472,10 +1478,16 @@ class MainActivity : ComponentActivity() {
                             .transformedHeight(this, transformationSpec)
                     ) {
 
-                                Text("Spazio occupato: ${formatSize(temporaryCacheSize)}", fontSize = 12.sp,
-                                    modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1, overflow = TextOverflow.Clip)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    WearOutlineIcon("hard-drive", MaterialTheme.colorScheme.onSurfaceVariant, Modifier.size(19.dp))
+                                    Text(formatSize(temporaryCacheSize), modifier = Modifier.padding(start = 7.dp),
+                                        fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+                                }
                             
                 }
 }
@@ -1635,45 +1647,19 @@ class MainActivity : ComponentActivity() {
                             .transformedHeight(this, transformationSpec)
                     ) {
 
-                                Text("Torna indietro per scegliere: Play, Salva o Annulla.",
-                                    fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    Button(onClick = ::playSelectedTracks, enabled = playlistSelection.isNotEmpty(), modifier = Modifier.weight(1f)) {
+                                        WearOutlineIcon("play", MaterialTheme.colorScheme.onPrimary, Modifier.size(14.dp))
+                                        Spacer(Modifier.size(4.dp)); Text("PLAY", fontSize = 11.sp)
+                                    }
+                                    Button(onClick = ::createPlaylist, enabled = playlistSelection.isNotEmpty(), modifier = Modifier.weight(1f)) {
+                                        WearOutlineIcon("save", MaterialTheme.colorScheme.onPrimary, Modifier.size(14.dp))
+                                        Spacer(Modifier.size(4.dp)); Text("SALVA", fontSize = 11.sp)
+                                    }
+                                }
                             
                 }
 }
-                        }
-                        12 -> LazyColumn(
-                            state = wearListState,
-                            modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
-                            contentPadding = scaffoldPadding,
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            item { WearPageTitle("CONFERMA PLAYLIST", "${playlistSelection.size} brani selezionati") }
-                            item {
-                                Card(onClick = ::playSelectedTracks, modifier = Modifier.fillMaxWidth()) {
-                                    Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        WearIconBadge("play", Color(0xFF72DFFF), Color(0x333A8CCB))
-                                        Text("RIPRODUCI", modifier = Modifier.padding(start = 10.dp), fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                    }
-                                }
-                            }
-                            item {
-                                Card(onClick = ::createPlaylist, modifier = Modifier.fillMaxWidth()) {
-                                    Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        WearIconBadge("save", Color(0xFF8EE6C2), Color(0x33317E65))
-                                        Text("SALVA PLAYLIST", modifier = Modifier.padding(start = 10.dp), fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                    }
-                                }
-                            }
-                            item {
-                                Card(onClick = ::cancelPlaylistDraft, modifier = Modifier.fillMaxWidth()) {
-                                    Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        WearIconBadge("x", Color(0xFFFF9AA8), Color(0x335D2632))
-                                        Text("ANNULLA", modifier = Modifier.padding(start = 10.dp), fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                    }
-                                }
-                            }
                         }
                         else -> LazyColumn(
                             state = wearListState,
