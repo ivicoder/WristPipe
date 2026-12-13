@@ -946,7 +946,7 @@ class MainActivity : ComponentActivity() {
                                                             Box(Modifier.size(23.dp).clickable { pendingPlaylistDeleteId = playlistId }, contentAlignment = Alignment.Center) {
                                                                 WearOutlineIcon("x", MaterialTheme.colorScheme.error, Modifier.size(17.dp))
                                                             }
-remove duplicate playlist expand control                                                        }
+                                                        }
                                                     }
                                                     if (isExpanded) {
                                                         if (playlistTracks.length() == 0) {
