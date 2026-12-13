@@ -489,11 +489,13 @@ class MainActivity : ComponentActivity() {
                             .transformedHeight(this, transformationSpec)
                     ) {
 
-                                Card(modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
-                                    Text(status, modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-                                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 2, overflow = TextOverflow.Ellipsis,
-                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                if (!status.startsWith("Libreria telefono aggiornata")) {
+                                    Card(modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
+                                        Text(status, modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                                            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                    }
                                 }
                             
                 }
