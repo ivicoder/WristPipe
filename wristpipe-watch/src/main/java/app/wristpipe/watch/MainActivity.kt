@@ -1680,17 +1680,10 @@ class MainActivity : ComponentActivity() {
                 }
 }
                         }
-                        12 -> LazyColumn(
-                            state = wearListState,
-                            modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
-                            contentPadding = scaffoldPadding,
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        12 -> Box(
+                            modifier = Modifier.fillMaxSize().padding(scaffoldPadding),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Box(
-                                modifier = Modifier.fillMaxSize().padding(scaffoldPadding),
-                                contentAlignment = Alignment.Center
-                            ) {
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(24.dp)
