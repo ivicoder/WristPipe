@@ -314,7 +314,7 @@ class MainActivity : ComponentActivity() {
                             item {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text("WRISTPIPE", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                                    Text("MUSICA AL POLSO", fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("MUSICA AL POLSO", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                             item {
@@ -323,8 +323,8 @@ class MainActivity : ComponentActivity() {
                                         verticalAlignment = Alignment.CenterVertically) {
                                         Text("▶", fontSize = 18.sp, color = MaterialTheme.colorScheme.primary)
                                         Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                                            Text("LETTORE", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                            Text(selectedTrack?.name ?: "Apri il lettore", fontSize = 8.sp,
+                                            Text("LETTORE", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                            Text(selectedTrack?.name ?: "Apri il lettore", fontSize = 10.sp,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         }
                                     }
@@ -336,8 +336,8 @@ class MainActivity : ComponentActivity() {
                                         verticalAlignment = Alignment.CenterVertically) {
                                         Text("♫", fontSize = 18.sp, color = MaterialTheme.colorScheme.primary)
                                         Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                                            Text("BRANI OFFLINE", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                            Text("${tracks.size} brani sul Watch", fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text("BRANI OFFLINE", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                            Text("${tracks.size} brani sul Watch", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                     }
                                 }
@@ -348,8 +348,8 @@ class MainActivity : ComponentActivity() {
                                         verticalAlignment = Alignment.CenterVertically) {
                                         Text("▣", fontSize = 18.sp, color = MaterialTheme.colorScheme.primary)
                                         Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                                            Text("MUSICA TELEFONO", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                            Text("${remoteTracks.size} brani remoti", fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text("MUSICA TELEFONO", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                            Text("${remoteTracks.size} brani remoti", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                     }
                                 }
@@ -360,8 +360,8 @@ class MainActivity : ComponentActivity() {
                                         verticalAlignment = Alignment.CenterVertically) {
                                         Text("⋯", fontSize = 18.sp, color = MaterialTheme.colorScheme.primary)
                                         Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                                            Text("ALTRO", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                            Text("Manutenzione e spazio sul Watch", fontSize = 8.sp,
+                                            Text("ALTRO", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                            Text("Manutenzione e spazio sul Watch", fontSize = 10.sp,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                         Text("›", fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -369,7 +369,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             item {
-                                Text(status, fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                Text(status, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                             }
                         }
@@ -409,21 +409,21 @@ class MainActivity : ComponentActivity() {
                             ) {
                                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                        Text("WRISTPIPE", modifier = Modifier.weight(1f), fontSize = 9.sp,
+                                        Text("WRISTPIPE", modifier = Modifier.weight(1f), fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold, color = Color(0xFF72DFFF),
                                             textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                     }
                                     Spacer(Modifier.height(3.dp))
                                     Text(selectedTrack?.name ?: remotePlayingName ?: "Scegli un brano",
                                         modifier = Modifier.fillMaxWidth().height(17.dp).basicMarquee(iterations = Int.MAX_VALUE),
-                                        fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                                        fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1,
                                         overflow = TextOverflow.Clip, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                         color = Color.White)
                                     Text(artistName ?: if (selectedTrack != null) (albumName ?: "Artista non indicato")
                                         else if (remotePlayingName != null) "Dal telefono · cache temporanea"
                                         else "La tua musica, sempre con te",
                                         modifier = Modifier.fillMaxWidth().height(12.dp),
-                                        fontSize = 7.sp, color = Color(0xFFC1D9EE), maxLines = 1,
+                                        fontSize = 9.sp, color = Color(0xFFC1D9EE), maxLines = 1,
                                         overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                 }
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center,
@@ -491,16 +491,16 @@ class MainActivity : ComponentActivity() {
                                             SpeakerVolumeIcon(increase = false)
                                         }
                                         Text("$volumePercent%", modifier = Modifier.padding(horizontal = 13.dp),
-                                            fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFD8E9F8))
+                                            fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFD8E9F8))
                                         Box(Modifier.size(32.dp).clip(CircleShape).background(Color(0x553B6E9D))
                                             .clickable { adjustVolume(1) }, contentAlignment = Alignment.Center) {
                                             SpeakerVolumeIcon(increase = true)
                                         }
                                     }
                                     Spacer(Modifier.height(2.dp))
-                                    Text(status.replace("\n", " · "), modifier = Modifier.fillMaxWidth().height(11.dp),
-                                        fontSize = 6.sp, color = Color(0xFF79DFFF), maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                    Text(status.replace("\n", " · "), modifier = Modifier.fillMaxWidth().height(18.dp).basicMarquee(iterations = Int.MAX_VALUE),
+                                        fontSize = 9.sp, color = Color(0xFF79DFFF), maxLines = 1,
+                                        overflow = TextOverflow.Clip, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                 }
                             }
                         }
@@ -511,25 +511,25 @@ class MainActivity : ComponentActivity() {
                             verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             item {
-                                Text("BRANI E PLAYLIST", fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                                Text("BRANI E PLAYLIST", fontSize = 13.sp, fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary)
                             }
                             item {
                                 Card(modifier = Modifier.fillMaxWidth()) {
                                     Column(Modifier.fillMaxWidth().padding(7.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                        Text("NUOVA PLAYLIST", fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                                        Text("NUOVA PLAYLIST", fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                         BasicTextField(value = playlistNameInput, onValueChange = { playlistNameInput = it },
                                             singleLine = true,
-                                            textStyle = androidx.compose.ui.text.TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 9.sp),
+                                            textStyle = androidx.compose.ui.text.TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 11.sp),
                                             decorationBox = { inner ->
-                                                if (playlistNameInput.isBlank()) Text("Nome playlist", fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                if (playlistNameInput.isBlank()) Text("Nome playlist", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                                 inner()
                                             })
                                         Text(if (playlistShuffle) "Ordine casuale" else "Ordine lineare",
                                             modifier = Modifier.clickable { playlistShuffle = !playlistShuffle },
-                                            fontSize = 8.sp, color = MaterialTheme.colorScheme.primary)
+                                            fontSize = 10.sp, color = MaterialTheme.colorScheme.primary)
                                         Button(onClick = { requestRemoteLibrary(); navigateTo(9) }, modifier = Modifier.fillMaxWidth()) {
-                                            Text("SELEZIONA BRANI", fontSize = 8.sp)
+                                            Text("SELEZIONA BRANI", fontSize = 10.sp)
                                         }
                                     }
                                 }
@@ -540,8 +540,8 @@ class MainActivity : ComponentActivity() {
                                         verticalAlignment = Alignment.CenterVertically) {
                                         Text("⌚", fontSize = 15.sp)
                                         Column(Modifier.weight(1f).padding(start = 8.dp)) {
-                                            Text("LIBRERIA WATCH", fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                                            Text("\${tracks.size} brani offline", fontSize = 7.sp,
+                                            Text("LIBRERIA WATCH", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                            Text("\${tracks.size} brani offline", fontSize = 9.sp,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                         Text("›", fontSize = 16.sp, color = MaterialTheme.colorScheme.primary)
@@ -554,8 +554,8 @@ class MainActivity : ComponentActivity() {
                                         verticalAlignment = Alignment.CenterVertically) {
                                         Text("📱", fontSize = 15.sp)
                                         Column(Modifier.weight(1f).padding(start = 8.dp)) {
-                                            Text("LIBRERIA PHONE", fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                                            Text("\${remoteTracks.size} brani sul telefono", fontSize = 7.sp,
+                                            Text("LIBRERIA PHONE", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                            Text("\${remoteTracks.size} brani sul telefono", fontSize = 9.sp,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                         Text("›", fontSize = 16.sp, color = MaterialTheme.colorScheme.primary)
@@ -568,8 +568,8 @@ class MainActivity : ComponentActivity() {
                                         verticalAlignment = Alignment.CenterVertically) {
                                         Text("⇅", fontSize = 15.sp, color = MaterialTheme.colorScheme.primary)
                                         Column(Modifier.weight(1f).padding(start = 8.dp)) {
-                                            Text("TRASFERIMENTI", fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                                            Text("Stato download e buffering", fontSize = 7.sp,
+                                            Text("TRASFERIMENTI", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                            Text("Stato download e buffering", fontSize = 9.sp,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                         Text("›", fontSize = 16.sp, color = MaterialTheme.colorScheme.primary)
@@ -579,33 +579,33 @@ class MainActivity : ComponentActivity() {
                             item {
                                 Card(modifier = Modifier.fillMaxWidth()) {
                                     Column(Modifier.fillMaxWidth().padding(7.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Text("\${playlistSelection.size} selezionati", fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                                        Text("\${playlistSelection.size} selezionati", fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                         Button(onClick = ::playSelectedTracks, enabled = playlistSelection.isNotEmpty(),
-                                            modifier = Modifier.fillMaxWidth()) { Text("▶ RIPRODUCI", fontSize = 8.sp) }
+                                            modifier = Modifier.fillMaxWidth()) { Text("▶ RIPRODUCI", fontSize = 10.sp) }
                                         Button(onClick = ::createPlaylist, enabled = playlistSelection.isNotEmpty(),
-                                            modifier = Modifier.fillMaxWidth()) { Text(if (editingPlaylistId == null) "SALVA PLAYLIST" else "SALVA MODIFICHE", fontSize = 8.sp) }
-                                        Text(playlistStatus, fontSize = 7.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.fillMaxWidth()) { Text(if (editingPlaylistId == null) "SALVA PLAYLIST" else "SALVA MODIFICHE", fontSize = 10.sp) }
+                                        Text(playlistStatus, fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 2, overflow = TextOverflow.Ellipsis)
                                     }
                                 }
                             }
                             if (savedPlaylists.isNotEmpty()) {
-                                item { Text("PLAYLIST SALVATE", fontSize = 8.sp, fontWeight = FontWeight.Bold,
+                                item { Text("PLAYLIST SALVATE", fontSize = 10.sp, fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary) }
                                 items(savedPlaylists, key = { "saved-playlist-" + it.optString("id") }) { playlist ->
                                     Card(onClick = { playSavedPlaylist(playlist) }, modifier = Modifier.fillMaxWidth()) {
                                         Row(Modifier.fillMaxWidth().padding(7.dp), verticalAlignment = Alignment.CenterVertically) {
                                             Column(Modifier.weight(1f)) {
-                                                Text(playlist.optString("name", "Playlist"), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                                                Text(playlist.optString("name", "Playlist"), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                                 val count = playlist.optJSONArray("tracks")?.length() ?: 0
-                                                Text("\$count brani", fontSize = 7.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Text("\$count brani", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
                                             Text("▶", modifier = Modifier.clickable { playSavedPlaylist(playlist) }.padding(horizontal = 4.dp),
-                                                fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+                                                fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
                                             Text("✎", modifier = Modifier.clickable { beginEditSavedPlaylist(playlist) }.padding(horizontal = 5.dp),
-                                                fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+                                                fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
                                             Text("✕", modifier = Modifier.clickable { pendingPlaylistDeleteId = playlist.optString("id") }.padding(horizontal = 4.dp),
-                                                fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
+                                                fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
                                         }
                                     }
                                 }
@@ -613,14 +613,14 @@ class MainActivity : ComponentActivity() {
                                     item {
                                         Card(modifier = Modifier.fillMaxWidth()) {
                                             Column(Modifier.fillMaxWidth().padding(7.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                                Text("Eliminare questa playlist?", fontSize = 8.sp)
+                                                Text("Eliminare questa playlist?", fontSize = 10.sp)
                                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                                     Button(onClick = {
                                                         savedPlaylists.firstOrNull { it.optString("id") == pendingPlaylistDeleteId }?.let { deleteSavedPlaylist(it) }
                                                         pendingPlaylistDeleteId = null
-                                                    }, modifier = Modifier.weight(1f)) { Text("✓", fontSize = 9.sp) }
+                                                    }, modifier = Modifier.weight(1f)) { Text("✓", fontSize = 11.sp) }
                                                     Button(onClick = { pendingPlaylistDeleteId = null },
-                                                        modifier = Modifier.weight(1f)) { Text("✕", fontSize = 9.sp) }
+                                                        modifier = Modifier.weight(1f)) { Text("✕", fontSize = 11.sp) }
                                                 }
                                             }
                                         }
@@ -635,13 +635,13 @@ class MainActivity : ComponentActivity() {
                             verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             item {
-                                Text("BRANI SUL WATCH", fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                                Text("BRANI SUL WATCH", fontSize = 12.sp, fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary)
-                                Text("Tocca un brano per selezionarlo", fontSize = 7.sp,
+                                Text("Tocca un brano per selezionarlo", fontSize = 9.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             if (tracks.isEmpty()) {
-                                item { Text("Nessun brano offline sul Watch.", fontSize = 8.sp,
+                                item { Text("Nessun brano offline sul Watch.", fontSize = 10.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant) }
                             } else {
                                 items(tracks, key = { "playlist-watch-${it.name}" }) { track ->
@@ -654,15 +654,15 @@ class MainActivity : ComponentActivity() {
                                             Text(if (chosen) "☑" else "□", fontSize = 14.sp,
                                                 color = MaterialTheme.colorScheme.primary)
                                             Text(track.name, modifier = Modifier.weight(1f).padding(start = 7.dp),
-                                                fontSize = 8.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                             Text("▶", modifier = Modifier.clickable { playTrack(track); navigateTo(1) }.padding(4.dp),
-                                                fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+                                                fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
                                         }
                                     }
                                 }
                             }
                             item {
-                                Text("\${playlistSelection.size} selezionati", fontSize = 8.sp,
+                                Text("\${playlistSelection.size} selezionati", fontSize = 10.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
@@ -673,13 +673,13 @@ class MainActivity : ComponentActivity() {
                             verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             item {
-                                Text("BRANI SUL TELEFONO", fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                                Text("BRANI SUL TELEFONO", fontSize = 12.sp, fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary)
-                                Text("Tocca un brano per selezionarlo", fontSize = 7.sp,
+                                Text("Tocca un brano per selezionarlo", fontSize = 9.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             if (remoteTracks.isEmpty()) {
-                                item { Text("Nessun brano trovato. Verifica la connessione con il telefono.", fontSize = 8.sp,
+                                item { Text("Nessun brano trovato. Verifica la connessione con il telefono.", fontSize = 10.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant) }
                             } else {
                                 items(remoteTracks, key = { "playlist-phone-${it.id}" }) { track ->
@@ -692,18 +692,18 @@ class MainActivity : ComponentActivity() {
                                             Text(if (chosen) "☑" else "□", fontSize = 14.sp,
                                                 color = MaterialTheme.colorScheme.primary)
                                             Column(Modifier.weight(1f).padding(start = 7.dp)) {
-                                                Text(track.name, fontSize = 8.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                                Text(formatSize(track.size), fontSize = 7.sp,
+                                                Text(track.name, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                Text(formatSize(track.size), fontSize = 9.sp,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
                                             Text("▶", modifier = Modifier.clickable { playRemoteTrack(track); navigateTo(1) }.padding(4.dp),
-                                                fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+                                                fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
                                         }
                                     }
                                 }
                             }
                             item {
-                                Text("\${playlistSelection.size} selezionati", fontSize = 8.sp,
+                                Text("\${playlistSelection.size} selezionati", fontSize = 10.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
@@ -714,14 +714,14 @@ class MainActivity : ComponentActivity() {
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             item {
-                                Text("DOWNLOAD E BUFFERING", fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                                Text("DOWNLOAD E BUFFERING", fontSize = 12.sp, fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary)
                             }
                             item {
                                 Card(modifier = Modifier.fillMaxWidth()) {
                                     Column(Modifier.fillMaxWidth().padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                        Text("STATO ATTUALE", fontSize = 8.sp, fontWeight = FontWeight.Bold,
+                                        Text("STATO ATTUALE", fontSize = 10.sp, fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.primary)
                                         val transferProgress = if (remoteExpectedSize > 0L)
                                             (remoteReceivedBytes.toFloat() / remoteExpectedSize.toFloat()).coerceIn(0f, 1f)
@@ -735,9 +735,9 @@ class MainActivity : ComponentActivity() {
                                         }
                                         if (remoteExpectedSize > 0L) Text(
                                             "${(transferProgress * 100).toInt()}% · ${formatSize(remoteReceivedBytes)} / ${formatSize(remoteExpectedSize)}",
-                                            fontSize = 8.sp, color = MaterialTheme.colorScheme.primary
+                                            fontSize = 10.sp, color = MaterialTheme.colorScheme.primary
                                         )
-                                        Text(status.replace("\n", " · "), fontSize = 9.sp,
+                                        Text(status.replace("\n", " · "), fontSize = 11.sp,
                                             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                             maxLines = 5, overflow = TextOverflow.Ellipsis)
                                     }
@@ -751,13 +751,13 @@ class MainActivity : ComponentActivity() {
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             item {
-                                Text("LISTA PHONE", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                                Text("I file restano sul telefono", fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("LISTA PHONE", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                Text("I file restano sul telefono", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             if (remoteTracks.isEmpty()) {
                                 item {
                                     Card(onClick = { requestRemoteLibrary() }, modifier = Modifier.fillMaxWidth()) {
-                                        Text("Aggiorna libreria remota", modifier = Modifier.fillMaxWidth().padding(10.dp), fontSize = 10.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                        Text("Aggiorna libreria remota", modifier = Modifier.fillMaxWidth().padding(10.dp), fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                     }
                                 }
                             } else {
@@ -766,15 +766,15 @@ class MainActivity : ComponentActivity() {
                                         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                                             Text("▣", fontSize = 16.sp, color = MaterialTheme.colorScheme.primary)
                                             Column(Modifier.weight(1f).padding(start = 7.dp)) {
-                                                Text(track.name, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                                Text(formatSize(track.size), fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Text(track.name, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                Text(formatSize(track.size), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
-                                            Text("▶", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary)
+                                            Text("▶", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
                                         }
                                     }
                                 }
                             }
-                            item { Card(onClick = { requestRemoteLibrary() }, modifier = Modifier.fillMaxWidth()) { Text("AGGIORNA ELENCO", modifier = Modifier.fillMaxWidth().padding(9.dp), fontSize = 9.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center) } }
+                            item { Card(onClick = { requestRemoteLibrary() }, modifier = Modifier.fillMaxWidth()) { Text("AGGIORNA ELENCO", modifier = Modifier.fillMaxWidth().padding(9.dp), fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center) } }
                         }
                         5 -> LazyColumn(
                             modifier = Modifier.fillMaxSize(),
@@ -783,7 +783,7 @@ class MainActivity : ComponentActivity() {
                             verticalArrangement = Arrangement.spacedBy(9.dp)
                         ) {
                             item {
-                                Text("GESTIONE SPAZIO", fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                                Text("GESTIONE SPAZIO", fontSize = 13.sp, fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary)
                             }
                             item {
@@ -792,9 +792,9 @@ class MainActivity : ComponentActivity() {
                                         verticalAlignment = Alignment.CenterVertically) {
                                         Text("◷", fontSize = 20.sp, color = MaterialTheme.colorScheme.primary)
                                         Column(Modifier.weight(1f).padding(start = 9.dp)) {
-                                            Text("CACHE TEMPORANEA", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                            Text("CACHE TEMPORANEA", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                             Text("File temporanei · ${formatSize(temporaryCacheSize)} occupati · Apri elenco",
-                                                fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 maxLines = 2, overflow = TextOverflow.Ellipsis)
                                         }
                                         Text("›", fontSize = 17.sp, color = MaterialTheme.colorScheme.primary)
@@ -807,9 +807,9 @@ class MainActivity : ComponentActivity() {
                                         verticalAlignment = Alignment.CenterVertically) {
                                         Text("⌫", fontSize = 18.sp, color = MaterialTheme.colorScheme.error)
                                         Column(Modifier.weight(1f).padding(start = 9.dp)) {
-                                            Text("SVUOTA CACHE", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                            Text("SVUOTA CACHE", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                             Text("Libera spazio senza eliminare i brani offline",
-                                                fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                         Text("›", fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
@@ -819,13 +819,13 @@ class MainActivity : ComponentActivity() {
                                 item {
                                     Card(modifier = Modifier.fillMaxWidth()) {
                                         Column(Modifier.fillMaxWidth().padding(9.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                            Text("Confermi di svuotare la cache temporanea?", fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+                                            Text("Confermi di svuotare la cache temporanea?", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                                 Button(onClick = ::clearTemporaryCache, modifier = Modifier.weight(1f)) {
-                                                    Text("CONFERMA", fontSize = 8.sp)
+                                                    Text("CONFERMA", fontSize = 10.sp)
                                                 }
                                                 Button(onClick = { showClearCacheConfirmation = false }, modifier = Modifier.weight(1f)) {
-                                                    Text("ANNULLA", fontSize = 8.sp)
+                                                    Text("ANNULLA", fontSize = 10.sp)
                                                 }
                                             }
                                         }
@@ -833,7 +833,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             item {
-                                Text(status, fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                Text(status, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 2, overflow = TextOverflow.Ellipsis,
                                     textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                             }
@@ -845,10 +845,10 @@ class MainActivity : ComponentActivity() {
                             verticalArrangement = Arrangement.spacedBy(7.dp)
                         ) {
                             item {
-                                Text("CACHE TEMPORANEA", fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                                Text("CACHE TEMPORANEA", fontSize = 13.sp, fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary)
                                 Text("I file scadono automaticamente dopo 24 ore",
-                                    fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             val cacheFiles = temporaryCacheFiles()
                             if (cacheFiles.isEmpty()) {
@@ -856,9 +856,9 @@ class MainActivity : ComponentActivity() {
                                     Card(modifier = Modifier.fillMaxWidth()) {
                                         Column(Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                             Text("◷", fontSize = 26.sp, color = MaterialTheme.colorScheme.primary)
-                                            Text("Cache vuota", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                            Text("Cache vuota", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                             Text("I brani riprodotti dal telefono compariranno qui.",
-                                                fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                         }
                                     }
@@ -873,9 +873,9 @@ class MainActivity : ComponentActivity() {
                                         pendingCacheAction = ""
                                     }, modifier = Modifier.fillMaxWidth()) {
                                         Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                            Text(cacheName, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+                                            Text(cacheName, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                                             Text("${formatSize(cacheFile.length())} · scadenza tra $remaining",
-                                                fontSize = 7.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             if (selectedCacheFile == cacheFile) {
                                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End,
                                                     verticalAlignment = Alignment.CenterVertically) {
@@ -897,7 +897,7 @@ class MainActivity : ComponentActivity() {
                                                     verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                                     Text(if (pendingCacheAction == "save") "Salvare questo brano nella libreria offline del Watch?"
                                                         else "Eliminare definitivamente questo file temporaneo?",
-                                                        fontSize = 8.sp, fontWeight = FontWeight.SemiBold,
+                                                        fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
                                                         color = MaterialTheme.colorScheme.onSurface)
                                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp),
                                                         verticalAlignment = Alignment.CenterVertically) {
@@ -927,7 +927,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             item {
-                                Text("Spazio occupato: ${formatSize(temporaryCacheSize)}", fontSize = 8.sp,
+                                Text("Spazio occupato: ${formatSize(temporaryCacheSize)}", fontSize = 10.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
@@ -938,15 +938,15 @@ class MainActivity : ComponentActivity() {
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             item {
-                                Text("SELEZIONA BRANI", fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                                Text("SELEZIONA BRANI", fontSize = 12.sp, fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary)
                                 Text("${playlistSelection.size} selezionati · ${playlistNameInput.ifBlank { "Playlist" }}",
-                                    fontSize = 7.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
-                            item { Text("OFFLINE WATCH", fontSize = 8.sp, fontWeight = FontWeight.Bold) }
+                            item { Text("OFFLINE WATCH", fontSize = 10.sp, fontWeight = FontWeight.Bold) }
                             if (tracks.isEmpty()) {
-                                item { Text("Nessun brano offline.", fontSize = 7.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                item { Text("Nessun brano offline.", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                             } else {
                                 items(tracks, key = { "newpl-watch-${it.name}" }) { track ->
                                     val key = "watch:" + track.name
@@ -955,17 +955,17 @@ class MainActivity : ComponentActivity() {
                                         modifier = Modifier.fillMaxWidth()) {
                                         Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 5.dp),
                                             verticalAlignment = Alignment.CenterVertically) {
-                                            Text(if (chosen) "☑" else "□", fontSize = 12.sp,
+                                            Text(if (chosen) "☑" else "□", fontSize = 13.sp,
                                                 color = MaterialTheme.colorScheme.primary)
                                             Text(track.name, modifier = Modifier.weight(1f).padding(start = 6.dp),
-                                                fontSize = 8.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                         }
                                     }
                                 }
                             }
-                            item { Text("MUSICA PHONE", fontSize = 8.sp, fontWeight = FontWeight.Bold) }
+                            item { Text("MUSICA PHONE", fontSize = 10.sp, fontWeight = FontWeight.Bold) }
                             if (remoteTracks.isEmpty()) {
-                                item { Text("Nessun brano remoto. Controlla la cartella musicale sul Phone.", fontSize = 7.sp,
+                                item { Text("Nessun brano remoto. Controlla la cartella musicale sul Phone.", fontSize = 9.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant) }
                             } else {
                                 items(remoteTracks, key = { "newpl-phone-${it.id}" }) { track ->
@@ -975,11 +975,11 @@ class MainActivity : ComponentActivity() {
                                         modifier = Modifier.fillMaxWidth()) {
                                         Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 5.dp),
                                             verticalAlignment = Alignment.CenterVertically) {
-                                            Text(if (chosen) "☑" else "□", fontSize = 12.sp,
+                                            Text(if (chosen) "☑" else "□", fontSize = 13.sp,
                                                 color = MaterialTheme.colorScheme.primary)
                                             Column(Modifier.weight(1f).padding(start = 6.dp)) {
-                                                Text(track.name, fontSize = 8.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                                Text(formatSize(track.size), fontSize = 7.sp,
+                                                Text(track.name, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                Text(formatSize(track.size), fontSize = 9.sp,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
                                         }
@@ -989,11 +989,11 @@ class MainActivity : ComponentActivity() {
                             item {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                     Button(onClick = ::createPlaylist, enabled = playlistSelection.isNotEmpty(),
-                                        modifier = Modifier.weight(1f)) { Text("SALVA", fontSize = 8.sp) }
+                                        modifier = Modifier.weight(1f)) { Text("SALVA", fontSize = 10.sp) }
                                     Button(onClick = ::playSelectedTracks, enabled = playlistSelection.isNotEmpty(),
-                                        modifier = Modifier.weight(1f)) { Text("▶ PLAY", fontSize = 8.sp) }
+                                        modifier = Modifier.weight(1f)) { Text("▶ PLAY", fontSize = 10.sp) }
                                 }
-                                Text(playlistStatus, fontSize = 7.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                Text(playlistStatus, fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
                         }
@@ -1004,15 +1004,15 @@ class MainActivity : ComponentActivity() {
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             item {
-                                Text("LISTA WATCH · ${tracks.size}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                Text("LISTA WATCH · ${tracks.size}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                             }
                             if (tracks.isEmpty()) {
                                 item {
                                     Card(modifier = Modifier.fillMaxWidth()) {
                                         Column(Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                             Text("♫", fontSize = 27.sp, color = MaterialTheme.colorScheme.primary)
-                                            Text("Libreria vuota", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                            Text("Invia un MP3 dal telefono", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text("Libreria vuota", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                            Text("Invia un MP3 dal telefono", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                     }
                                 }
@@ -1022,10 +1022,10 @@ class MainActivity : ComponentActivity() {
                                         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                                             Text(if (playingName == track.name && isPlaying) "♫" else "♪", fontSize = 17.sp, color = MaterialTheme.colorScheme.primary)
                                             Column(Modifier.weight(1f).padding(start = 7.dp)) {
-                                                Text(track.name, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                                Text(formatSize(track.size), fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Text(track.name, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                Text(formatSize(track.size), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
-                                            Button(onClick = { selectedTrack = track; pendingDelete = track }) { Text("⋮", fontSize = 11.sp) }
+                                            Button(onClick = { selectedTrack = track; pendingDelete = track }) { Text("⋮", fontSize = 12.sp) }
                                         }
                                     }
                                 }
@@ -1035,11 +1035,11 @@ class MainActivity : ComponentActivity() {
                                 item(key = "delete-${track.name}") {
                                     Card(modifier = Modifier.fillMaxWidth()) {
                                         Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                            Text("ELIMINARE IL BRANO?", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
-                                            Text(track.name, fontSize = 9.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                            Text("ELIMINARE IL BRANO?", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
+                                            Text(track.name, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                                Button(onClick = { deleteTrack(track) }, modifier = Modifier.weight(1f)) { Text("Elimina", fontSize = 9.sp) }
-                                                Button(onClick = { pendingDelete = null; selectedTrack = null }, modifier = Modifier.weight(1f)) { Text("Annulla", fontSize = 9.sp) }
+                                                Button(onClick = { deleteTrack(track) }, modifier = Modifier.weight(1f)) { Text("Elimina", fontSize = 11.sp) }
+                                                Button(onClick = { pendingDelete = null; selectedTrack = null }, modifier = Modifier.weight(1f)) { Text("Annulla", fontSize = 11.sp) }
                                             }
                                         }
                                     }
@@ -1049,18 +1049,18 @@ class MainActivity : ComponentActivity() {
                                 item(key = "incoming-${incoming.id}") {
                                     Card(modifier = Modifier.fillMaxWidth()) {
                                         Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                            Text("MP3 IN ARRIVO", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                                            Text(incoming.name, fontSize = 9.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                            Text("MP3 IN ARRIVO", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                            Text(incoming.name, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                                Button(onClick = { acceptOffer(incoming) }, modifier = Modifier.weight(1f)) { Text("Accetta", fontSize = 9.sp) }
-                                                Button(onClick = { rejectOffer(incoming) }, modifier = Modifier.weight(1f)) { Text("Rifiuta", fontSize = 9.sp) }
+                                                Button(onClick = { acceptOffer(incoming) }, modifier = Modifier.weight(1f)) { Text("Accetta", fontSize = 11.sp) }
+                                                Button(onClick = { rejectOffer(incoming) }, modifier = Modifier.weight(1f)) { Text("Rifiuta", fontSize = 11.sp) }
                                             }
                                         }
                                     }
                                 }
                             }
                             item {
-                                Text(status, modifier = Modifier.padding(6.dp), fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                Text(status, modifier = Modifier.padding(6.dp), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 3, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                             }
                         }
