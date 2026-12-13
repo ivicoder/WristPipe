@@ -787,7 +787,8 @@ class MainActivity : ComponentActivity() {
                 }
 }
                                 items(savedPlaylists, key = { "saved-playlist-" + it.optString("id") }) {
-                    val itemTransformation = SurfaceTransformation(transformationSpec) playlist -> 
+                    playlist ->
+                    val itemTransformation = SurfaceTransformation(transformationSpec) 
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
@@ -875,7 +876,8 @@ class MainActivity : ComponentActivity() {
 }
                             } else {
                                 items(tracks, key = { "playlist-watch-${it.name}" }) {
-                    val itemTransformation = SurfaceTransformation(transformationSpec) track -> 
+                    track ->
+                    val itemTransformation = SurfaceTransformation(transformationSpec) 
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
@@ -949,7 +951,8 @@ class MainActivity : ComponentActivity() {
 }
                             } else {
                                 items(remoteTracks, key = { "playlist-phone-${it.id}" }) {
-                    val itemTransformation = SurfaceTransformation(transformationSpec) track -> 
+                    track ->
+                    val itemTransformation = SurfaceTransformation(transformationSpec) 
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
@@ -1084,7 +1087,8 @@ class MainActivity : ComponentActivity() {
 }
                             } else {
                                 items(remoteTracks, key = { "remote-" + it.id }) {
-                    val itemTransformation = SurfaceTransformation(transformationSpec) track -> 
+                    track ->
+                    val itemTransformation = SurfaceTransformation(transformationSpec) 
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
@@ -1271,7 +1275,8 @@ class MainActivity : ComponentActivity() {
 }
                             } else {
                                 items(cacheFiles, key = { it.name }) {
-                    val itemTransformation = SurfaceTransformation(transformationSpec) cacheFile -> 
+                    cacheFile ->
+                    val itemTransformation = SurfaceTransformation(transformationSpec) 
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
@@ -1400,7 +1405,8 @@ class MainActivity : ComponentActivity() {
 }
                             } else {
                                 items(tracks, key = { "newpl-watch-${it.name}" }) {
-                    val itemTransformation = SurfaceTransformation(transformationSpec) track -> 
+                    track ->
+                    val itemTransformation = SurfaceTransformation(transformationSpec) 
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
@@ -1450,7 +1456,8 @@ class MainActivity : ComponentActivity() {
 }
                             } else {
                                 items(remoteTracks, key = { "newpl-phone-${it.id}" }) {
-                    val itemTransformation = SurfaceTransformation(transformationSpec) track -> 
+                    track ->
+                    val itemTransformation = SurfaceTransformation(transformationSpec) 
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
@@ -1538,7 +1545,8 @@ class MainActivity : ComponentActivity() {
 }
                             } else {
                                 items(tracks, key = { it.name }) {
-                    val itemTransformation = SurfaceTransformation(transformationSpec) track -> 
+                    track ->
+                    val itemTransformation = SurfaceTransformation(transformationSpec) 
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
