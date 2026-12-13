@@ -291,12 +291,13 @@ class MainActivity : ComponentActivity() {
                                         val haptic = LocalHapticFeedback.current
                                         Row(
                                             Modifier.fillMaxWidth()
-                                                .pointerInput(index, playlistSelectionOrder.size) {
+                                                .pointerInput(choice.key) {
                                                     var accumulated = 0f
-                                                    var currentIndex = index
+                                                    var currentIndex = -1
                                                     detectDragGesturesAfterLongPress(
                                                         onDragStart = {
-                                                            draggingSelectionIndex = currentIndex
+                                                            currentIndex = playlistSelectionOrder.indexOfFirst { it.key == choice.key }
+                                                            draggingSelectionIndex = currentIndex.takeIf { it >= 0 }
                                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                         },
                                                         onDragEnd = { draggingSelectionIndex = null },
