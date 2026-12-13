@@ -134,7 +134,6 @@ private data class MusicTrack(val file: File) {
 
 @Composable
 private fun WearPageTitle(title: String, subtitle: String? = null) {
-    val transformationSpec = rememberTransformationSpec()
     ListHeader(
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -380,6 +379,7 @@ class MainActivity : ComponentActivity() {
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             item {
+                    val itemTransformation = SurfaceTransformation(transformationSpec)
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
@@ -390,6 +390,7 @@ class MainActivity : ComponentActivity() {
                 }
 }
                             item {
+                    val itemTransformation = SurfaceTransformation(transformationSpec)
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
@@ -397,7 +398,7 @@ class MainActivity : ComponentActivity() {
                             .transformedHeight(this, transformationSpec)
                     ) {
 
-                                Card(onClick = { navigateTo(1) }, modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) {
+                                Card(onClick = { navigateTo(1) }, modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
                                     Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp),
                                         verticalAlignment = Alignment.CenterVertically) {
                                         WearIconBadge("▶", Color(0xFF72DFFF), Color(0x333A8CCB))
@@ -412,6 +413,7 @@ class MainActivity : ComponentActivity() {
                 }
 }
                             item {
+                    val itemTransformation = SurfaceTransformation(transformationSpec)
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
@@ -419,7 +421,7 @@ class MainActivity : ComponentActivity() {
                             .transformedHeight(this, transformationSpec)
                     ) {
 
-                                Card(onClick = { navigateTo(2); refreshLibrary() }, modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) {
+                                Card(onClick = { navigateTo(2); refreshLibrary() }, modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
                                     Row(Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically) {
                                         WearIconBadge("♫", Color(0xFF77E2D2), Color(0x33317E79))
@@ -433,6 +435,7 @@ class MainActivity : ComponentActivity() {
                 }
 }
                             item {
+                    val itemTransformation = SurfaceTransformation(transformationSpec)
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
@@ -440,7 +443,7 @@ class MainActivity : ComponentActivity() {
                             .transformedHeight(this, transformationSpec)
                     ) {
 
-                                Card(onClick = { navigateTo(3); requestRemoteLibrary() }, modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) {
+                                Card(onClick = { navigateTo(3); requestRemoteLibrary() }, modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
                                     Row(Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically) {
                                         WearIconBadge("▣", Color(0xFFC5B4FF), Color(0x334E3E91))
@@ -454,6 +457,7 @@ class MainActivity : ComponentActivity() {
                 }
 }
                             item {
+                    val itemTransformation = SurfaceTransformation(transformationSpec)
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
@@ -461,7 +465,7 @@ class MainActivity : ComponentActivity() {
                             .transformedHeight(this, transformationSpec)
                     ) {
 
-                                Card(onClick = { navigateTo(5); refreshTemporaryCacheInfo() }, modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) {
+                                Card(onClick = { navigateTo(5); refreshTemporaryCacheInfo() }, modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
                                     Row(Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically) {
                                         WearIconBadge("⋯", Color(0xFFD4DDF2), Color(0x33475A78))
@@ -477,6 +481,7 @@ class MainActivity : ComponentActivity() {
                 }
 }
                             item {
+                    val itemTransformation = SurfaceTransformation(transformationSpec)
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
@@ -484,7 +489,7 @@ class MainActivity : ComponentActivity() {
                             .transformedHeight(this, transformationSpec)
                     ) {
 
-                                Card(modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) {
+                                Card(modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
                                     Text(status, modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
                                         fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -633,6 +638,7 @@ class MainActivity : ComponentActivity() {
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             item {
+                    val itemTransformation = SurfaceTransformation(transformationSpec)
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
@@ -643,6 +649,7 @@ class MainActivity : ComponentActivity() {
                 }
 }
                             item {
+                    val itemTransformation = SurfaceTransformation(transformationSpec)
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
@@ -650,7 +657,7 @@ class MainActivity : ComponentActivity() {
                             .transformedHeight(this, transformationSpec)
                     ) {
 
-                                Card(modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) {
+                                Card(modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
                                     Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                         Text("NUOVA PLAYLIST", fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                         BasicTextField(value = playlistNameInput, onValueChange = { playlistNameInput = it },
@@ -672,6 +679,7 @@ class MainActivity : ComponentActivity() {
                 }
 }
                             item {
+                    val itemTransformation = SurfaceTransformation(transformationSpec)
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
@@ -679,7 +687,7 @@ class MainActivity : ComponentActivity() {
                             .transformedHeight(this, transformationSpec)
                     ) {
 
-                                Card(onClick = { refreshLibrary(); navigateTo(6) }, modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) {
+                                Card(onClick = { refreshLibrary(); navigateTo(6) }, modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
                                     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
                                         verticalAlignment = Alignment.CenterVertically) {
                                         WearIconBadge("⌚", Color(0xFF72DFFF), Color(0x333A8CCB))
@@ -695,6 +703,7 @@ class MainActivity : ComponentActivity() {
                 }
 }
                             item {
+                    val itemTransformation = SurfaceTransformation(transformationSpec)
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
@@ -702,7 +711,7 @@ class MainActivity : ComponentActivity() {
                             .transformedHeight(this, transformationSpec)
                     ) {
 
-                                Card(onClick = { requestRemoteLibrary(); navigateTo(7) }, modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) {
+                                Card(onClick = { requestRemoteLibrary(); navigateTo(7) }, modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
                                     Row(Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 7.dp),
                                         verticalAlignment = Alignment.CenterVertically) {
                                         WearIconBadge("▣", Color(0xFFC5B4FF), Color(0x334E3E91))
@@ -718,6 +727,7 @@ class MainActivity : ComponentActivity() {
                 }
 }
                             item {
+                    val itemTransformation = SurfaceTransformation(transformationSpec)
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
@@ -725,7 +735,7 @@ class MainActivity : ComponentActivity() {
                             .transformedHeight(this, transformationSpec)
                     ) {
 
-                                Card(onClick = { navigateTo(8) }, modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) {
+                                Card(onClick = { navigateTo(8) }, modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
                                     Row(Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 7.dp),
                                         verticalAlignment = Alignment.CenterVertically) {
                                         WearIconBadge("⇅", Color(0xFF77E2D2), Color(0x33317E79))
@@ -741,6 +751,7 @@ class MainActivity : ComponentActivity() {
                 }
 }
                             item {
+                    val itemTransformation = SurfaceTransformation(transformationSpec)
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
@@ -748,7 +759,7 @@ class MainActivity : ComponentActivity() {
                             .transformedHeight(this, transformationSpec)
                     ) {
 
-                                Card(modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) {
+                                Card(modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
                                     Column(Modifier.fillMaxWidth().padding(7.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Text("\${playlistSelection.size} selezionati", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                         Button(onClick = ::playSelectedTracks, enabled = playlistSelection.isNotEmpty(),
@@ -764,6 +775,7 @@ class MainActivity : ComponentActivity() {
 }
                             if (savedPlaylists.isNotEmpty()) {
                                 item {
+                    val itemTransformation = SurfaceTransformation(transformationSpec)
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
@@ -774,7 +786,8 @@ class MainActivity : ComponentActivity() {
                                     color = MaterialTheme.colorScheme.primary) 
                 }
 }
-                                items(savedPlaylists, key = { "saved-playlist-" + it.optString("id") }) { playlist -> 
+                                items(savedPlaylists, key = { "saved-playlist-" + it.optString("id") }) {
+                    val itemTransformation = SurfaceTransformation(transformationSpec) playlist -> 
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
@@ -782,7 +795,7 @@ class MainActivity : ComponentActivity() {
                             .transformedHeight(this, transformationSpec)
                     ) {
  
-                                    Card(onClick = { playSavedPlaylist(playlist) }, modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) {
+                                    Card(onClick = { playSavedPlaylist(playlist) }, modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
                                         Row(Modifier.fillMaxWidth().padding(9.dp), verticalAlignment = Alignment.CenterVertically) {
                                             Column(Modifier.weight(1f)) {
                                                 Text(playlist.optString("name", "Playlist"), fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -802,6 +815,7 @@ class MainActivity : ComponentActivity() {
 }
                                 if (pendingPlaylistDeleteId != null) {
                                     item {
+                    val itemTransformation = SurfaceTransformation(transformationSpec)
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
@@ -809,7 +823,7 @@ class MainActivity : ComponentActivity() {
                             .transformedHeight(this, transformationSpec)
                     ) {
 
-                                        Card(modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) {
+                                        Card(modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
                                             Column(Modifier.fillMaxWidth().padding(7.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                                 Text("Eliminare questa playlist?", fontSize = 12.sp)
                                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -836,6 +850,7 @@ class MainActivity : ComponentActivity() {
                             verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             item {
+                    val itemTransformation = SurfaceTransformation(transformationSpec)
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
@@ -847,6 +862,7 @@ class MainActivity : ComponentActivity() {
 }
                             if (tracks.isEmpty()) {
                                 item {
+                    val itemTransformation = SurfaceTransformation(transformationSpec)
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
@@ -858,7 +874,8 @@ class MainActivity : ComponentActivity() {
                 }
 }
                             } else {
-                                items(tracks, key = { "playlist-watch-${it.name}" }) { track -> 
+                                items(tracks, key = { "playlist-watch-${it.name}" }) {
+                    val itemTransformation = SurfaceTransformation(transformationSpec) track -> 
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
@@ -870,7 +887,7 @@ class MainActivity : ComponentActivity() {
                                     val chosen = playlistSelection.contains(key)
                                     Card(onClick = {
                                         playlistSelection = if (chosen) playlistSelection - key else playlistSelection + key
-                                    }, modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) {
+                                    }, modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
                                         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                             Text(if (chosen) "☑" else "□", fontSize = 16.sp,
                                                 color = MaterialTheme.colorScheme.primary)
@@ -885,6 +902,7 @@ class MainActivity : ComponentActivity() {
 }
                             }
                             item {
+                    val itemTransformation = SurfaceTransformation(transformationSpec)
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
@@ -906,6 +924,7 @@ class MainActivity : ComponentActivity() {
                             verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             item {
+                    val itemTransformation = SurfaceTransformation(transformationSpec)
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
@@ -917,6 +936,7 @@ class MainActivity : ComponentActivity() {
 }
                             if (remoteTracks.isEmpty()) {
                                 item {
+                    val itemTransformation = SurfaceTransformation(transformationSpec)
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
@@ -928,7 +948,8 @@ class MainActivity : ComponentActivity() {
                 }
 }
                             } else {
-                                items(remoteTracks, key = { "playlist-phone-${it.id}" }) { track -> 
+                                items(remoteTracks, key = { "playlist-phone-${it.id}" }) {
+                    val itemTransformation = SurfaceTransformation(transformationSpec) track -> 
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
@@ -940,7 +961,7 @@ class MainActivity : ComponentActivity() {
                                     val chosen = playlistSelection.contains(key)
                                     Card(onClick = {
                                         playlistSelection = if (chosen) playlistSelection - key else playlistSelection + key
-                                    }, modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) {
+                                    }, modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
                                         Row(Modifier.fillMaxWidth().padding(7.dp), verticalAlignment = Alignment.CenterVertically) {
                                             Text(if (chosen) "☑" else "□", fontSize = 16.sp,
                                                 color = MaterialTheme.colorScheme.primary)
@@ -958,6 +979,7 @@ class MainActivity : ComponentActivity() {
 }
                             }
                             item {
+                    val itemTransformation = SurfaceTransformation(transformationSpec)
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
@@ -979,6 +1001,7 @@ class MainActivity : ComponentActivity() {
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             item {
+                    val itemTransformation = SurfaceTransformation(transformationSpec)
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
@@ -989,6 +1012,7 @@ class MainActivity : ComponentActivity() {
                 }
 }
                             item {
+                    val itemTransformation = SurfaceTransformation(transformationSpec)
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
@@ -996,7 +1020,7 @@ class MainActivity : ComponentActivity() {
                             .transformedHeight(this, transformationSpec)
                     ) {
 
-                                Card(modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) {
+                                Card(modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
                                     Column(Modifier.fillMaxWidth().padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                         Text("STATO ATTUALE", fontSize = 12.sp, fontWeight = FontWeight.Bold,
@@ -1032,6 +1056,7 @@ class MainActivity : ComponentActivity() {
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             item {
+                    val itemTransformation = SurfaceTransformation(transformationSpec)
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
@@ -1043,6 +1068,7 @@ class MainActivity : ComponentActivity() {
 }
                             if (remoteTracks.isEmpty()) {
                                 item {
+                    val itemTransformation = SurfaceTransformation(transformationSpec)
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
@@ -1050,14 +1076,15 @@ class MainActivity : ComponentActivity() {
                             .transformedHeight(this, transformationSpec)
                     ) {
 
-                                    Card(onClick = { requestRemoteLibrary() }, modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) {
+                                    Card(onClick = { requestRemoteLibrary() }, modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
                                         Text("Aggiorna libreria remota", modifier = Modifier.fillMaxWidth().padding(10.dp), fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                     }
                                 
                 }
 }
                             } else {
-                                items(remoteTracks, key = { "remote-" + it.id }) { track -> 
+                                items(remoteTracks, key = { "remote-" + it.id }) {
+                    val itemTransformation = SurfaceTransformation(transformationSpec) track -> 
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
@@ -1065,7 +1092,7 @@ class MainActivity : ComponentActivity() {
                             .transformedHeight(this, transformationSpec)
                     ) {
  
-                                    Card(onClick = { playRemoteTrack(track); navigateTo(1) }, modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) {
+                                    Card(onClick = { playRemoteTrack(track); navigateTo(1) }, modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
                                         Row(Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                                             WearIconBadge("▣", Color(0xFFC5B4FF), Color(0x334E3E91))
                                             Column(Modifier.weight(1f).padding(start = 7.dp)) {
@@ -1080,13 +1107,14 @@ class MainActivity : ComponentActivity() {
 }
                             }
                             item {
+                    val itemTransformation = SurfaceTransformation(transformationSpec)
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
                             .fillMaxWidth()
                             .transformedHeight(this, transformationSpec)
                     ) {
- Card(onClick = { requestRemoteLibrary() }, modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) { Text("AGGIORNA ELENCO", modifier = Modifier.fillMaxWidth().padding(9.dp), fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center) } 
+ Card(onClick = { requestRemoteLibrary() }, modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) { Text("AGGIORNA ELENCO", modifier = Modifier.fillMaxWidth().padding(9.dp), fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center) } 
                 }
 }
                         }
@@ -1098,6 +1126,7 @@ class MainActivity : ComponentActivity() {
                             verticalArrangement = Arrangement.spacedBy(9.dp)
                         ) {
                             item {
+                    val itemTransformation = SurfaceTransformation(transformationSpec)
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
@@ -1108,6 +1137,7 @@ class MainActivity : ComponentActivity() {
                 }
 }
                             item {
+                    val itemTransformation = SurfaceTransformation(transformationSpec)
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
@@ -1115,7 +1145,7 @@ class MainActivity : ComponentActivity() {
                             .transformedHeight(this, transformationSpec)
                     ) {
 
-                                Card(onClick = { refreshTemporaryCacheInfo(); navigateTo(10) }, modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) {
+                                Card(onClick = { refreshTemporaryCacheInfo(); navigateTo(10) }, modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
                                     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
                                         verticalAlignment = Alignment.CenterVertically) {
                                         WearIconBadge("◷", Color(0xFFFFCF78), Color(0x335E4B26))
@@ -1132,6 +1162,7 @@ class MainActivity : ComponentActivity() {
                 }
 }
                             item {
+                    val itemTransformation = SurfaceTransformation(transformationSpec)
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
@@ -1139,7 +1170,7 @@ class MainActivity : ComponentActivity() {
                             .transformedHeight(this, transformationSpec)
                     ) {
 
-                                Card(onClick = { showClearCacheConfirmation = true }, modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) {
+                                Card(onClick = { showClearCacheConfirmation = true }, modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
                                     Row(Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 10.dp),
                                         verticalAlignment = Alignment.CenterVertically) {
                                         WearIconBadge("⌫", Color(0xFFFF9AA8), Color(0x335D2632))
@@ -1156,6 +1187,7 @@ class MainActivity : ComponentActivity() {
 }
                             if (showClearCacheConfirmation) {
                                 item {
+                    val itemTransformation = SurfaceTransformation(transformationSpec)
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
@@ -1163,7 +1195,7 @@ class MainActivity : ComponentActivity() {
                             .transformedHeight(this, transformationSpec)
                     ) {
 
-                                    Card(modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) {
+                                    Card(modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
                                         Column(Modifier.fillMaxWidth().padding(9.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                             Text("Confermi di svuotare la cache temporanea?", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1181,6 +1213,7 @@ class MainActivity : ComponentActivity() {
 }
                             }
                             item {
+                    val itemTransformation = SurfaceTransformation(transformationSpec)
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
@@ -1203,6 +1236,7 @@ class MainActivity : ComponentActivity() {
                             verticalArrangement = Arrangement.spacedBy(7.dp)
                         ) {
                             item {
+                    val itemTransformation = SurfaceTransformation(transformationSpec)
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
@@ -1215,6 +1249,7 @@ class MainActivity : ComponentActivity() {
                             val cacheFiles = temporaryCacheFiles()
                             if (cacheFiles.isEmpty()) {
                                 item {
+                    val itemTransformation = SurfaceTransformation(transformationSpec)
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
@@ -1222,7 +1257,7 @@ class MainActivity : ComponentActivity() {
                             .transformedHeight(this, transformationSpec)
                     ) {
 
-                                    Card(modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) {
+                                    Card(modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
                                         Column(Modifier.fillMaxWidth().padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                             Text("◷", fontSize = 26.sp, color = MaterialTheme.colorScheme.primary)
                                             Text("Cache vuota", fontSize = 14.sp, fontWeight = FontWeight.Bold)
@@ -1235,7 +1270,8 @@ class MainActivity : ComponentActivity() {
                 }
 }
                             } else {
-                                items(cacheFiles, key = { it.name }) { cacheFile -> 
+                                items(cacheFiles, key = { it.name }) {
+                    val itemTransformation = SurfaceTransformation(transformationSpec) cacheFile -> 
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
@@ -1249,7 +1285,7 @@ class MainActivity : ComponentActivity() {
                                         selectedCacheFile = if (selectedCacheFile == cacheFile) null else cacheFile
                                         pendingCacheActionFile = null
                                         pendingCacheAction = ""
-                                    }, modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) {
+                                    }, modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
                                         Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                             Text(cacheName, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                                             Text("${formatSize(cacheFile.length())} · scadenza tra $remaining",
@@ -1307,6 +1343,7 @@ class MainActivity : ComponentActivity() {
 }
                             }
                             item {
+                    val itemTransformation = SurfaceTransformation(transformationSpec)
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
@@ -1328,6 +1365,7 @@ class MainActivity : ComponentActivity() {
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             item {
+                    val itemTransformation = SurfaceTransformation(transformationSpec)
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
@@ -1338,6 +1376,7 @@ class MainActivity : ComponentActivity() {
                 }
 }
                             item {
+                    val itemTransformation = SurfaceTransformation(transformationSpec)
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
@@ -1349,6 +1388,7 @@ class MainActivity : ComponentActivity() {
 }
                             if (tracks.isEmpty()) {
                                 item {
+                    val itemTransformation = SurfaceTransformation(transformationSpec)
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
@@ -1359,7 +1399,8 @@ class MainActivity : ComponentActivity() {
                 }
 }
                             } else {
-                                items(tracks, key = { "newpl-watch-${it.name}" }) { track -> 
+                                items(tracks, key = { "newpl-watch-${it.name}" }) {
+                    val itemTransformation = SurfaceTransformation(transformationSpec) track -> 
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
@@ -1370,7 +1411,7 @@ class MainActivity : ComponentActivity() {
                                     val key = "watch:" + track.name
                                     val chosen = playlistSelection.contains(key)
                                     Card(onClick = { playlistSelection = if (chosen) playlistSelection - key else playlistSelection + key },
-                                        modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) {
+                                        modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
                                         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
                                             verticalAlignment = Alignment.CenterVertically) {
                                             Text(if (chosen) "☑" else "□", fontSize = 16.sp,
@@ -1384,6 +1425,7 @@ class MainActivity : ComponentActivity() {
 }
                             }
                             item {
+                    val itemTransformation = SurfaceTransformation(transformationSpec)
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
@@ -1395,6 +1437,7 @@ class MainActivity : ComponentActivity() {
 }
                             if (remoteTracks.isEmpty()) {
                                 item {
+                    val itemTransformation = SurfaceTransformation(transformationSpec)
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
@@ -1406,7 +1449,8 @@ class MainActivity : ComponentActivity() {
                 }
 }
                             } else {
-                                items(remoteTracks, key = { "newpl-phone-${it.id}" }) { track -> 
+                                items(remoteTracks, key = { "newpl-phone-${it.id}" }) {
+                    val itemTransformation = SurfaceTransformation(transformationSpec) track -> 
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
@@ -1417,7 +1461,7 @@ class MainActivity : ComponentActivity() {
                                     val key = "phone:" + track.id
                                     val chosen = playlistSelection.contains(key)
                                     Card(onClick = { playlistSelection = if (chosen) playlistSelection - key else playlistSelection + key },
-                                        modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) {
+                                        modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
                                         Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 5.dp),
                                             verticalAlignment = Alignment.CenterVertically) {
                                             Text(if (chosen) "☑" else "□", fontSize = 15.sp,
@@ -1434,6 +1478,7 @@ class MainActivity : ComponentActivity() {
 }
                             }
                             item {
+                    val itemTransformation = SurfaceTransformation(transformationSpec)
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
@@ -1461,6 +1506,7 @@ class MainActivity : ComponentActivity() {
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             item {
+                    val itemTransformation = SurfaceTransformation(transformationSpec)
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
@@ -1472,6 +1518,7 @@ class MainActivity : ComponentActivity() {
 }
                             if (tracks.isEmpty()) {
                                 item {
+                    val itemTransformation = SurfaceTransformation(transformationSpec)
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
@@ -1479,7 +1526,7 @@ class MainActivity : ComponentActivity() {
                             .transformedHeight(this, transformationSpec)
                     ) {
 
-                                    Card(modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) {
+                                    Card(modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
                                         Column(Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                             Text("♫", fontSize = 27.sp, color = MaterialTheme.colorScheme.primary)
                                             Text("Libreria vuota", fontSize = 16.sp, fontWeight = FontWeight.Bold)
@@ -1490,7 +1537,8 @@ class MainActivity : ComponentActivity() {
                 }
 }
                             } else {
-                                items(tracks, key = { it.name }) { track -> 
+                                items(tracks, key = { it.name }) {
+                    val itemTransformation = SurfaceTransformation(transformationSpec) track -> 
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
@@ -1498,7 +1546,7 @@ class MainActivity : ComponentActivity() {
                             .transformedHeight(this, transformationSpec)
                     ) {
  
-                                    Card(onClick = { playTrack(track); navigateTo(1) }, modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) {
+                                    Card(onClick = { playTrack(track); navigateTo(1) }, modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
                                         Row(Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                                             Text(if (playingName == track.name && isPlaying) "♫" else "♪", fontSize = 17.sp, color = MaterialTheme.colorScheme.primary)
                                             Column(Modifier.weight(1f).padding(start = 7.dp)) {
@@ -1515,6 +1563,7 @@ class MainActivity : ComponentActivity() {
                             if (pendingDelete != null) {
                                 val track = pendingDelete!!
                                 item(key = "delete-${track.name}") {
+                    val itemTransformation = SurfaceTransformation(transformationSpec)
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
@@ -1522,7 +1571,7 @@ class MainActivity : ComponentActivity() {
                             .transformedHeight(this, transformationSpec)
                     ) {
 
-                                    Card(modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) {
+                                    Card(modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
                                         Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                             Text("ELIMINARE IL BRANO?", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
                                             Text(track.name, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -1538,6 +1587,7 @@ class MainActivity : ComponentActivity() {
                             }
                             offer?.let { incoming ->
                                 item(key = "incoming-${incoming.id}") {
+                    val itemTransformation = SurfaceTransformation(transformationSpec)
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
@@ -1545,7 +1595,7 @@ class MainActivity : ComponentActivity() {
                             .transformedHeight(this, transformationSpec)
                     ) {
 
-                                    Card(modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) {
+                                    Card(modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
                                         Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                             Text("MP3 IN ARRIVO", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                                             Text(incoming.name, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -1560,6 +1610,7 @@ class MainActivity : ComponentActivity() {
 }
                             }
                             item {
+                    val itemTransformation = SurfaceTransformation(transformationSpec)
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
