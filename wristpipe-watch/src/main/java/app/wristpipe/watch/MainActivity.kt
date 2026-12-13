@@ -274,6 +274,21 @@ private fun WearIconBadge(glyph: String, tint: Color, container: Color) {
     }
 }
 
+@Composable
+private fun WearStatusIcon(status: String) {
+    val normalized = status.lowercase()
+    val icon = when {
+        normalized.contains("ricolleg") || normalized.contains("riprendo") || normalized.contains("tentativ") -> "refresh-cw"
+        normalized.contains("non colleg") || normalized.contains("interrot") || normalized.contains("fallit") || normalized.contains("errore") -> "wifi-off"
+        normalized.contains("buffer") || normalized.contains("ricezione audio") -> "audio-lines"
+        normalized.contains("verificat") || normalized.contains("raggiungibile") || normalized.contains("completat") -> "check-circle"
+        else -> "link"
+    }
+    WearOutlineIcon(icon, Color(0xFF79DFFF), Modifier.size(14.dp),
+        animated = icon == "refresh-cw" || icon == "audio-lines")
+}
+
+
 class MainActivity : ComponentActivity() {
     private var status by mutableStateOf("Pronta: invia un MP3 dal telefono.")
     private var currentPage by mutableStateOf(0)
@@ -741,9 +756,14 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                     Spacer(Modifier.height(2.dp))
-                                    Text(status.replace("\n", " · "), modifier = Modifier.fillMaxWidth().height(24.dp).clipToBounds().basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 0, velocity = 45.dp),
-                                        fontSize = 11.sp, color = Color(0xFF79DFFF), maxLines = 1, softWrap = false,
-                                        overflow = TextOverflow.Clip, textAlign = androidx.compose.ui.text.style.TextAlign.Start)
+                                    Row(Modifier.fillMaxWidth().height(24.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        WearStatusIcon(status)
+                                        Spacer(Modifier.size(5.dp))
+                                        Text(status.replace("\n", " · "), modifier = Modifier.weight(1f).clipToBounds()
+                                            .basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 0, velocity = 45.dp),
+                                            fontSize = 10.sp, color = Color(0xFF79DFFF), maxLines = 1, softWrap = false,
+                                            overflow = TextOverflow.Clip, textAlign = androidx.compose.ui.text.style.TextAlign.Start)
+                                    }
                                 }
                             }
                         }
@@ -1193,10 +1213,12 @@ class MainActivity : ComponentActivity() {
                                                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2)
                                             )
                                         }
-                                        if (remoteExpectedSize > 0L) Text(
-                                            "${(transferProgress * 100).toInt()}% · ${formatSize(remoteReceivedBytes)} / ${formatSize(remoteExpectedSize)}",
-                                            fontSize = 12.sp, color = MaterialTheme.colorScheme.primary
-                                        )
+                                        if (remoteExpectedSize > 0L) Row(verticalAlignment = Alignment.CenterVertically) {
+                                            WearOutlineIcon("download", MaterialTheme.colorScheme.primary, Modifier.size(14.dp))
+                                            Spacer(Modifier.size(5.dp))
+                                            Text("${(transferProgress * 100).toInt()}% · ${formatSize(remoteReceivedBytes)} / ${formatSize(remoteExpectedSize)}",
+                                                fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+                                        }
                                         Text(status.replace("\n", " · "), fontSize = 13.sp,
                                             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                             maxLines = 5, overflow = TextOverflow.Ellipsis)
