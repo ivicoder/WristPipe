@@ -18,6 +18,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.Image
@@ -71,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import kotlin.math.abs
 import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.lazy.transformedHeight
 import androidx.wear.compose.material3.lazy.rememberTransformationSpec
@@ -318,6 +320,7 @@ class MainActivity : ComponentActivity() {
     private var editingPlaylistId by mutableStateOf<String?>(null)
     private var pendingPlaylistDeleteId by mutableStateOf<String?>(null)
     private var expandedPlaylistId by mutableStateOf<String?>(null)
+    private var draggingPlaylistTrackIndex by mutableStateOf<Int?>(null)
     private var returnToPlaylistAfterLibrary by mutableStateOf(false)
     private var playlistStatus by mutableStateOf("Seleziona brani dalle due librerie.")
     private var playlistShuffle by mutableStateOf(false)
@@ -465,7 +468,7 @@ class MainActivity : ComponentActivity() {
                         LaunchedEffect(currentPage) {
                             if (currentPage != 1) wearListState.scrollToItem(0)
                         }
-                        BackHandler(enabled = currentPage != 0) { goBack() }
+                        BackHandler(enabled = currentPage != 0) { if (currentPage == 9) navigateTo(12) else goBack() }
                 LaunchedEffect(currentPage) {
                     if (currentPage == 1) {
                         delay(100)
@@ -556,8 +559,8 @@ class MainActivity : ComponentActivity() {
                                         verticalAlignment = Alignment.CenterVertically) {
                                         WearIconBadge("music", Color(0xFF77E2D2), Color(0x33317E79))
                                         Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                                            Text("BRANI OFFLINE", fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                                            Text("${tracks.size} brani sul Watch", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text("BRANI WATCH", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                            Text("${tracks.size} brani", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                     }
                                 }
@@ -578,7 +581,7 @@ class MainActivity : ComponentActivity() {
                                         WearIconBadge("smartphone", Color(0xFFC5B4FF), Color(0x334E3E91))
                                         Column(Modifier.weight(1f).padding(start = 10.dp)) {
                                             Text("MUSICA TELEFONO", fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                                            Text("${remoteTracks.size} brani remoti", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text("${remoteTracks.size} brani", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                     }
                                 }
@@ -956,7 +959,28 @@ class MainActivity : ComponentActivity() {
                                                                 val trackItem = playlistTracks.optJSONObject(index) ?: continue
                                                                 val source = trackItem.optString("source")
                                                                 Row(
-                                                                    Modifier.fillMaxWidth().padding(horizontal = 3.dp, vertical = 2.dp),
+                                                                    Modifier.fillMaxWidth().padding(horizontal = 3.dp, vertical = 2.dp)
+                                                                         .pointerInput(playlistId, index) {
+                                                                             var accumulated = 0f
+                                                                             detectDragGesturesAfterLongPress(
+                                                                                 onDragStart = { draggingPlaylistTrackIndex = index },
+                                                                                 onDragEnd = { draggingPlaylistTrackIndex = null },
+                                                                                 onDragCancel = { draggingPlaylistTrackIndex = null }
+                                                                             ) { change, dragAmount ->
+                                                                                 accumulated += dragAmount.y
+                                                                                 if (abs(accumulated) >= 30.dp.toPx()) {
+                                                                                     moveSavedPlaylistTrack(playlistId, index, index + if (accumulated > 0f) 1 else -1)
+                                                                                     accumulated = 0f
+                                                                                 }
+                                                                                 change.consume()
+                                                                             }
+                                                                         }
+                                                                         .graphicsLayer {
+                                                                             val active = draggingPlaylistTrackIndex == index
+                                                                             scaleX = if (active) 1.035f else 1f
+                                                                             scaleY = if (active) 1.035f else 1f
+                                                                             rotationZ = if (active) 1.2f else 0f
+                                                                         },
                                                                     verticalAlignment = Alignment.CenterVertically
                                                                 ) {
                                                                     WearOutlineIcon(if (source == "watch") "watch" else "smartphone", MaterialTheme.colorScheme.primary, Modifier.size(14.dp))
@@ -974,23 +998,6 @@ class MainActivity : ComponentActivity() {
                                                 }
                                             }
                                         }
-                                    }
-                                }
-                                item {
-                                    val itemTransformation = SurfaceTransformation(transformationSpec)
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .transformedHeight(this, transformationSpec)
-                                    ) {
-                                        Text(
-                                            playlistStatus,
-                                            fontSize = 11.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis,
-                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                                        )
                                     }
                                 }
                         }
@@ -1460,7 +1467,9 @@ class MainActivity : ComponentActivity() {
                     ) {
 
                                 Text("Spazio occupato: ${formatSize(temporaryCacheSize)}", fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1, overflow = TextOverflow.Clip)
                             
                 }
 }
@@ -1620,17 +1629,45 @@ class MainActivity : ComponentActivity() {
                             .transformedHeight(this, transformationSpec)
                     ) {
 
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                    Button(onClick = ::createPlaylist, enabled = playlistSelection.isNotEmpty(),
-                                        modifier = Modifier.weight(1f)) { Text("SALVA", fontSize = 12.sp) }
-                                    Button(onClick = ::playSelectedTracks, enabled = playlistSelection.isNotEmpty(),
-                                        modifier = Modifier.weight(1f)) { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) { WearOutlineIcon("play", MaterialTheme.colorScheme.onPrimary, Modifier.size(14.dp)); Spacer(Modifier.size(4.dp)); Text("PLAY", fontSize = 12.sp) } }
-                                }
-                                Text(playlistStatus, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                Text("Torna indietro per scegliere: Play, Salva o Annulla.",
+                                    fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 2, overflow = TextOverflow.Ellipsis)
                             
                 }
 }
+                        }
+                        12 -> LazyColumn(
+                            state = wearListState,
+                            modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
+                            contentPadding = scaffoldPadding,
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            item { WearPageTitle("CONFERMA PLAYLIST", "${playlistSelection.size} brani selezionati") }
+                            item {
+                                Card(onClick = ::playSelectedTracks, modifier = Modifier.fillMaxWidth()) {
+                                    Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        WearIconBadge("play", Color(0xFF72DFFF), Color(0x333A8CCB))
+                                        Text("RIPRODUCI", modifier = Modifier.padding(start = 10.dp), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                            item {
+                                Card(onClick = ::createPlaylist, modifier = Modifier.fillMaxWidth()) {
+                                    Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        WearIconBadge("save", Color(0xFF8EE6C2), Color(0x33317E65))
+                                        Text("SALVA PLAYLIST", modifier = Modifier.padding(start = 10.dp), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                            item {
+                                Card(onClick = ::cancelPlaylistDraft, modifier = Modifier.fillMaxWidth()) {
+                                    Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        WearIconBadge("x", Color(0xFFFF9AA8), Color(0x335D2632))
+                                        Text("ANNULLA", modifier = Modifier.padding(start = 10.dp), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
                         }
                         else -> LazyColumn(
                             state = wearListState,
@@ -2142,6 +2179,51 @@ class MainActivity : ComponentActivity() {
         navigateTo(9)
     }
 
+    private fun cancelPlaylistDraft() {
+        playlistSelection = emptySet()
+        playlistNameInput = ""
+        playlistShuffle = false
+        editingPlaylistId = null
+        pageHistory.clear()
+        currentPage = 4
+    }
+
+    private fun moveSavedPlaylistTrack(playlistId: String, from: Int, to: Int) {
+        try {
+            val prefs = getSharedPreferences(PLAYLIST_PREFS, MODE_PRIVATE)
+            val stored = JSONArray(prefs.getString(PLAYLIST_KEY, "[]") ?: "[]")
+            val result = JSONArray()
+            var changed = false
+            for (i in 0 until stored.length()) {
+                val playlist = stored.optJSONObject(i) ?: continue
+                if (playlist.optString("id") != playlistId) { result.put(playlist); continue }
+                val source = playlist.optJSONArray("tracks") ?: JSONArray()
+                if (from in 0 until source.length() && to in 0 until source.length() && from != to) {
+                    val ordered = (0 until source.length()).mapNotNull { source.optJSONObject(it) }.toMutableList()
+                    val moved = ordered.removeAt(from)
+                    ordered.add(to, moved)
+                    val reordered = JSONArray()
+                    ordered.forEach { reordered.put(it) }
+                    playlist.put("tracks", reordered)
+                    playlist.put("updatedAt", System.currentTimeMillis())
+                    changed = true
+                }
+                result.put(playlist)
+            }
+            if (!changed) return
+            prefs.edit().putString(PLAYLIST_KEY, result.toString()).apply()
+            refreshSavedPlaylists()
+            val payload = JSONObject().put("version", 2).put("playlists", result)
+                .put("deletedIds", JSONArray(prefs.getString(PLAYLIST_DELETED_KEY, "[]") ?: "[]"))
+                .toString().toByteArray(Charsets.UTF_8)
+            Wearable.getNodeClient(this).connectedNodes.addOnSuccessListener { nodes ->
+                nodes.forEach { node -> Wearable.getMessageClient(this).sendMessage(node.id, PLAYLIST_SYNC_PATH, payload) }
+            }
+        } catch (error: Exception) {
+            playlistStatus = "Riordino non riuscito: ${error.localizedMessage}"
+        }
+    }
+
     private fun createPlaylist() {
         val selected = mutableListOf<PlaylistItem>()
         tracks.forEach { track ->
@@ -2181,8 +2263,8 @@ class MainActivity : ComponentActivity() {
             playlistNameInput = ""
             playlistShuffle = false
             editingPlaylistId = null
-            if (currentPage == 9) {
-                if (pageHistory.lastOrNull() == 4) pageHistory.removeAt(pageHistory.lastIndex)
+            if (currentPage == 9 || currentPage == 12) {
+                pageHistory.clear()
                 currentPage = 4
             }
             Wearable.getNodeClient(this).connectedNodes.addOnSuccessListener { nodes ->
