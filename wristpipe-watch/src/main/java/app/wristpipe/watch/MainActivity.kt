@@ -35,8 +35,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.wear.compose.foundation.lazy.TransformingLazyColumn as LazyColumn
+import androidx.wear.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.Brush
@@ -307,7 +307,7 @@ class MainActivity : ComponentActivity() {
                     when (currentPage) {
                         0 -> LazyColumn(
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 20.dp),
+                            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 20.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
@@ -502,7 +502,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                     Spacer(Modifier.height(2.dp))
-                                    Text(status.replace("\n", " · "), modifier = Modifier.fillMaxWidth().height(20.dp).basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 0),
+                                    Text(status.replace("\n", " · "), modifier = Modifier.fillMaxWidth().height(22.dp).basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 0, velocity = 35.dp),
                                         fontSize = 10.sp, color = Color(0xFF79DFFF), maxLines = 1,
                                         overflow = TextOverflow.Clip, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                 }
@@ -510,7 +510,7 @@ class MainActivity : ComponentActivity() {
                         }
                         4 -> LazyColumn(
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 20.dp),
+                            contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 12.dp, bottom = 20.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
@@ -634,7 +634,7 @@ class MainActivity : ComponentActivity() {
                         }
                         6 -> LazyColumn(
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 20.dp),
+                            contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 12.dp, bottom = 20.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
@@ -672,7 +672,7 @@ class MainActivity : ComponentActivity() {
                         }
                         7 -> LazyColumn(
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 18.dp),
+                            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 10.dp, bottom = 18.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
@@ -713,7 +713,7 @@ class MainActivity : ComponentActivity() {
                         }
                         8 -> LazyColumn(
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 18.dp),
+                            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 10.dp, bottom = 18.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
@@ -750,7 +750,7 @@ class MainActivity : ComponentActivity() {
                         }
                         3 -> LazyColumn(
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 22.dp),
+                            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 14.dp, bottom = 22.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
@@ -782,7 +782,7 @@ class MainActivity : ComponentActivity() {
                         }
                         5 -> LazyColumn(
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 22.dp),
+                            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 14.dp, bottom = 22.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(9.dp)
                         ) {
@@ -844,7 +844,7 @@ class MainActivity : ComponentActivity() {
                         }
                         10 -> LazyColumn(
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 22.dp),
+                            contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 12.dp, bottom = 22.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(7.dp)
                         ) {
@@ -937,7 +937,7 @@ class MainActivity : ComponentActivity() {
                         }
                         9 -> LazyColumn(
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 20.dp),
+                            contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 12.dp, bottom = 20.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
@@ -1003,7 +1003,7 @@ class MainActivity : ComponentActivity() {
                         }
                         else -> LazyColumn(
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 22.dp),
+                            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 14.dp, bottom = 22.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
