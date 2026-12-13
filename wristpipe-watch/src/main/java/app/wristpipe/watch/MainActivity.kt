@@ -2216,7 +2216,7 @@ class MainActivity : ComponentActivity() {
                 }
                 result.put(playlist)
             }
-            if (!changed) return
+            if (!changed) return false
             prefs.edit().putString(PLAYLIST_KEY, result.toString()).apply()
             refreshSavedPlaylists()
             val payload = JSONObject().put("version", 2).put("playlists", result)
