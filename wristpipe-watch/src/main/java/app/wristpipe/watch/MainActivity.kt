@@ -960,13 +960,12 @@ class MainActivity : ComponentActivity() {
                                                             for (index in 0 until playlistTracks.length()) {
                                                                 val trackItem = playlistTracks.optJSONObject(index) ?: continue
                                                                 val source = trackItem.optString("source")
+                                                                val haptic = LocalHapticFeedback.current
                                                                 Row(
                                                                     Modifier.fillMaxWidth().padding(horizontal = 3.dp, vertical = 2.dp)
                                                                          .pointerInput(playlistId, index) {
                                                                              var accumulated = 0f
-                                                                             var currentIndex = index
-                                                                             val haptic = LocalHapticFeedback.current
-                                                                             detectDragGesturesAfterLongPress(
+                                                                             var currentIndex = index                                                                             detectDragGesturesAfterLongPress(
                                                                                  onDragStart = {
                                                                                      draggingPlaylistTrackIndex = currentIndex
                                                                                      haptic.performHapticFeedback(HapticFeedbackType.LongPress)
