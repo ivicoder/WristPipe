@@ -136,8 +136,7 @@ private data class MusicTrack(val file: File) {
 private fun WearPageTitle(title: String, subtitle: String? = null) {
     val transformationSpec = rememberTransformationSpec()
     ListHeader(
-        modifier = Modifier.fillMaxWidth(),
-        transformation = SurfaceTransformation(transformationSpec)
+        modifier = Modifier.fillMaxWidth()
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
@@ -775,14 +774,14 @@ class MainActivity : ComponentActivity() {
                                     color = MaterialTheme.colorScheme.primary) 
                 }
 }
-                                items(savedPlaylists, key = { "saved-playlist-" + it.optString("id") }) {
+                                items(savedPlaylists, key = { "saved-playlist-" + it.optString("id") }) { playlist -> 
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
                             .fillMaxWidth()
                             .transformedHeight(this, transformationSpec)
                     ) {
- playlist ->
+ 
                                     Card(onClick = { playSavedPlaylist(playlist) }, modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) {
                                         Row(Modifier.fillMaxWidth().padding(9.dp), verticalAlignment = Alignment.CenterVertically) {
                                             Column(Modifier.weight(1f)) {
@@ -859,14 +858,14 @@ class MainActivity : ComponentActivity() {
                 }
 }
                             } else {
-                                items(tracks, key = { "playlist-watch-${it.name}" }) {
+                                items(tracks, key = { "playlist-watch-${it.name}" }) { track -> 
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
                             .fillMaxWidth()
                             .transformedHeight(this, transformationSpec)
                     ) {
- track ->
+ 
                                     val key = "watch:" + track.name
                                     val chosen = playlistSelection.contains(key)
                                     Card(onClick = {
@@ -929,14 +928,14 @@ class MainActivity : ComponentActivity() {
                 }
 }
                             } else {
-                                items(remoteTracks, key = { "playlist-phone-${it.id}" }) {
+                                items(remoteTracks, key = { "playlist-phone-${it.id}" }) { track -> 
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
                             .fillMaxWidth()
                             .transformedHeight(this, transformationSpec)
                     ) {
- track ->
+ 
                                     val key = "phone:" + track.id
                                     val chosen = playlistSelection.contains(key)
                                     Card(onClick = {
@@ -1058,14 +1057,14 @@ class MainActivity : ComponentActivity() {
                 }
 }
                             } else {
-                                items(remoteTracks, key = { "remote-" + it.id }) {
+                                items(remoteTracks, key = { "remote-" + it.id }) { track -> 
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
                             .fillMaxWidth()
                             .transformedHeight(this, transformationSpec)
                     ) {
- track ->
+ 
                                     Card(onClick = { playRemoteTrack(track); navigateTo(1) }, modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) {
                                         Row(Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                                             WearIconBadge("▣", Color(0xFFC5B4FF), Color(0x334E3E91))
@@ -1236,14 +1235,14 @@ class MainActivity : ComponentActivity() {
                 }
 }
                             } else {
-                                items(cacheFiles, key = { it.name }) {
+                                items(cacheFiles, key = { it.name }) { cacheFile -> 
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
                             .fillMaxWidth()
                             .transformedHeight(this, transformationSpec)
                     ) {
- cacheFile ->
+ 
                                     val cacheName = temporaryCacheDisplayName(cacheFile)
                                     val remaining = formatCacheRemaining(cacheFile, cacheCountdownTick)
                                     Card(onClick = {
@@ -1360,14 +1359,14 @@ class MainActivity : ComponentActivity() {
                 }
 }
                             } else {
-                                items(tracks, key = { "newpl-watch-${it.name}" }) {
+                                items(tracks, key = { "newpl-watch-${it.name}" }) { track -> 
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
                             .fillMaxWidth()
                             .transformedHeight(this, transformationSpec)
                     ) {
- track ->
+ 
                                     val key = "watch:" + track.name
                                     val chosen = playlistSelection.contains(key)
                                     Card(onClick = { playlistSelection = if (chosen) playlistSelection - key else playlistSelection + key },
@@ -1407,14 +1406,14 @@ class MainActivity : ComponentActivity() {
                 }
 }
                             } else {
-                                items(remoteTracks, key = { "newpl-phone-${it.id}" }) {
+                                items(remoteTracks, key = { "newpl-phone-${it.id}" }) { track -> 
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
                             .fillMaxWidth()
                             .transformedHeight(this, transformationSpec)
                     ) {
- track ->
+ 
                                     val key = "phone:" + track.id
                                     val chosen = playlistSelection.contains(key)
                                     Card(onClick = { playlistSelection = if (chosen) playlistSelection - key else playlistSelection + key },
@@ -1491,14 +1490,14 @@ class MainActivity : ComponentActivity() {
                 }
 }
                             } else {
-                                items(tracks, key = { it.name }) {
+                                items(tracks, key = { it.name }) { track -> 
                     Box(
                         modifier = Modifier
                             .minimumVerticalContentPadding(CardDefaults.minimumVerticalListContentPadding)
                             .fillMaxWidth()
                             .transformedHeight(this, transformationSpec)
                     ) {
- track ->
+ 
                                     Card(onClick = { playTrack(track); navigateTo(1) }, modifier = Modifier.fillMaxWidth(), transformation = SurfaceTransformation(transformationSpec)) {
                                         Row(Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                                             Text(if (playingName == track.name && isPlaying) "♫" else "♪", fontSize = 17.sp, color = MaterialTheme.colorScheme.primary)
