@@ -431,7 +431,7 @@ class MainActivity : ComponentActivity() {
                             state = wearListState,
                             modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
                             contentPadding = PaddingValues(
-                                top = (scaffoldPadding.calculateTopPadding() - 8.dp).coerceAtLeast(0.dp),
+                                top = (scaffoldPadding.calculateTopPadding() - 12.dp).coerceAtLeast(0.dp),
                                 bottom = scaffoldPadding.calculateBottomPadding()
                             ),
                             horizontalAlignment = Alignment.CenterHorizontally,
