@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -284,7 +285,12 @@ private fun WearOutlineIcon(name: String, tint: Color, modifier: Modifier = Modi
             "log-out" -> { drawRoundRect(tint,p(3f,3f),androidx.compose.ui.geometry.Size(11*k,18*k),androidx.compose.ui.geometry.CornerRadius(1.5f*k),style=Stroke(1.8f*k)); l(10f,12f,22f,12f); l(18f,8f,22f,12f); l(18f,16f,22f,12f) }
             "arrow-left" -> { l(20f,12f,4f,12f); l(4f,12f,11f,5f); l(4f,12f,11f,19f) }
             "play" -> drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(7*k,4*k); lineTo(19*k,12*k); lineTo(7*k,20*k); close() }, tint, style = Stroke(1.8f*k))
-            "pause" -> { l(8f,5f,8f,19f,3f); l(16f,5f,16f,19f,3f) }
+            "pause" -> {
+                drawRoundRect(tint, p(7f,5f), androidx.compose.ui.geometry.Size(4.5f*k,14f*k),
+                    androidx.compose.ui.geometry.CornerRadius(1.1f*k))
+                drawRoundRect(tint, p(14f,5f), androidx.compose.ui.geometry.Size(4.5f*k,14f*k),
+                    androidx.compose.ui.geometry.CornerRadius(1.1f*k))
+            }
             "skip-back" -> { l(6f,5f,6f,19f); l(19f,6f,9f,12f); l(9f,12f,19f,18f) }
             "skip-forward" -> { l(18f,5f,18f,19f); l(5f,6f,15f,12f); l(15f,12f,5f,18f) }
             "smartphone" -> { drawRoundRect(tint,p(6f,2f),androidx.compose.ui.geometry.Size(12*k,20*k),androidx.compose.ui.geometry.CornerRadius(2*k),style=Stroke(1.8f*k)); l(10f,19f,14f,19f,1.2f) }
@@ -323,20 +329,17 @@ private fun WearIconBadge(glyph: String, tint: Color, container: Color) {
 }
 
 @Composable
-private fun WearStatusIcon(status: String) {
-    val normalized = status.lowercase()
-    val icon = when {
-        normalized.contains("non colleg") || normalized.contains("interrot") || normalized.contains("fallit") || normalized.contains("errore") -> "wifi-off"
-        normalized.contains("ricolleg") || normalized.contains("riprendo") || normalized.contains("tentativ") || normalized.contains("instabil") -> "refresh-cw"
-        normalized.contains("buffer") || normalized.contains("ricezione audio") || normalized.contains("riproduzione + ricezione") -> "audio-lines"
-        normalized.contains("richiest") || normalized.contains("richiedo") || normalized.contains("avvio trasferimento") -> "refresh-cw"
-        normalized.contains("verificat") || normalized.contains("raggiungibile") ||
-            normalized.contains("completat") || normalized.contains("aggiornat") -> "check-circle"
-        normalized.contains("riproduzione avviata") || normalized.contains("riproduzione dal telefono") -> "audio-lines"
-        else -> "link"
+private fun WearPhoneConnectionIcon(connected: Boolean) {
+    Box(
+        modifier = Modifier.fillMaxWidth().height(22.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        WearOutlineIcon(
+            if (connected) "smartphone" else "watch",
+            if (connected) Color(0xFF79DFFF) else Color(0xFF9AA8BE),
+            Modifier.size(18.dp)
+        )
     }
-    WearOutlineIcon(icon, Color(0xFF79DFFF), Modifier.size(16.dp),
-        animated = icon == "refresh-cw")
 }
 
 
@@ -413,6 +416,19 @@ class MainActivity : ComponentActivity() {
     private var playingName by mutableStateOf<String?>(null)
     private var playerPrepared by mutableStateOf(false)
     private var isPlaying by mutableStateOf(false)
+    private var isBuffering by mutableStateOf(false)
+    private var playerInfoBuffering = false
+    private var sourceWaitingForData = false
+    private var phoneConnected by mutableStateOf(false)
+    private var activityResumed = false
+    private val connectionHandler = Handler(Looper.getMainLooper())
+    private val connectionMonitor = object : Runnable {
+        override fun run() {
+            if (!activityResumed) return
+            refreshPhoneConnection()
+            connectionHandler.postDelayed(this, 3000L)
+        }
+    }
     private var volumePercent by mutableStateOf(0)
     private var playbackPositionMs by mutableStateOf(0)
     private var playbackDurationMs by mutableStateOf(0)
@@ -428,6 +444,44 @@ class MainActivity : ComponentActivity() {
     private var mediaPlayer: MediaPlayer? = null
     private val audioManager by lazy { getSystemService(AUDIO_SERVICE) as AudioManager }
     private val rotaryFocusRequester = FocusRequester()
+
+    private fun refreshPhoneConnection() {
+        Wearable.getNodeClient(this).connectedNodes
+            .addOnSuccessListener { nodes -> phoneConnected = nodes.isNotEmpty() }
+            .addOnFailureListener { phoneConnected = false }
+    }
+
+    private fun refreshBufferingState() {
+        isBuffering = playerInfoBuffering || sourceWaitingForData
+    }
+
+    private fun resetBufferingState() {
+        playerInfoBuffering = false
+        sourceWaitingForData = false
+        isBuffering = false
+    }
+
+    private fun installBufferingListener(player: MediaPlayer) {
+        player.setOnInfoListener { source, what, _ ->
+            val buffering = when (what) {
+                MediaPlayer.MEDIA_INFO_BUFFERING_START -> true
+                MediaPlayer.MEDIA_INFO_BUFFERING_END -> false
+                else -> null
+            }
+            if (buffering == null) {
+                false
+            } else {
+                runOnUiThread {
+                    if (mediaPlayer === source) {
+                        playerInfoBuffering = buffering
+                        refreshBufferingState()
+                    }
+                }
+                true
+            }
+        }
+    }
+
     // Navigazione gerarchica: ogni schermata ha un solo genitore stabile.
     // Reader (1) e Playlist (4) sono schede sorelle raggiungibili dai due indicatori.
     private fun parentPage(page: Int): Int = when (page) {
@@ -561,7 +615,7 @@ class MainActivity : ComponentActivity() {
                                 playbackPositionMs = if (playbackDurationMs > 0)
                                     position.coerceIn(0, playbackDurationMs) else position
                             }
-                            delay(350)
+                            delay(100)
                         }
                     } else if (!playerPrepared) {
                         playbackPositionMs = 0
@@ -696,12 +750,7 @@ class MainActivity : ComponentActivity() {
                             .transformedHeight(this, transformationSpec)
                     ) {
 
-                                Box(
-                                    modifier = Modifier.fillMaxWidth().height(22.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    WearStatusIcon(status)
-                                }
+                                WearPhoneConnectionIcon(phoneConnected)
                             
                 }
 }
@@ -757,6 +806,17 @@ class MainActivity : ComponentActivity() {
                             ))
                             BoxWithConstraints(Modifier.fillMaxSize()) {
                                 val compactPlayer = maxHeight < 250.dp
+                                val playbackTarget = if (playbackDurationMs > 0) {
+                                    (playbackPositionMs.toFloat() / playbackDurationMs.toFloat()).coerceIn(0f, 1f)
+                                } else 0f
+                                val animatedPlaybackProgress by animateFloatAsState(
+                                    targetValue = playbackTarget,
+                                    animationSpec = tween(durationMillis = 100, easing = LinearEasing),
+                                    label = "wristpipe-playback-progress"
+                                )
+                                val playbackPercent = if (playbackDurationMs > 0) {
+                                    (animatedPlaybackProgress * 100f).toInt().coerceIn(0, 100)
+                                } else null
                                 val sideInset = if (maxWidth < 220.dp) 23.dp else 27.dp
                                 Column(
                                     modifier = Modifier.fillMaxSize().padding(
@@ -783,26 +843,22 @@ class MainActivity : ComponentActivity() {
                                             modifier = Modifier.fillMaxWidth().height(14.dp),
                                             fontSize = 9.sp, color = Color(0xFFC1D9EE), maxLines = 1,
                                             overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                                        val remoteBuffering = remotePlayingName != null && pendingRemoteRequestId != null
                                         val reconnectingRemote = status.contains("ricolleg", ignoreCase = true) ||
                                             status.contains("interrott", ignoreCase = true) ||
                                             status.contains("instabil", ignoreCase = true)
-                                        val playbackPercent = playbackDurationMs.takeIf { it > 0 }?.let { duration ->
-                                            (playbackPositionMs.toFloat() / duration.toFloat() * 100f)
-                                                .toInt().coerceIn(0, 100)
-                                        }
                                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                                            if (remoteBuffering) {
+                                            if (isPlaying && isBuffering) {
                                                 WearBufferingWave(
                                                     tint = if (reconnectingRemote) Color(0xFFFFB45C) else Color(0xFF72DFFF),
                                                     modifier = Modifier.size(16.dp)
                                                 )
                                             } else {
-                                                WearOutlineIcon(
-                                                    if (isPlaying) "audio-lines" else "play",
-                                                    Color(0xFF72DFFF),
-                                                    Modifier.size(10.dp)
-                                                )
+                                                val statusGlyph = when {
+                                                    isPlaying -> "play"
+                                                    playerPrepared -> "pause"
+                                                    else -> "play"
+                                                }
+                                                WearOutlineIcon(statusGlyph, Color(0xFF72DFFF), Modifier.size(10.dp))
                                             }
                                             Spacer(Modifier.size(3.dp))
                                             Text(playbackPercent?.let { "$it%" } ?: "—",
@@ -844,8 +900,7 @@ class MainActivity : ComponentActivity() {
                                                     style = Stroke(width = 6.dp.toPx()))
                                                 drawArc(Color(0xFF173B67), -90f, 360f, false, topLeft, arcSize,
                                                     style = Stroke(width = stroke))
-                                                val progress = if (playbackDurationMs > 0)
-                                                    (playbackPositionMs.toFloat() / playbackDurationMs).coerceIn(0f, 1f) else 0f
+                                                val progress = animatedPlaybackProgress
                                                 if (progress > 0f) {
                                                     drawArc(Color(0x8835DFFF), -90f, progress * 360f, false, topLeft, arcSize,
                                                         style = Stroke(width = 6.dp.toPx()))
@@ -2017,11 +2072,21 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        activityResumed = true
+        refreshPhoneConnection()
+        connectionHandler.removeCallbacks(connectionMonitor)
+        connectionHandler.postDelayed(connectionMonitor, 3000L)
         pruneExpiredTemporaryCache()
         refreshLibrary()
         refreshSavedPlaylists()
         refreshTemporaryCacheInfo()
         updateVolumeLabel()
+    }
+
+    override fun onPause() {
+        activityResumed = false
+        connectionHandler.removeCallbacks(connectionMonitor)
+        super.onPause()
     }
 
     override fun onStart() {
@@ -2051,6 +2116,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        activityResumed = false
+        connectionHandler.removeCallbacks(connectionMonitor)
         clearRemoteRequestTimeout()
         releasePlayer()
         executor.shutdown()
@@ -2712,8 +2779,17 @@ class MainActivity : ComponentActivity() {
             temp = File(cacheDir, "wristpipe_remote_" + cacheKey + "." + safeExtension + ".part")
             if (progressiveAudioSource == null) {
                 if (temp.exists()) temp.delete()
-                source = ProgressiveAudioDataSource(temp, remoteExpectedSize)
-                val activeSource = source!!
+                lateinit var createdSource: ProgressiveAudioDataSource
+                createdSource = ProgressiveAudioDataSource(temp, remoteExpectedSize) { waitingForData ->
+                    runOnUiThread {
+                        if (progressiveAudioSource === createdSource) {
+                            sourceWaitingForData = waitingForData
+                            refreshBufferingState()
+                        }
+                    }
+                }
+                source = createdSource
+                val activeSource = createdSource
                 runOnUiThread {
                     if (requestId == pendingRemoteRequestId) {
                         progressiveAudioSource = activeSource
@@ -2805,6 +2881,8 @@ class MainActivity : ComponentActivity() {
         try {
             val player = MediaPlayer()
             mediaPlayer = player
+            resetBufferingState()
+            installBufferingListener(player)
             player.setAudioAttributes(mediaAudioAttributes)
             player.setDataSource(source)
             player.setOnPreparedListener { ready ->
@@ -2845,6 +2923,8 @@ class MainActivity : ComponentActivity() {
         try {
             val player = MediaPlayer()
             mediaPlayer = player
+            resetBufferingState()
+            installBufferingListener(player)
             player.setAudioAttributes(mediaAudioAttributes)
             player.setDataSource(file.absolutePath)
             player.setOnPreparedListener { ready ->
@@ -3025,6 +3105,8 @@ class MainActivity : ComponentActivity() {
         try {
             val created = MediaPlayer()
             mediaPlayer = created
+            resetBufferingState()
+            installBufferingListener(created)
             created.setAudioAttributes(mediaAudioAttributes)
             created.setDataSource(track.file.absolutePath)
             created.setOnPreparedListener { ready ->
@@ -3106,6 +3188,7 @@ class MainActivity : ComponentActivity() {
         mediaPlayer = null
         try { progressiveAudioSource?.close() } catch (_: Exception) { }
         progressiveAudioSource = null
+        resetBufferingState()
         if (focusHeld) {
             try { audioManager.abandonAudioFocusRequest(audioFocusRequest) } catch (_: Exception) { }
         }

@@ -11,11 +11,13 @@ import java.io.RandomAccessFile
  */
 internal class ProgressiveAudioDataSource(
     file: File,
-    private val expectedSize: Long
+    private val expectedSize: Long,
+    private val onBufferingChanged: (Boolean) -> Unit = {}
 ) : MediaDataSource() {
     private val monitor = Object()
     private val randomFile = RandomAccessFile(file, "rw")
     private var availableBytes = 0L
+    private var waitingReaders = 0
     private var completed = false
     private var closed = false
     private var failure: IOException? = null
@@ -54,12 +56,28 @@ internal class ProgressiveAudioDataSource(
         synchronized(monitor) {
             // Continua a fornire i byte già bufferizzati anche se il canale è in retry.
             // Attende soltanto quando MediaPlayer richiede una posizione non ancora ricevuta.
-            while (!closed && !completed && position >= availableBytes) {
-                try {
-                    monitor.wait(500L)
-                } catch (interrupted: InterruptedException) {
-                    Thread.currentThread().interrupt()
-                    throw IOException("Lettura audio interrotta.", interrupted)
+            var registeredAsWaiting = false
+            try {
+                while (!closed && !completed && position >= availableBytes) {
+                    if (!registeredAsWaiting) {
+                        registeredAsWaiting = true
+                        waitingReaders++
+                        if (waitingReaders == 1) {
+                            // Il callback del chiamante deve soltanto accodare l'aggiornamento UI.
+                            onBufferingChanged(true)
+                        }
+                    }
+                    try {
+                        monitor.wait(500L)
+                    } catch (interrupted: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                        throw IOException("Lettura audio interrotta.", interrupted)
+                    }
+                }
+            } finally {
+                if (registeredAsWaiting) {
+                    waitingReaders = (waitingReaders - 1).coerceAtLeast(0)
+                    if (waitingReaders == 0) onBufferingChanged(false)
                 }
             }
             if (closed) throw IOException("Sorgente audio chiusa.")
@@ -68,8 +86,7 @@ internal class ProgressiveAudioDataSource(
                 randomFile.seek(position)
                 return randomFile.read(buffer, offset, readable)
             }
-            // Se il trasferimento fallisce definitivamente, prima consegna tutto
-            // il contenuto già ricevuto e segnala l'errore solo al raggiungimento del bordo.
+            // L'errore viene propagato solo dopo aver consegnato i dati disponibili.
             failure?.let { throw it }
             return -1
         }
