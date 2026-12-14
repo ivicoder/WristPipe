@@ -303,6 +303,7 @@ private fun WearOutlineIcon(name: String, tint: Color, modifier: Modifier = Modi
             "clock" -> { c(12f,12f,9f); l(12f,6f,12f,12f); l(12f,12f,16f,14f) }
             "trash-2" -> { l(4f,7f,20f,7f); l(9f,4f,15f,4f); l(6f,7f,7f,20f); l(18f,7f,17f,20f); l(7f,20f,17f,20f); l(10f,10f,10f,17f); l(14f,10f,14f,17f) }
             "shuffle" -> { l(4f,7f,7f,7f); l(7f,7f,17f,17f); l(4f,17f,7f,17f); l(7f,17f,17f,7f); l(15f,5f,20f,5f); l(20f,5f,20f,10f); l(15f,19f,20f,19f); l(20f,14f,20f,19f) }
+            "rotate-ccw" -> { drawArc(tint, 48f, 282f, false, p(4f,4f), androidx.compose.ui.geometry.Size(16*k,16*k), style=Stroke(1.8f*k, cap=StrokeCap.Round)); l(4f,8f,4f,3f); l(4f,3f,9f,3f) }
             "audio-lines" -> { l(4f,10f,4f,14f,2.2f); l(8f,6f,8f,18f,2.2f); l(12f,3f,12f,21f,2.2f); l(16f,7f,16f,17f,2.2f); l(20f,10f,20f,14f,2.2f) }
             "download" -> { l(12f,3f,12f,15f); l(7f,10f,12f,15f); l(17f,10f,12f,15f); l(4f,19f,20f,19f); l(4f,19f,4f,16f); l(20f,19f,20f,16f) }
             "wifi-off" -> { l(3f,3f,21f,21f); l(6f,8f,18f,8f); l(9f,12f,15f,18f); c(12f,20f,0.8f) }
@@ -906,7 +907,13 @@ class MainActivity : ComponentActivity() {
                                             .clickable { shuffleEnabled = !shuffleEnabled }, contentAlignment = Alignment.Center) {
                                             WearOutlineIcon("shuffle", if (shuffleEnabled) Color(0xFF72F0FF) else Color(0xFFB8D7EA), Modifier.size(17.dp))
                                         }
-                                        Spacer(Modifier.size(38.dp))
+                                        Spacer(Modifier.size(16.dp))
+                                        Box(Modifier.size(30.dp).clip(CircleShape).background(Color(0x553B6E9D))
+                                            .clickable(enabled = playerPrepared) { restartCurrentTrack() },
+                                            contentAlignment = Alignment.Center) {
+                                            WearOutlineIcon("rotate-ccw", if (playerPrepared) Color(0xFFB8D7EA) else Color(0x557A8FA3), Modifier.size(17.dp))
+                                        }
+                                        Spacer(Modifier.size(16.dp))
                                         Box(Modifier.size(30.dp).clip(CircleShape).background(Color(0x553B6E9D))
                                             .clickable { refreshLibrary(); requestRemoteLibrary(); navigateTo(4) },
                                             contentAlignment = Alignment.Center) {
@@ -3119,6 +3126,19 @@ class MainActivity : ComponentActivity() {
             status = "Riproduzione ripresa."
         } else {
             status = "Audio occupato da un\u0027altra applicazione."
+        }
+    }
+
+    private fun restartCurrentTrack() {
+        val current = mediaPlayer ?: return
+        if (!playerPrepared) return
+        try {
+            current.seekTo(0)
+            playbackPositionMs = 0
+            playbackProgressFraction = 0f
+            status = "Brano riportato all\u0027inizio."
+        } catch (error: Exception) {
+            status = "Impossibile riportare il brano all\u0027inizio: ${error.localizedMessage}"
         }
     }
 
