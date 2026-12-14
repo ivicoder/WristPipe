@@ -303,7 +303,21 @@ private fun WearOutlineIcon(name: String, tint: Color, modifier: Modifier = Modi
             "clock" -> { c(12f,12f,9f); l(12f,6f,12f,12f); l(12f,12f,16f,14f) }
             "trash-2" -> { l(4f,7f,20f,7f); l(9f,4f,15f,4f); l(6f,7f,7f,20f); l(18f,7f,17f,20f); l(7f,20f,17f,20f); l(10f,10f,10f,17f); l(14f,10f,14f,17f) }
             "shuffle" -> { l(4f,7f,7f,7f); l(7f,7f,17f,17f); l(4f,17f,7f,17f); l(7f,17f,17f,7f); l(15f,5f,20f,5f); l(20f,5f,20f,10f); l(15f,19f,20f,19f); l(20f,14f,20f,19f) }
-            "rotate-ccw" -> { drawArc(tint, 135f, -285f, false, p(4f,4f), androidx.compose.ui.geometry.Size(16*k,16*k), style=Stroke(1.8f*k, cap=StrokeCap.Round)); l(9f,5f,4f,5f); l(4f,5f,5f,10f) }
+            "rotate-ccw" -> {
+                // Freccia singola antioraria: punta costruita sull'estremità dell'arco.
+                // I due lati hanno la stessa lunghezza e sono ortogonali, così restano
+                // entrambi leggibili anche alla dimensione ridotta usata nel player.
+                drawArc(
+                    tint, 135f, -285f, false,
+                    p(4f, 4f), androidx.compose.ui.geometry.Size(16f*k, 16f*k),
+                    style = Stroke(width = 1.8f*k, cap = StrokeCap.Round)
+                )
+                val tip = p(5.07f, 8f)
+                val upperRight = p(9.9f, 6.7f)
+                val upperLeft = p(3.8f, 3.2f)
+                drawLine(tint, tip, upperRight, 1.8f*k, StrokeCap.Round)
+                drawLine(tint, tip, upperLeft, 1.8f*k, StrokeCap.Round)
+            }
             "audio-lines" -> { l(4f,10f,4f,14f,2.2f); l(8f,6f,8f,18f,2.2f); l(12f,3f,12f,21f,2.2f); l(16f,7f,16f,17f,2.2f); l(20f,10f,20f,14f,2.2f) }
             "download" -> { l(12f,3f,12f,15f); l(7f,10f,12f,15f); l(17f,10f,12f,15f); l(4f,19f,20f,19f); l(4f,19f,4f,16f); l(20f,19f,20f,16f) }
             "wifi-off" -> { l(3f,3f,21f,21f); l(6f,8f,18f,8f); l(9f,12f,15f,18f); c(12f,20f,0.8f) }
