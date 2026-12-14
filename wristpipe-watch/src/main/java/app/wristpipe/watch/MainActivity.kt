@@ -461,9 +461,62 @@ class MainActivity : ComponentActivity() {
     private var resumeAfterFocusGain = false
     private var ducked = false
     private val executor = Executors.newSingleThreadExecutor()
+    // I/O leggero e metadati hanno un thread dedicato: non contendono il thread UI
+    // né la coda usata per i trasferimenti audio Wearable.
+    private val backgroundExecutor = Executors.newSingleThreadExecutor()
+    private var metadataLoadSequence = 0L
     private var mediaPlayer: MediaPlayer? = null
     private val audioManager by lazy { getSystemService(AUDIO_SERVICE) as AudioManager }
     private val rotaryFocusRequester = FocusRequester()
+
+    private fun loadInitialLocalData() {
+        val protectedCachePath = remoteTempFile?.absolutePath
+        val protectActivePlayback = isPlaying
+        backgroundExecutor.execute {
+            val library = File(filesDir, "music")
+            if (!library.exists()) library.mkdirs()
+            val loadedTracks = library.listFiles()
+                ?.filter { it.isFile && it.extension.lowercase() in setOf("mp3", "m4a") }
+                ?.map { MusicTrack(it) }
+                ?.sortedBy { it.name.lowercase() }
+                ?: emptyList()
+
+            val now = System.currentTimeMillis()
+            val cacheFiles = temporaryCacheFiles()
+            cacheFiles.forEach { file ->
+                val isProtected = file.absolutePath == protectedCachePath && protectActivePlayback
+                if (!isProtected && now - temporaryCacheCompletedAt(file) > TEMP_CACHE_TTL_MS) {
+                    try { file.delete() } catch (_: Exception) { }
+                    try { cacheMetadataFile(file).delete() } catch (_: Exception) { }
+                    try { cacheCompletionTimestampFile(file).delete() } catch (_: Exception) { }
+                }
+            }
+            val remainingCacheFiles = cacheFiles.filter { it.exists() }
+                .sortedByDescending { temporaryCacheCompletedAt(it) }
+            val loadedCacheSize = remainingCacheFiles.sumOf { it.length() }
+
+            val loadedPlaylists = try {
+                val raw = getSharedPreferences(PLAYLIST_PREFS, MODE_PRIVATE)
+                    .getString(PLAYLIST_KEY, "[]") ?: "[]"
+                val array = JSONArray(raw)
+                (0 until array.length()).mapNotNull { array.optJSONObject(it) }
+            } catch (_: Exception) {
+                emptyList()
+            }
+
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                tracks = loadedTracks
+                savedPlaylists = loadedPlaylists
+                temporaryCacheFilesState = remainingCacheFiles
+                temporaryCacheSize = loadedCacheSize
+                selectedTrack?.let { selected ->
+                    selectedTrack = tracks.firstOrNull { it.name == selected.name }
+                    if (selectedTrack == null) pendingDelete = null
+                }
+            }
+        }
+    }
 
     private fun refreshPhoneConnection() {
         Wearable.getNodeClient(this).connectedNodes
@@ -581,10 +634,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        pruneExpiredTemporaryCache()
-        refreshLibrary()
-        refreshSavedPlaylists()
-        refreshTemporaryCacheInfo()
+        // La schermata viene composta subito; scansione libreria/cache e lettura playlist
+        // partono in background per evitare blocchi all'apertura dell'app.
         updateVolumeLabel()
         setContent {
             MaterialTheme(
@@ -666,7 +717,7 @@ class MainActivity : ComponentActivity() {
                                     0f
                                 }
                             }
-                            delay(50)
+                            delay(100)
                         }
                     } else if (!playerPrepared) {
                         playbackPositionMs = 0
@@ -855,7 +906,7 @@ class MainActivity : ComponentActivity() {
                                 Image(
                                     bitmap = art,
                                     contentDescription = null,
-                                    modifier = Modifier.fillMaxSize().blur(18.dp)
+                                    modifier = Modifier.fillMaxSize().blur(8.dp)
                                         .graphicsLayer { alpha = 0.42f; scaleX = 1.28f; scaleY = 1.28f },
                                     contentScale = ContentScale.Crop
                                 )
@@ -2133,7 +2184,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-
+        loadInitialLocalData()
     }
 
     override fun onResume() {
@@ -2187,6 +2238,7 @@ class MainActivity : ComponentActivity() {
         clearRemoteRequestTimeout()
         releasePlayer()
         executor.shutdown()
+        backgroundExecutor.shutdownNow()
         super.onDestroy()
     }
 
@@ -3060,20 +3112,52 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun loadTrackMetadata(track: MusicTrack) {
-        var retriever: MediaMetadataRetriever? = null
-        try {
-            retriever = MediaMetadataRetriever()
-            retriever.setDataSource(track.file.absolutePath)
-            artistName = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)?.takeIf { it.isNotBlank() }
-            albumName = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)?.takeIf { it.isNotBlank() }
-            val bytes = retriever.embeddedPicture
-            albumArt = if (bytes != null) BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() else null
-        } catch (_: Exception) {
-            artistName = null
-            albumName = null
-            albumArt = null
-        } finally {
-            try { retriever?.release() } catch (_: Exception) { }
+        // Ogni caricamento riceve un token: i metadati di un brano precedente
+        // non possono sovrascrivere quelli del brano selezionato più di recente.
+        val requestId = ++metadataLoadSequence
+        artistName = null
+        albumName = null
+        albumArt = null
+        backgroundExecutor.execute {
+            var retriever: MediaMetadataRetriever? = null
+            var loadedArtist: String? = null
+            var loadedAlbum: String? = null
+            var loadedArt: androidx.compose.ui.graphics.ImageBitmap? = null
+            try {
+                retriever = MediaMetadataRetriever()
+                retriever.setDataSource(track.file.absolutePath)
+                loadedArtist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
+                    ?.takeIf { it.isNotBlank() }
+                loadedAlbum = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)
+                    ?.takeIf { it.isNotBlank() }
+                val bytes = retriever.embeddedPicture
+                if (bytes != null && bytes.isNotEmpty()) {
+                    // Decodifica ridotta: una copertina da 512 px è sufficiente per il
+                    // riquadro del Watch e limita RAM e tempo di rendering.
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                    var sampleSize = 1
+                    val largestDimension = maxOf(bounds.outWidth, bounds.outHeight)
+                    while (largestDimension > 0 && largestDimension / sampleSize > 512) sampleSize *= 2
+                    val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+                    loadedArt = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.asImageBitmap()
+                }
+            } catch (_: Exception) {
+                loadedArtist = null
+                loadedAlbum = null
+                loadedArt = null
+            } finally {
+                try { retriever?.release() } catch (_: Exception) { }
+            }
+            runOnUiThread {
+                if (requestId == metadataLoadSequence &&
+                    selectedTrack?.file?.absolutePath == track.file.absolutePath &&
+                    !isFinishing && !isDestroyed) {
+                    artistName = loadedArtist
+                    albumName = loadedAlbum
+                    albumArt = loadedArt
+                }
+            }
         }
     }
 
