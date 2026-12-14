@@ -47,7 +47,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -401,6 +400,7 @@ class MainActivity : ComponentActivity() {
     private var activeRemoteChannel: ChannelClient.Channel? = null
     private var remoteChannelWatchdog: Runnable? = null
     private var pendingRemoteRequestId by mutableStateOf<String?>(null)
+    private var remoteReconnectInProgress by mutableStateOf(false)
     private val remoteRequestHandler = Handler(Looper.getMainLooper())
     private var remoteRequestTimeout: Runnable? = null
     private var remoteTempFile: File? = null
@@ -432,6 +432,8 @@ class MainActivity : ComponentActivity() {
     private var volumePercent by mutableStateOf(0)
     private var playbackPositionMs by mutableStateOf(0)
     private var playbackDurationMs by mutableStateOf(0)
+    // Un'unica frazione campionata alimenta sia la percentuale sia l'anello del lettore.
+    private var playbackProgressFraction by mutableStateOf(0f)
     private var artistName by mutableStateOf<String?>(null)
     private var albumName by mutableStateOf<String?>(null)
     private var albumArt by mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null)
@@ -540,6 +542,7 @@ class MainActivity : ComponentActivity() {
                 if (requestId != pendingRemoteRequestId) { Wearable.getChannelClient(this@MainActivity).close(channel); return }
                 clearRemoteRequestTimeout()
                 cancelRemoteRetry()
+                remoteReconnectInProgress = false
                 activeRemoteChannel = channel
                 scheduleRemoteChannelWatchdog(requestId, remoteReceivedBytes)
                 executor.execute { receiveRemoteAudioChannel(channel, requestId) }
@@ -606,20 +609,40 @@ class MainActivity : ComponentActivity() {
                         while (currentPage == 1 && playerPrepared) {
                             val activePlayer = mediaPlayer
                             if (activePlayer != null) {
-                                val playerDuration = try { activePlayer.duration.coerceAtLeast(0) } catch (_: Exception) { 0 }
+                                val playerDuration = try {
+                                    activePlayer.duration.coerceAtLeast(0)
+                                } catch (_: Exception) {
+                                    playbackDurationMs
+                                }
                                 val metadataDuration = if (remotePlayingName != null) remoteTrackDurationMs else 0
-                                val duration = playerDuration.takeIf { it > 0 } ?: metadataDuration
-                                if (duration > 0) playbackDurationMs = duration
-                                else if (remotePlayingName != null) playbackDurationMs = 0
-                                val position = try { activePlayer.currentPosition.coerceAtLeast(0) } catch (_: Exception) { 0 }
-                                playbackPositionMs = if (playbackDurationMs > 0)
-                                    position.coerceIn(0, playbackDurationMs) else position
+                                val duration = playerDuration.takeIf { it > 0 }
+                                    ?: metadataDuration.takeIf { it > 0 }
+                                    ?: playbackDurationMs
+                                val position = try {
+                                    activePlayer.currentPosition.coerceAtLeast(0)
+                                } catch (_: Exception) {
+                                    playbackPositionMs
+                                }
+                                val boundedPosition = if (duration > 0) {
+                                    position.coerceIn(0, duration)
+                                } else {
+                                    position
+                                }
+                                // Pubblicate insieme: barra circolare e percentuale non possono divergere.
+                                playbackDurationMs = duration
+                                playbackPositionMs = boundedPosition
+                                playbackProgressFraction = if (duration > 0) {
+                                    (boundedPosition.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+                                } else {
+                                    0f
+                                }
                             }
-                            delay(100)
+                            delay(50)
                         }
                     } else if (!playerPrepared) {
                         playbackPositionMs = 0
                         playbackDurationMs = 0
+                        playbackProgressFraction = 0f
                     }
                 }
                 LaunchedEffect(currentPage) {
@@ -806,16 +829,9 @@ class MainActivity : ComponentActivity() {
                             ))
                             BoxWithConstraints(Modifier.fillMaxSize()) {
                                 val compactPlayer = maxHeight < 250.dp
-                                val playbackTarget = if (playbackDurationMs > 0) {
-                                    (playbackPositionMs.toFloat() / playbackDurationMs.toFloat()).coerceIn(0f, 1f)
-                                } else 0f
-                                val animatedPlaybackProgress by animateFloatAsState(
-                                    targetValue = playbackTarget,
-                                    animationSpec = tween(durationMillis = 100, easing = LinearEasing),
-                                    label = "wristpipe-playback-progress"
-                                )
+                                val playbackProgress = playbackProgressFraction
                                 val playbackPercent = if (playbackDurationMs > 0) {
-                                    (animatedPlaybackProgress * 100f).toInt().coerceIn(0, 100)
+                                    (playbackProgress * 100f).toInt().coerceIn(0, 100)
                                 } else null
                                 val sideInset = if (maxWidth < 220.dp) 23.dp else 27.dp
                                 Column(
@@ -843,13 +859,15 @@ class MainActivity : ComponentActivity() {
                                             modifier = Modifier.fillMaxWidth().height(14.dp),
                                             fontSize = 9.sp, color = Color(0xFFC1D9EE), maxLines = 1,
                                             overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                                        val reconnectingRemote = status.contains("ricolleg", ignoreCase = true) ||
-                                            status.contains("interrott", ignoreCase = true) ||
-                                            status.contains("instabil", ignoreCase = true)
+                                        val remoteTransferPending =
+                                            remotePlayingName != null && pendingRemoteRequestId != null
+                                        val showBufferingWave =
+                                            (remoteTransferPending && (isPlaying || !playerPrepared)) ||
+                                                (isPlaying && isBuffering)
                                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                                            if (isPlaying && isBuffering) {
+                                            if (showBufferingWave) {
                                                 WearBufferingWave(
-                                                    tint = if (reconnectingRemote) Color(0xFFFFB45C) else Color(0xFF72DFFF),
+                                                    tint = if (remoteReconnectInProgress) Color(0xFFFFB45C) else Color(0xFF72DFFF),
                                                     modifier = Modifier.size(16.dp)
                                                 )
                                             } else {
@@ -900,7 +918,7 @@ class MainActivity : ComponentActivity() {
                                                     style = Stroke(width = 6.dp.toPx()))
                                                 drawArc(Color(0xFF173B67), -90f, 360f, false, topLeft, arcSize,
                                                     style = Stroke(width = stroke))
-                                                val progress = animatedPlaybackProgress
+                                                val progress = playbackProgress
                                                 if (progress > 0f) {
                                                     drawArc(Color(0x8835DFFF), -90f, progress * 360f, false, topLeft, arcSize,
                                                         style = Stroke(width = 6.dp.toPx()))
@@ -2587,6 +2605,7 @@ class MainActivity : ComponentActivity() {
         releasePlayer()
         if (!requestAudioFocus()) { status = "Impossibile ottenere il controllo audio."; return }
         val cached = remoteCacheFile(track)
+        remoteReconnectInProgress = false
         if (cached.exists() && cached.length() == track.size && track.size > 0L) {
             remotePlayingName = track.name
             remotePlayingId = track.id
@@ -2603,6 +2622,7 @@ class MainActivity : ComponentActivity() {
         }
         val requestId = java.util.UUID.randomUUID().toString()
         remoteRetryCount = 0
+        remoteReconnectInProgress = false
         remoteReceivedBytes = 0L
         pendingRemoteRequestId = requestId
         scheduleRemoteRequestTimeout(requestId)
@@ -2623,11 +2643,13 @@ class MainActivity : ComponentActivity() {
                 .addOnFailureListener { error ->
                     clearRemoteRequestTimeout()
                     pendingRemoteRequestId = null
+                    remoteReconnectInProgress = false
                     status = "Richiesta audio fallita: " + error.localizedMessage
                 }
         }.addOnFailureListener { error ->
             clearRemoteRequestTimeout()
             pendingRemoteRequestId = null
+            remoteReconnectInProgress = false
             status = "Telefono non raggiungibile: " + error.localizedMessage
         }
     }
@@ -2659,6 +2681,7 @@ class MainActivity : ComponentActivity() {
             } else {
                 clearRemoteRequestTimeout()
                 pendingRemoteRequestId = null
+                remoteReconnectInProgress = false
                 remoteExpectedSize = 0L
                 status = "Download temporaneo non avviato: " + message
             }
@@ -2713,12 +2736,14 @@ class MainActivity : ComponentActivity() {
     private fun scheduleRemoteRetry(requestId: String, reason: String) {
         if (pendingRemoteRequestId != requestId) return
         if (remoteRetryRunnable != null) return
+        remoteReconnectInProgress = true
         if (remoteRetryCount >= 6) {
             clearRemoteRequestTimeout()
             progressiveAudioSource?.fail(java.io.IOException(reason))
             status = "Collegamento instabile: impossibile riprendere dopo 6 tentativi. Ricevuti " +
                 formatSize(remoteReceivedBytes) + " di " + formatSize(remoteExpectedSize) + "."
             pendingRemoteRequestId = null
+            remoteReconnectInProgress = false
             return
         }
         remoteRetryCount++
@@ -2858,6 +2883,7 @@ class MainActivity : ComponentActivity() {
                     try { cacheCompletionTimestampFile(finalCache).writeText(System.currentTimeMillis().toString(), Charsets.UTF_8) }
                     catch (_: Exception) { }
                     pendingRemoteRequestId = null
+                    remoteReconnectInProgress = false
                     status = "Trasferimento completato. File disponibile nella Cache (24 ore)."
                     refreshTemporaryCacheInfo()
                 }
@@ -2890,6 +2916,7 @@ class MainActivity : ComponentActivity() {
                     playerPrepared = true
                     val preparedDuration = try { ready.duration.coerceAtLeast(0) } catch (_: Exception) { 0 }
                     playbackDurationMs = preparedDuration.takeIf { it > 0 } ?: remoteTrackDurationMs
+                    playbackProgressFraction = 0f
                     if (requestAudioFocus()) {
                         ready.start()
                         isPlaying = true
@@ -3200,9 +3227,11 @@ class MainActivity : ComponentActivity() {
         remotePlayingId = null
         remoteExpectedSize = 0L
         remoteReceivedBytes = 0L
+        remoteReconnectInProgress = false
         remoteTrackDurationMs = 0
         playbackPositionMs = 0
         playbackDurationMs = 0
+        playbackProgressFraction = 0f
         artistName = null
         albumName = null
         albumArt = null
