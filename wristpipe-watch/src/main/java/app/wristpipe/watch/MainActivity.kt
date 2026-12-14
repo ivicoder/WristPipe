@@ -325,10 +325,12 @@ private fun WearIconBadge(glyph: String, tint: Color, container: Color) {
 private fun WearStatusIcon(status: String) {
     val normalized = status.lowercase()
     val icon = when {
-        normalized.contains("ricolleg") || normalized.contains("riprendo") || normalized.contains("tentativ") || normalized.contains("richiest") || normalized.contains("richiedo") -> "refresh-cw"
         normalized.contains("non colleg") || normalized.contains("interrot") || normalized.contains("fallit") || normalized.contains("errore") -> "wifi-off"
-        normalized.contains("buffer") || normalized.contains("ricezione audio") -> "audio-lines"
+        normalized.contains("ricolleg") || normalized.contains("riprendo") || normalized.contains("tentativ") || normalized.contains("instabil") -> "refresh-cw"
+        normalized.contains("buffer") || normalized.contains("ricezione audio") || normalized.contains("riproduzione + ricezione") -> "audio-lines"
+        normalized.contains("richiest") || normalized.contains("richiedo") || normalized.contains("avvio trasferimento") -> "refresh-cw"
         normalized.contains("verificat") || normalized.contains("raggiungibile") || normalized.contains("completat") -> "check-circle"
+        normalized.contains("riproduzione avviata") || normalized.contains("riproduzione dal telefono") -> "audio-lines"
         else -> "link"
     }
     WearOutlineIcon(icon, Color(0xFF79DFFF), Modifier.size(14.dp),
@@ -360,6 +362,7 @@ class MainActivity : ComponentActivity() {
     private var remotePlayingId by mutableStateOf<String?>(null)
     private var remoteExpectedSize by mutableStateOf(0L)
     private var remoteReceivedBytes by mutableStateOf(0L)
+    private var remoteTrackDurationMs by mutableStateOf(0)
     private var remoteRetryCount = 0
     private var remoteRetryRunnable: Runnable? = null
     private var activeRemoteChannel: ChannelClient.Channel? = null
@@ -519,9 +522,14 @@ class MainActivity : ComponentActivity() {
                         while (currentPage == 1 && playerPrepared) {
                             val activePlayer = mediaPlayer
                             if (activePlayer != null) {
-                                val duration = try { activePlayer.duration.coerceAtLeast(0) } catch (_: Exception) { 0 }
-                                playbackDurationMs = duration
-                                playbackPositionMs = try { activePlayer.currentPosition.coerceIn(0, duration) } catch (_: Exception) { 0 }
+                                val playerDuration = try { activePlayer.duration.coerceAtLeast(0) } catch (_: Exception) { 0 }
+                                val metadataDuration = if (remotePlayingName != null) remoteTrackDurationMs else 0
+                                val duration = playerDuration.takeIf { it > 0 } ?: metadataDuration
+                                if (duration > 0) playbackDurationMs = duration
+                                else if (remotePlayingName != null) playbackDurationMs = 0
+                                val position = try { activePlayer.currentPosition.coerceAtLeast(0) } catch (_: Exception) { 0 }
+                                playbackPositionMs = if (playbackDurationMs > 0)
+                                    position.coerceIn(0, playbackDurationMs) else position
                             }
                             delay(350)
                         }
@@ -659,10 +667,7 @@ class MainActivity : ComponentActivity() {
                     ) {
 
                                 if (!status.startsWith("Libreria telefono aggiornata")) {
-                                    Text(status, modifier = Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 4.dp),
-                                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 2, overflow = TextOverflow.Ellipsis,
-                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                    WearStatusIcon(status)
                                 }
                             
                 }
@@ -745,10 +750,32 @@ class MainActivity : ComponentActivity() {
                                             modifier = Modifier.fillMaxWidth().height(14.dp),
                                             fontSize = 9.sp, color = Color(0xFFC1D9EE), maxLines = 1,
                                             overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                        val remoteBuffering = remotePlayingName != null && pendingRemoteRequestId != null
+                                        val reconnectingRemote = status.contains("ricolleg", ignoreCase = true) ||
+                                            status.contains("interrott", ignoreCase = true) ||
+                                            status.contains("instabil", ignoreCase = true)
+                                        val progressIcon = when {
+                                            remoteBuffering && reconnectingRemote -> "refresh-cw"
+                                            remoteBuffering -> "download"
+                                            isPlaying -> "audio-lines"
+                                            playerPrepared -> "play"
+                                            selectedTrack != null || remotePlayingName != null -> "refresh-cw"
+                                            else -> "play"
+                                        }
+                                        val progressPercent = if (remoteBuffering) {
+                                            if (remoteExpectedSize > 0L) {
+                                                (remoteReceivedBytes.toDouble() / remoteExpectedSize.toDouble() * 100.0)
+                                                    .toInt().coerceIn(0, 100)
+                                            } else 0
+                                        } else if (playbackDurationMs > 0) {
+                                            (playbackPositionMs.toFloat() / playbackDurationMs.toFloat() * 100f)
+                                                .toInt().coerceIn(0, 100)
+                                        } else 0
                                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                                            WearOutlineIcon("play", Color(0xFF72DFFF), Modifier.size(10.dp))
+                                            WearOutlineIcon(progressIcon, Color(0xFF72DFFF), Modifier.size(10.dp),
+                                                animated = progressIcon == "refresh-cw" || progressIcon == "download" || progressIcon == "audio-lines")
                                             Spacer(Modifier.size(3.dp))
-                                            Text(if (playbackDurationMs > 0) "${(playbackPositionMs.toFloat() / playbackDurationMs.toFloat() * 100f).toInt().coerceIn(0,100)}%" else "0%",
+                                            Text("$progressPercent%",
                                                 fontSize = 9.sp, color = Color(0xFFB8D7EA), fontWeight = FontWeight.SemiBold)
                                         }
                                     }
@@ -1439,20 +1466,6 @@ class MainActivity : ComponentActivity() {
                                         WearOutlineIcon("chevron-right", MaterialTheme.colorScheme.onSurfaceVariant, Modifier.size(16.dp))
                                     }
                                 }
-                            
-                }
-}
-                            item {
-                    val itemTransformation = SurfaceTransformation(transformationSpec)
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .transformedHeight(this, transformationSpec)
-                    ) {
-
-                                if (!status.startsWith("Libreria telefono aggiornata")) {
-                                        WearStatusIcon(status)
-                                    }
                             
                 }
 }
@@ -2529,6 +2542,12 @@ class MainActivity : ComponentActivity() {
             pendingRemoteRequestId?.let { scheduleRemoteRequestTimeout(it) }
             remoteExpectedSize = response.optLong("size", remoteExpectedSize)
             remoteReceivedBytes = response.optLong("offset", remoteReceivedBytes).coerceAtLeast(0L)
+            remoteTrackDurationMs = response.optLong("durationMs", 0L)
+                .coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
+            if (remoteTrackDurationMs > 0) {
+                playbackDurationMs = remoteTrackDurationMs
+                playbackPositionMs = 0
+            }
             status = "Ricezione audio: " + (if (remoteExpectedSize > 0) (remoteReceivedBytes * 100 / remoteExpectedSize).toInt() else 0) + "% · " + response.optString("name")
         } catch (_: Exception) { }
     }
@@ -2763,6 +2782,8 @@ class MainActivity : ComponentActivity() {
             player.setOnPreparedListener { ready ->
                 if (mediaPlayer === ready) {
                     playerPrepared = true
+                    val preparedDuration = try { ready.duration.coerceAtLeast(0) } catch (_: Exception) { 0 }
+                    playbackDurationMs = preparedDuration.takeIf { it > 0 } ?: remoteTrackDurationMs
                     if (requestAudioFocus()) {
                         ready.start()
                         isPlaying = true
@@ -3068,6 +3089,9 @@ class MainActivity : ComponentActivity() {
         remotePlayingId = null
         remoteExpectedSize = 0L
         remoteReceivedBytes = 0L
+        remoteTrackDurationMs = 0
+        playbackPositionMs = 0
+        playbackDurationMs = 0
         artistName = null
         albumName = null
         albumArt = null

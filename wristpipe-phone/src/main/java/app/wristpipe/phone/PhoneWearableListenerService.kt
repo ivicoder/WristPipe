@@ -1,6 +1,7 @@
 package app.wristpipe.phone
 
 import android.net.Uri
+import android.media.MediaMetadataRetriever
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -300,6 +301,19 @@ class PhoneWearableListenerService : WearableListenerService() {
         return found.sortedBy { it.name.lowercase() }
     }
 
+    private fun readAudioDurationMs(uri: Uri): Long {
+        val retriever = MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(this, uri)
+            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                ?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+        } catch (_: Exception) {
+            0L
+        } finally {
+            try { retriever.release() } catch (_: Exception) { }
+        }
+    }
+
     private fun sendRemoteLibrary(nodeId: String) {
         try {
             val tracks = listPhoneMusic()
@@ -329,10 +343,12 @@ class PhoneWearableListenerService : WearableListenerService() {
             val track = listPhoneMusic().firstOrNull { it.id == documentId }
                 ?: error("Brano non trovato nella cartella collegata.")
             require(track.size > 0L && offset <= track.size) { "Posizione di ripresa non valida." }
+            val durationMs = readAudioDurationMs(track.uri)
             val ready = JSONObject()
                 .put("requestId", requestId)
                 .put("name", track.name)
                 .put("size", track.size)
+                .put("durationMs", durationMs)
                 .put("offset", offset)
                 .toString().toByteArray(Charsets.UTF_8)
             Tasks.await(Wearable.getMessageClient(this).sendMessage(nodeId, SERVICE_PLAY_READY, ready))

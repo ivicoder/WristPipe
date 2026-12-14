@@ -1,6 +1,7 @@
 package app.wristpipe.phone
 
 import android.net.Uri
+import android.media.MediaMetadataRetriever
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -829,6 +830,19 @@ class MainActivity : ComponentActivity() {
         return found.values.sortedBy { it.name.lowercase() }
     }
 
+    private fun readAudioDurationMs(uri: Uri): Long {
+        val retriever = MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(this, uri)
+            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                ?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+        } catch (_: Exception) {
+            0L
+        } finally {
+            try { retriever.release() } catch (_: Exception) { }
+        }
+    }
+
     private fun sendRemoteLibrary(nodeId: String) {
         executor.execute {
             try {
@@ -860,7 +874,9 @@ class MainActivity : ComponentActivity() {
                 runOnUiThread { status = "Ricerca del file nella cartella collegata…" }
                 val track = listPhoneMusic().firstOrNull { it.id == documentId }
                     ?: error("Il brano non è più disponibile nella cartella del telefono.")
-                val ready = JSONObject().put("requestId", requestId).put("name", track.name).put("size", track.size)
+                val durationMs = readAudioDurationMs(track.uri)
+                val ready = JSONObject().put("requestId", requestId).put("name", track.name)
+                    .put("size", track.size).put("durationMs", durationMs)
                     .toString().toByteArray(Charsets.UTF_8)
                 runOnUiThread { status = "File trovato: ${track.name}. Apro il canale verso il Watch…" }
                 Tasks.await(Wearable.getMessageClient(this).sendMessage(nodeId, REMOTE_PLAY_READY, ready))
