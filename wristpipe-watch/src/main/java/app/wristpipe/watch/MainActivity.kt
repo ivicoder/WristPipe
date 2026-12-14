@@ -201,43 +201,59 @@ private fun IconChoiceDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
+        // Mantiene lo stesso linguaggio visivo della conferma "ELIMINA?" di Brani Watch:
+        // titolo centrato e due pulsanti circolari X / conferma, senza card o bottoni testuali.
         Box(
             modifier = Modifier.fillMaxSize().padding(12.dp),
             contentAlignment = Alignment.Center
         ) {
-            Card(modifier = Modifier.fillMaxWidth(0.86f)) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+            Column(
+                modifier = Modifier.fillMaxWidth(0.86f).padding(horizontal = 8.dp, vertical = 14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    title,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    message,
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(28.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        title,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                    )
-                    Text(
-                        message,
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
+                    Box(
+                        Modifier.size(44.dp).clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceContainer)
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                            .clickable(onClick = onDismiss),
+                        contentAlignment = Alignment.Center
                     ) {
-                        CompactButton(onClick = onDismiss) {
-                            Text("×", fontSize = 23.sp, fontWeight = FontWeight.Bold)
-                        }
-                        Spacer(Modifier.size(20.dp))
-                        CompactButton(onClick = onConfirm) {
-                            Text("✓", fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                        }
+                        WearOutlineIcon("x", MaterialTheme.colorScheme.error, Modifier.size(21.dp))
+                    }
+                    Box(
+                        Modifier.size(44.dp).clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceContainer)
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                            .clickable(onClick = onConfirm),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        WearOutlineIcon(
+                            "check-circle",
+                            MaterialTheme.colorScheme.primary,
+                            Modifier.size(21.dp)
+                        )
                     }
                 }
             }
