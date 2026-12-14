@@ -380,6 +380,7 @@ class MainActivity : ComponentActivity() {
     private var playlistNameInput by mutableStateOf("")
     private var editingPlaylistId by mutableStateOf<String?>(null)
     private var playlistParentPage by mutableStateOf(4)
+    private var cacheParentPage by mutableStateOf(5)
     private var pendingPlaylistDeleteId by mutableStateOf<String?>(null)
     private var expandedPlaylistId by mutableStateOf<String?>(null)
     private var draggingPlaylistTrackIndex by mutableStateOf<Int?>(null)
@@ -400,11 +401,13 @@ class MainActivity : ComponentActivity() {
     private var activeRemoteChannel: ChannelClient.Channel? = null
     private var remoteChannelWatchdog: Runnable? = null
     private var pendingRemoteRequestId by mutableStateOf<String?>(null)
+    private var remoteTransferFinalized by mutableStateOf(false)
     private var remoteReconnectInProgress by mutableStateOf(false)
     private val remoteRequestHandler = Handler(Looper.getMainLooper())
     private var remoteRequestTimeout: Runnable? = null
     private var remoteTempFile: File? = null
     private var temporaryCacheSize by mutableStateOf(0L)
+    private var temporaryCacheFilesState by mutableStateOf<List<File>>(emptyList())
     private var showClearCacheConfirmation by mutableStateOf(false)
     private var pendingCacheActionFile by mutableStateOf<File?>(null)
     private var selectedCacheFile by mutableStateOf<File?>(null)
@@ -490,9 +493,10 @@ class MainActivity : ComponentActivity() {
         1, 2, 3, 5 -> 0
         4 -> 1
         6, 7 -> 9
-        8, 11 -> 4
+        8 -> 0
         9 -> 12
-        10 -> 5
+        10 -> cacheParentPage
+        11 -> 4
         12 -> playlistParentPage
         13 -> 2
         else -> 0
@@ -594,6 +598,16 @@ class MainActivity : ComponentActivity() {
                     ) { scaffoldPadding ->
                         LaunchedEffect(currentPage) {
                             if (currentPage != 1) wearListState.scrollToItem(0)
+                        }
+                        LaunchedEffect(currentPage, pendingRemoteRequestId, remoteTransferFinalized, remoteTempFile) {
+                            val completedFile = remoteTempFile
+                            if (currentPage == 8 && pendingRemoteRequestId == null &&
+                                remoteTransferFinalized && completedFile != null && completedFile.exists() &&
+                                cacheCompletionTimestampFile(completedFile).exists()) {
+                                cacheParentPage = 0
+                                refreshTemporaryCacheInfo()
+                                navigateTo(10)
+                            }
                         }
                         BackHandler(enabled = currentPage != 0) {
                             goBack()
@@ -1055,8 +1069,15 @@ class MainActivity : ComponentActivity() {
                                         .fillMaxWidth()
                                         .transformedHeight(this, transformationSpec)
                                 ) {
-                                    // Trasferimenti: card e destinazione lasciate intenzionalmente invariate.
-                                    Card(onClick = { navigateTo(8) }, modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
+                                    Card(onClick = {
+                                        cacheParentPage = 0
+                                        if (pendingRemoteRequestId != null) {
+                                            navigateTo(8)
+                                        } else {
+                                            refreshTemporaryCacheInfo()
+                                            navigateTo(10)
+                                        }
+                                    }, modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
                                         Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 3.dp),
                                             verticalAlignment = Alignment.CenterVertically) {
                                             WearIconBadge("arrow-down-up", Color(0xFF77E2D2), Color(0x33317E79))
@@ -1409,9 +1430,6 @@ class MainActivity : ComponentActivity() {
                                             Text("${(transferProgress * 100).toInt()}% · ${formatSize(remoteReceivedBytes)} / ${formatSize(remoteExpectedSize)}",
                                                 fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
                                         }
-                                        Text(status.replace("\n", " · "), fontSize = 13.sp,
-                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                            maxLines = 5, overflow = TextOverflow.Ellipsis)
                                     }
                                 }
                             
@@ -1535,7 +1553,7 @@ class MainActivity : ComponentActivity() {
                             .transformedHeight(this, transformationSpec)
                     ) {
 
-                                Card(onClick = { refreshTemporaryCacheInfo(); navigateTo(10) }, modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
+                                Card(onClick = { cacheParentPage = 5; refreshTemporaryCacheInfo(); navigateTo(10) }, modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
                                     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
                                         verticalAlignment = Alignment.CenterVertically) {
                                         WearIconBadge("clock", Color(0xFFFFCF78), Color(0x335E4B26))
@@ -1590,7 +1608,7 @@ class MainActivity : ComponentActivity() {
  WearPageTitle("CACHE", "Scadenza automatica: 24 ore") 
                 }
 }
-                            val cacheFiles = temporaryCacheFiles()
+                            val cacheFiles = temporaryCacheFilesState
                             item {
                                 Row(
                                     modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 5.dp),
@@ -2241,10 +2259,13 @@ class MainActivity : ComponentActivity() {
                 try { cacheCompletionTimestampFile(file).delete() } catch (_: Exception) { }
             }
         }
+        refreshTemporaryCacheInfo()
     }
 
     private fun refreshTemporaryCacheInfo() {
-        temporaryCacheSize = temporaryCacheFiles().sumOf { it.length() }
+        val files = temporaryCacheFiles()
+        temporaryCacheFilesState = files
+        temporaryCacheSize = files.sumOf { it.length() }
     }
 
     private fun clearTemporaryCache() {
@@ -2623,6 +2644,7 @@ class MainActivity : ComponentActivity() {
         val requestId = java.util.UUID.randomUUID().toString()
         remoteRetryCount = 0
         remoteReconnectInProgress = false
+        remoteTransferFinalized = false
         remoteReceivedBytes = 0L
         pendingRemoteRequestId = requestId
         scheduleRemoteRequestTimeout(requestId)
@@ -2680,6 +2702,7 @@ class MainActivity : ComponentActivity() {
                 scheduleRemoteRetry(response.optString("requestId"), message)
             } else {
                 clearRemoteRequestTimeout()
+                remoteTransferFinalized = false
                 pendingRemoteRequestId = null
                 remoteReconnectInProgress = false
                 remoteExpectedSize = 0L
@@ -2742,6 +2765,7 @@ class MainActivity : ComponentActivity() {
             progressiveAudioSource?.fail(java.io.IOException(reason))
             status = "Collegamento instabile: impossibile riprendere dopo 6 tentativi. Ricevuti " +
                 formatSize(remoteReceivedBytes) + " di " + formatSize(remoteExpectedSize) + "."
+            remoteTransferFinalized = false
             pendingRemoteRequestId = null
             remoteReconnectInProgress = false
             return
@@ -2882,6 +2906,7 @@ class MainActivity : ComponentActivity() {
                     catch (_: Exception) { }
                     try { cacheCompletionTimestampFile(finalCache).writeText(System.currentTimeMillis().toString(), Charsets.UTF_8) }
                     catch (_: Exception) { }
+                    remoteTransferFinalized = true
                     pendingRemoteRequestId = null
                     remoteReconnectInProgress = false
                     status = "Trasferimento completato. File disponibile nella Cache (24 ore)."
