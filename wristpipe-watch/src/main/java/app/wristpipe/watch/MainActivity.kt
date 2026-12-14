@@ -260,6 +260,7 @@ private fun WearOutlineIcon(name: String, tint: Color, modifier: Modifier = Modi
         when(name) {
             "save" -> { drawRoundRect(tint,p(4f,3f),androidx.compose.ui.geometry.Size(16*k,18*k),androidx.compose.ui.geometry.CornerRadius(1.5f*k),style=Stroke(1.8f*k)); l(8f,3f,8f,9f); l(8f,9f,16f,9f); l(16f,9f,16f,3f); drawRoundRect(tint,p(8f,13f),androidx.compose.ui.geometry.Size(8*k,8*k),androidx.compose.ui.geometry.CornerRadius(1*k),style=Stroke(1.5f*k)) }
             "database" -> { drawOval(tint,p(4f,3f),androidx.compose.ui.geometry.Size(16*k,6*k),style=Stroke(1.8f*k)); l(4f,6f,4f,18f); l(20f,6f,20f,18f); drawArc(tint,0f,180f,false,p(4f,15f),androidx.compose.ui.geometry.Size(16*k,6*k),style=Stroke(1.8f*k)); drawArc(tint,0f,180f,false,p(4f,9f),androidx.compose.ui.geometry.Size(16*k,6*k),style=Stroke(1.4f*k)) }
+            "hard-drive" -> { drawRoundRect(tint,p(2f,5f),androidx.compose.ui.geometry.Size(20*k,14*k),androidx.compose.ui.geometry.CornerRadius(2*k),style=Stroke(1.8f*k)); l(3f,14f,21f,14f); c(17f,17f,0.8f); c(20f,17f,0.8f) }
             "log-out" -> { drawRoundRect(tint,p(3f,3f),androidx.compose.ui.geometry.Size(11*k,18*k),androidx.compose.ui.geometry.CornerRadius(1.5f*k),style=Stroke(1.8f*k)); l(10f,12f,22f,12f); l(18f,8f,22f,12f); l(18f,16f,22f,12f) }
             "arrow-left" -> { l(20f,12f,4f,12f); l(4f,12f,11f,5f); l(4f,12f,11f,19f) }
             "play" -> drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(7*k,4*k); lineTo(19*k,12*k); lineTo(7*k,20*k); close() }, tint, style = Stroke(1.8f*k))
@@ -1253,23 +1254,17 @@ class MainActivity : ComponentActivity() {
                 }
 }
                             item {
-                    val itemTransformation = SurfaceTransformation(transformationSpec)
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .transformedHeight(this, transformationSpec)
-                    ) {
-                        Card(modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
-                            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                WearIconBadge("music", Color(0xFFC5B4FF), Color(0x334E3E91))
-                                Column(Modifier.weight(1f).padding(start = 9.dp)) {
-                                    Text("Libreria telefono", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                    Text("${remoteTracks.size} brani", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    WearOutlineIcon("music", Color(0xFFC5B4FF), Modifier.size(16.dp))
+                                    Spacer(Modifier.size(6.dp))
+                                    Text("${remoteTracks.size} brani", fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
-                        }
-                    }
-                }
                             if (remoteTracks.isEmpty()) {
                                 item {
                     val itemTransformation = SurfaceTransformation(transformationSpec)
@@ -1332,22 +1327,6 @@ class MainActivity : ComponentActivity() {
  Card(onClick = { requestRemoteLibrary() }, modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) { Text("AGGIORNA ELENCO", modifier = Modifier.fillMaxWidth().padding(9.dp), fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center) } 
                 }
 }
-                            item {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                                    horizontalArrangement = Arrangement.Center,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Box(Modifier.size(7.dp).clip(CircleShape)
-                                        .background(Color.Transparent)
-                                        .border(1.dp, Color(0xFF72DFFF), CircleShape)
-                                        .clickable { navigateTo(1) })
-                                    Spacer(Modifier.size(9.dp))
-                                    Box(Modifier.size(7.dp).clip(CircleShape)
-                                        .background(Color(0xFF72DFFF))
-                                        .clickable { refreshLibrary(); requestRemoteLibrary(); navigateTo(4) })
-                                }
-                            }
                         }
                         5 -> LazyColumn(
                             state = wearListState,
@@ -1404,8 +1383,6 @@ class MainActivity : ComponentActivity() {
                                         WearIconBadge("trash-2", Color(0xFFFF9AA8), Color(0x335D2632))
                                         Column(Modifier.weight(1f).padding(start = 9.dp)) {
                                             Text("SVUOTA CACHE", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                            Text("Libera spazio senza eliminare i brani offline",
-                                                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                         WearOutlineIcon("chevron-right", MaterialTheme.colorScheme.onSurfaceVariant, Modifier.size(16.dp))
                                     }
@@ -1448,6 +1425,22 @@ class MainActivity : ComponentActivity() {
                 }
 }
                             val cacheFiles = temporaryCacheFiles()
+                            item {
+                                val itemTransformation = SurfaceTransformation(transformationSpec)
+                                Box(Modifier.fillMaxWidth().transformedHeight(this, transformationSpec)) {
+                                    Card(modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
+                                        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
+                                            verticalAlignment = Alignment.CenterVertically) {
+                                            WearOutlineIcon("hard-drive", MaterialTheme.colorScheme.primary, Modifier.size(21.dp))
+                                            Column(Modifier.weight(1f).padding(start = 9.dp)) {
+                                                Text("SPAZIO OCCUPATO", fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Text(formatSize(temporaryCacheSize), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                             if (cacheFiles.isEmpty()) {
                                 item {
                     val itemTransformation = SurfaceTransformation(transformationSpec)
@@ -1713,37 +1706,76 @@ class MainActivity : ComponentActivity() {
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.spacedBy(24.dp)
                                     ) {
-                                        Row(horizontalArrangement = Arrangement.spacedBy(42.dp),
+                                        Row(horizontalArrangement = Arrangement.spacedBy(7.dp),
                                             verticalAlignment = Alignment.CenterVertically) {
-                                            Box(Modifier.size(54.dp).clickable(enabled = playlistSelection.isNotEmpty()) {
-                                                playSelectedTracks()
-                                            }, contentAlignment = Alignment.Center) {
-                                                WearOutlineIcon("play", MaterialTheme.colorScheme.primary, Modifier.size(28.dp))
+                                            Box(Modifier.size(38.dp).clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.surfaceContainer)
+                                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                                                .clickable(enabled = playlistSelection.isNotEmpty()) { playSelectedTracks() },
+                                                contentAlignment = Alignment.Center) {
+                                                WearOutlineIcon("play", MaterialTheme.colorScheme.primary, Modifier.size(19.dp))
                                             }
-                                            Box(Modifier.size(54.dp).clickable(enabled = playlistSelection.isNotEmpty()) {
-                                                createPlaylist()
-                                            }, contentAlignment = Alignment.Center) {
-                                                WearOutlineIcon("save", MaterialTheme.colorScheme.primary, Modifier.size(28.dp))
+                                            Box(Modifier.size(38.dp).clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.surfaceContainer)
+                                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                                                .clickable(enabled = playlistSelection.isNotEmpty()) { createPlaylist() },
+                                                contentAlignment = Alignment.Center) {
+                                                WearOutlineIcon("save", MaterialTheme.colorScheme.primary, Modifier.size(19.dp))
+                                            }
+                                            Box(Modifier.size(38.dp).clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.surfaceContainer)
+                                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                                                .clickable { currentPage = 9 },
+                                                contentAlignment = Alignment.Center) {
+                                                WearOutlineIcon("arrow-left", MaterialTheme.colorScheme.primary, Modifier.size(19.dp))
+                                            }
+                                            Box(Modifier.size(38.dp).clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.surfaceContainer)
+                                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                                                .clickable {
+                                                    playlistSelection = emptySet()
+                                                    playlistNameInput = ""
+                                                    playlistShuffle = false
+                                                    editingPlaylistId = null
+                                                    playlistStatus = "Seleziona brani dalle due librerie."
+                                                    pageHistory.clear()
+                                                    currentPage = 4
+                                                }, contentAlignment = Alignment.Center) {
+                                                WearOutlineIcon("log-out", MaterialTheme.colorScheme.primary, Modifier.size(19.dp))
                                             }
                                         }
-                                        Row(horizontalArrangement = Arrangement.spacedBy(42.dp),
-                                            verticalAlignment = Alignment.CenterVertically) {
-                                            Box(Modifier.size(54.dp).clickable {
-                                                currentPage = 9
-                                            }, contentAlignment = Alignment.Center) {
-                                                WearOutlineIcon("arrow-left", MaterialTheme.colorScheme.primary, Modifier.size(28.dp))
-                                            }
-                                            Box(Modifier.size(54.dp).clickable {
-                                                playlistSelection = emptySet()
-                                                playlistNameInput = ""
-                                                playlistShuffle = false
-                                                editingPlaylistId = null
-                                                playlistStatus = "Seleziona brani dalle due librerie."
-                                                pageHistory.clear()
-                                                currentPage = 4
-                                            }, contentAlignment = Alignment.Center) {
-                                                WearOutlineIcon("log-out", MaterialTheme.colorScheme.primary, Modifier.size(28.dp))
-                                            }
+                                    }
+                                }
+                            }
+                        }
+                        13 -> LazyColumn(
+                            state = wearListState,
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = scaffoldPadding,
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            item {
+                                Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                                    Text("ELIMINA?", fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.error)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(28.dp),
+                                        verticalAlignment = Alignment.CenterVertically) {
+                                        Box(Modifier.size(44.dp).clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.surfaceContainer)
+                                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                                            .clickable { pendingDelete = null; selectedTrack = null; navigateTo(2) },
+                                            contentAlignment = Alignment.Center) {
+                                            WearOutlineIcon("x", MaterialTheme.colorScheme.error, Modifier.size(21.dp))
+                                        }
+                                        Box(Modifier.size(44.dp).clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.surfaceContainer)
+                                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                                            .clickable { pendingDelete?.let { deleteTrack(it) }; navigateTo(2) },
+                                            contentAlignment = Alignment.Center) {
+                                            WearOutlineIcon("check-circle", MaterialTheme.colorScheme.primary, Modifier.size(21.dp))
                                         }
                                     }
                                 }
@@ -1766,6 +1798,22 @@ class MainActivity : ComponentActivity() {
  WearPageTitle("BRANI WATCH") 
                 }
 }
+                            item {
+                                val itemTransformation = SurfaceTransformation(transformationSpec)
+                                Box(Modifier.fillMaxWidth().transformedHeight(this, transformationSpec)) {
+                                    Card(modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
+                                        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
+                                            verticalAlignment = Alignment.CenterVertically) {
+                                            WearOutlineIcon("hard-drive", MaterialTheme.colorScheme.primary, Modifier.size(21.dp))
+                                            Column(Modifier.weight(1f).padding(start = 9.dp)) {
+                                                Text("SPAZIO OCCUPATO", fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Text(formatSize(tracks.sumOf { it.size }), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                             if (tracks.isEmpty()) {
                                 item {
                     val itemTransformation = SurfaceTransformation(transformationSpec)
@@ -1802,7 +1850,11 @@ class MainActivity : ComponentActivity() {
                                                 Text(track.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                                 Text(formatSize(track.size), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
-                                            Button(onClick = { selectedTrack = track; pendingDelete = track }) { Text("⋮", fontSize = 14.sp) }
+                                            Box(Modifier.size(34.dp).clip(CircleShape)
+                                                .clickable { selectedTrack = track; pendingDelete = track; navigateTo(13) },
+                                                contentAlignment = Alignment.Center) {
+                                                WearOutlineIcon("trash-2", MaterialTheme.colorScheme.error, Modifier.size(18.dp))
+                                            }
                                         }
                                     }
                                 
@@ -1846,14 +1898,6 @@ class MainActivity : ComponentActivity() {
                 }
 }
                         }
-                    }
-                    pendingDelete?.let { track ->
-                        IconChoiceDialog(
-                            title = "ELIMINARE IL BRANO?",
-                            message = track.name,
-                            onConfirm = { deleteTrack(track) },
-                            onDismiss = { pendingDelete = null; selectedTrack = null }
-                        )
                     }
                     if (showClearCacheConfirmation) {
                         IconChoiceDialog(
