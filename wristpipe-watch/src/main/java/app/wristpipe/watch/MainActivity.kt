@@ -1072,8 +1072,7 @@ class MainActivity : ComponentActivity() {
                                     Card(onClick = {
                                         cacheParentPage = 0
                                         val transferIncomplete = pendingRemoteRequestId != null ||
-                                            (!remoteTransferFinalized && remotePlayingName != null &&
-                                                remoteExpectedSize > 0L && remoteReceivedBytes < remoteExpectedSize)
+                                            (remotePlayingName != null && !remoteTransferFinalized)
                                         if (transferIncomplete) {
                                             navigateTo(8)
                                         } else {
