@@ -204,7 +204,9 @@ private fun IconChoiceDialog(
         // Mantiene lo stesso linguaggio visivo della conferma "ELIMINA?" di Brani Watch:
         // titolo centrato e due pulsanti circolari X / conferma, senza card o bottoni testuali.
         Box(
-            modifier = Modifier.fillMaxSize().padding(12.dp),
+            modifier = Modifier.fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .padding(12.dp),
             contentAlignment = Alignment.Center
         ) {
             Column(
