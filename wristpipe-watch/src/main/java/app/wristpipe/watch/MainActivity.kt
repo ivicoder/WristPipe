@@ -820,30 +820,20 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
 
-                                    // Stato e indicatori restano in un'area dedicata, lontana dal bordo inferiore curvo.
-                                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Row(Modifier.fillMaxWidth().height(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                            WearStatusIcon(status)
-                                            Spacer(Modifier.size(4.dp))
-                                            Text(status.replace("\n", " · "), modifier = Modifier.weight(1f).clipToBounds()
-                                                .basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 0, velocity = 45.dp),
-                                                fontSize = 9.sp, color = Color(0xFF79DFFF), maxLines = 1, softWrap = false,
-                                                overflow = TextOverflow.Clip, textAlign = androidx.compose.ui.text.style.TextAlign.Start)
-                                        }
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth().height(12.dp),
-                                            horizontalArrangement = Arrangement.Center,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Box(Modifier.size(7.dp).clip(CircleShape)
-                                                .background(Color(0xFF72DFFF))
-                                                .clickable { currentPage = 1 })
-                                            Spacer(Modifier.size(10.dp))
-                                            Box(Modifier.size(7.dp).clip(CircleShape)
-                                                .background(Color.Transparent)
-                                                .border(1.dp, Color(0xFF72DFFF), CircleShape)
-                                                .clickable { refreshLibrary(); requestRemoteLibrary(); navigateTo(4) })
-                                        }
+                                    // Mantiene soltanto i due indicatori di navigazione in fondo al lettore.
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().height(12.dp),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Box(Modifier.size(7.dp).clip(CircleShape)
+                                            .background(Color(0xFF72DFFF))
+                                            .clickable { currentPage = 1 })
+                                        Spacer(Modifier.size(10.dp))
+                                        Box(Modifier.size(7.dp).clip(CircleShape)
+                                            .background(Color.Transparent)
+                                            .border(1.dp, Color(0xFF72DFFF), CircleShape)
+                                            .clickable { refreshLibrary(); requestRemoteLibrary(); navigateTo(4) })
                                     }
                                 }
                             }
