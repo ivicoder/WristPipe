@@ -77,6 +77,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlin.math.abs
+import kotlin.math.sin
 import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.lazy.transformedHeight
 import androidx.wear.compose.material3.lazy.rememberTransformationSpec
@@ -329,14 +330,43 @@ private fun WearStatusIcon(status: String) {
         normalized.contains("ricolleg") || normalized.contains("riprendo") || normalized.contains("tentativ") || normalized.contains("instabil") -> "refresh-cw"
         normalized.contains("buffer") || normalized.contains("ricezione audio") || normalized.contains("riproduzione + ricezione") -> "audio-lines"
         normalized.contains("richiest") || normalized.contains("richiedo") || normalized.contains("avvio trasferimento") -> "refresh-cw"
-        normalized.contains("verificat") || normalized.contains("raggiungibile") || normalized.contains("completat") -> "check-circle"
+        normalized.contains("verificat") || normalized.contains("raggiungibile") ||
+            normalized.contains("completat") || normalized.contains("aggiornat") -> "check-circle"
         normalized.contains("riproduzione avviata") || normalized.contains("riproduzione dal telefono") -> "audio-lines"
         else -> "link"
     }
-    WearOutlineIcon(icon, Color(0xFF79DFFF), Modifier.size(14.dp),
-        animated = icon == "refresh-cw" || icon == "audio-lines")
+    WearOutlineIcon(icon, Color(0xFF79DFFF), Modifier.size(16.dp),
+        animated = icon == "refresh-cw")
 }
 
+
+@Composable
+private fun WearBufferingWave(tint: Color, modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "wristpipe-buffering-wave")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 6.28318f,
+        animationSpec = infiniteRepeatable(tween(1050, easing = LinearEasing)),
+        label = "wristpipe-buffering-phase"
+    )
+    Canvas(modifier) {
+        val bars = 5
+        val step = size.width / (bars + 1f)
+        val strokeWidth = (size.width / 8f).coerceAtLeast(1.2.dp.toPx())
+        for (index in 0 until bars) {
+            val wave = 0.18f + 0.82f * ((sin(phase - index * 0.86f) + 1f) / 2f)
+            val barHeight = (size.height * wave).coerceAtLeast(strokeWidth)
+            val x = step * (index + 1)
+            drawLine(
+                color = tint,
+                start = androidx.compose.ui.geometry.Offset(x, (size.height - barHeight) / 2f),
+                end = androidx.compose.ui.geometry.Offset(x, (size.height + barHeight) / 2f),
+                strokeWidth = strokeWidth,
+                cap = StrokeCap.Round
+            )
+        }
+    }
+}
 
 class MainActivity : ComponentActivity() {
     private var status by mutableStateOf("Pronta: invia un MP3 dal telefono.")
@@ -666,7 +696,10 @@ class MainActivity : ComponentActivity() {
                             .transformedHeight(this, transformationSpec)
                     ) {
 
-                                if (!status.startsWith("Libreria telefono aggiornata")) {
+                                Box(
+                                    modifier = Modifier.fillMaxWidth().height(22.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
                                     WearStatusIcon(status)
                                 }
                             
@@ -754,28 +787,25 @@ class MainActivity : ComponentActivity() {
                                         val reconnectingRemote = status.contains("ricolleg", ignoreCase = true) ||
                                             status.contains("interrott", ignoreCase = true) ||
                                             status.contains("instabil", ignoreCase = true)
-                                        val progressIcon = when {
-                                            remoteBuffering && reconnectingRemote -> "refresh-cw"
-                                            remoteBuffering -> "download"
-                                            isPlaying -> "audio-lines"
-                                            playerPrepared -> "play"
-                                            selectedTrack != null || remotePlayingName != null -> "refresh-cw"
-                                            else -> "play"
-                                        }
-                                        val progressPercent = if (remoteBuffering) {
-                                            if (remoteExpectedSize > 0L) {
-                                                (remoteReceivedBytes.toDouble() / remoteExpectedSize.toDouble() * 100.0)
-                                                    .toInt().coerceIn(0, 100)
-                                            } else 0
-                                        } else if (playbackDurationMs > 0) {
-                                            (playbackPositionMs.toFloat() / playbackDurationMs.toFloat() * 100f)
+                                        val playbackPercent = playbackDurationMs.takeIf { it > 0 }?.let { duration ->
+                                            (playbackPositionMs.toFloat() / duration.toFloat() * 100f)
                                                 .toInt().coerceIn(0, 100)
-                                        } else 0
+                                        }
                                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                                            WearOutlineIcon(progressIcon, Color(0xFF72DFFF), Modifier.size(10.dp),
-                                                animated = progressIcon == "refresh-cw" || progressIcon == "download" || progressIcon == "audio-lines")
+                                            if (remoteBuffering) {
+                                                WearBufferingWave(
+                                                    tint = if (reconnectingRemote) Color(0xFFFFB45C) else Color(0xFF72DFFF),
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            } else {
+                                                WearOutlineIcon(
+                                                    if (isPlaying) "audio-lines" else "play",
+                                                    Color(0xFF72DFFF),
+                                                    Modifier.size(10.dp)
+                                                )
+                                            }
                                             Spacer(Modifier.size(3.dp))
-                                            Text("$progressPercent%",
+                                            Text(playbackPercent?.let { "$it%" } ?: "—",
                                                 fontSize = 9.sp, color = Color(0xFFB8D7EA), fontWeight = FontWeight.SemiBold)
                                         }
                                     }
@@ -2697,7 +2727,6 @@ class MainActivity : ComponentActivity() {
                 source = progressiveAudioSource
             }
             val activeSource = source ?: throw java.io.IOException("Sorgente audio non disponibile.")
-            activeSource.resumeAfterRetry()
             val offsetAtStart = activeSource.availableBytes()
             remoteReceivedBytes = offsetAtStart
 
@@ -2759,7 +2788,6 @@ class MainActivity : ComponentActivity() {
             }
         } catch (error: Exception) {
             if (requestId == pendingRemoteRequestId) {
-                source?.pauseForRetry()
                 scheduleRemoteRetry(requestId, error.localizedMessage ?: "Canale audio interrotto.")
             } else {
                 temp?.let { try { it.delete() } catch (_: Exception) { } }

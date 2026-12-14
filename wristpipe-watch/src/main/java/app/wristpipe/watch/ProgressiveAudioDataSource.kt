@@ -17,7 +17,6 @@ internal class ProgressiveAudioDataSource(
     private val randomFile = RandomAccessFile(file, "rw")
     private var availableBytes = 0L
     private var completed = false
-    private var pausedForRetry = false
     private var closed = false
     private var failure: IOException? = null
 
@@ -33,23 +32,8 @@ internal class ProgressiveAudioDataSource(
 
     fun availableBytes(): Long = synchronized(monitor) { availableBytes }
 
-    fun pauseForRetry() {
-        synchronized(monitor) {
-            if (!completed && !closed) pausedForRetry = true
-            monitor.notifyAll()
-        }
-    }
-
-    fun resumeAfterRetry() {
-        synchronized(monitor) {
-            if (!completed && !closed) pausedForRetry = false
-            monitor.notifyAll()
-        }
-    }
-
     fun finish() {
         synchronized(monitor) {
-            pausedForRetry = false
             completed = true
             monitor.notifyAll()
         }
@@ -68,7 +52,9 @@ internal class ProgressiveAudioDataSource(
     override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
         if (size == 0) return 0
         synchronized(monitor) {
-            while (!closed && !completed && (pausedForRetry || position >= availableBytes)) {
+            // Continua a fornire i byte già bufferizzati anche se il canale è in retry.
+            // Attende soltanto quando MediaPlayer richiede una posizione non ancora ricevuta.
+            while (!closed && !completed && position >= availableBytes) {
                 try {
                     monitor.wait(500L)
                 } catch (interrupted: InterruptedException) {
@@ -77,11 +63,15 @@ internal class ProgressiveAudioDataSource(
                 }
             }
             if (closed) throw IOException("Sorgente audio chiusa.")
+            if (position < availableBytes) {
+                val readable = minOf(size.toLong(), availableBytes - position).toInt()
+                randomFile.seek(position)
+                return randomFile.read(buffer, offset, readable)
+            }
+            // Se il trasferimento fallisce definitivamente, prima consegna tutto
+            // il contenuto già ricevuto e segnala l'errore solo al raggiungimento del bordo.
             failure?.let { throw it }
-            if (position >= availableBytes && completed) return -1
-            val readable = minOf(size.toLong(), availableBytes - position).toInt()
-            randomFile.seek(position)
-            return randomFile.read(buffer, offset, readable)
+            return -1
         }
     }
 
