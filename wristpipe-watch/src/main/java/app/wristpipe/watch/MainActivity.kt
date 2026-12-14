@@ -375,17 +375,25 @@ class MainActivity : ComponentActivity() {
     private var mediaPlayer: MediaPlayer? = null
     private val audioManager by lazy { getSystemService(AUDIO_SERVICE) as AudioManager }
     private val rotaryFocusRequester = FocusRequester()
-    private val pageHistory = mutableListOf<Int>()
+    // Navigazione gerarchica: ogni schermata ha un solo genitore stabile.
+    // Reader (1) e Playlist (4) sono schede sorelle raggiungibili dai due indicatori.
+    private fun parentPage(page: Int): Int = when (page) {
+        1, 2, 3, 4, 5 -> 0
+        6, 7 -> 9
+        8, 11 -> 4
+        9 -> 12
+        10 -> 5
+        12 -> 4
+        13 -> 2
+        else -> 0
+    }
 
     private fun navigateTo(page: Int) {
-        if (currentPage != page) {
-            pageHistory.add(currentPage)
-            currentPage = page
-        }
+        if (currentPage != page) currentPage = page
     }
 
     private fun goBack() {
-        currentPage = if (pageHistory.isNotEmpty()) pageHistory.removeAt(pageHistory.lastIndex) else 0
+        if (currentPage != 0) currentPage = parentPage(currentPage)
     }
 
     private val mediaAudioAttributes = AudioAttributes.Builder()
@@ -477,11 +485,7 @@ class MainActivity : ComponentActivity() {
                             if (currentPage != 1) wearListState.scrollToItem(0)
                         }
                         BackHandler(enabled = currentPage != 0) {
-                            when (currentPage) {
-                                9 -> currentPage = 12
-                                12 -> currentPage = 9
-                                else -> goBack()
-                            }
+                            goBack()
                         }
                 LaunchedEffect(currentPage) {
                     if (currentPage == 1) {
@@ -1730,7 +1734,6 @@ class MainActivity : ComponentActivity() {
                                                     playlistShuffle = false
                                                     editingPlaylistId = null
                                                     playlistStatus = "Seleziona brani dalle due librerie."
-                                                    pageHistory.clear()
                                                     currentPage = 4
                                                 }, contentAlignment = Alignment.Center) {
                                                 WearOutlineIcon("log-out", MaterialTheme.colorScheme.primary, Modifier.size(19.dp))
@@ -1758,14 +1761,14 @@ class MainActivity : ComponentActivity() {
                                         Box(Modifier.size(44.dp).clip(CircleShape)
                                             .background(MaterialTheme.colorScheme.surfaceContainer)
                                             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
-                                            .clickable { pendingDelete = null; selectedTrack = null; navigateTo(2) },
+                                            .clickable { pendingDelete = null; selectedTrack = null; currentPage = 2 },
                                             contentAlignment = Alignment.Center) {
                                             WearOutlineIcon("x", MaterialTheme.colorScheme.error, Modifier.size(21.dp))
                                         }
                                         Box(Modifier.size(44.dp).clip(CircleShape)
                                             .background(MaterialTheme.colorScheme.surfaceContainer)
                                             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
-                                            .clickable { pendingDelete?.let { deleteTrack(it) }; navigateTo(2) },
+                                            .clickable { pendingDelete?.let { deleteTrack(it) }; currentPage = 2 },
                                             contentAlignment = Alignment.Center) {
                                             WearOutlineIcon("check-circle", MaterialTheme.colorScheme.primary, Modifier.size(21.dp))
                                         }
@@ -2296,7 +2299,6 @@ class MainActivity : ComponentActivity() {
         playlistNameInput = ""
         playlistShuffle = false
         editingPlaylistId = null
-        pageHistory.clear()
         currentPage = 4
     }
 
@@ -2378,7 +2380,6 @@ class MainActivity : ComponentActivity() {
             playlistShuffle = false
             editingPlaylistId = null
             if (currentPage == 9 || currentPage == 12) {
-                pageHistory.clear()
                 currentPage = 4
             }
             Wearable.getNodeClient(this).connectedNodes.addOnSuccessListener { nodes ->
@@ -2421,7 +2422,6 @@ class MainActivity : ComponentActivity() {
                 // Il conteggio viene mostrato nella schermata Musica telefono, non nel messaggio globale.
                 if (returnToPlaylistAfterLibrary) {
                     returnToPlaylistAfterLibrary = false
-                    if (pageHistory.lastOrNull() == 4) pageHistory.removeAt(pageHistory.lastIndex)
                     currentPage = 4
                 }
             }
