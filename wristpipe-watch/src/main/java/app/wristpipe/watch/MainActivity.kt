@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -709,128 +710,140 @@ class MainActivity : ComponentActivity() {
                             Box(Modifier.fillMaxSize().background(
                                 Brush.verticalGradient(listOf(Color(0xB8070B16), Color(0xD9070B16), Color(0xF2070B16)))
                             ))
-                            Column(
-                                modifier = Modifier.fillMaxSize().padding(start = 20.dp, end = 20.dp, top = 7.dp, bottom = 7.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                        Text("WRISTPIPE", modifier = Modifier.weight(1f), fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold, color = Color(0xFF72DFFF),
-                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                                    }
-                                    Spacer(Modifier.height(3.dp))
-                                    Text(selectedTrack?.name ?: remotePlayingName ?: "Scegli un brano",
-                                        modifier = Modifier.fillMaxWidth().height(17.dp).basicMarquee(iterations = Int.MAX_VALUE),
-                                        fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-                                        overflow = TextOverflow.Clip, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                        color = Color.White)
-                                    Text(artistName ?: if (selectedTrack != null) (albumName ?: "Artista non indicato")
-                                        else if (remotePlayingName != null) "Dal telefono · cache"
-                                        else "La tua musica, sempre con te",
-                                        modifier = Modifier.fillMaxWidth().height(18.dp),
-                                        fontSize = 10.sp, color = Color(0xFFC1D9EE), maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                                        WearOutlineIcon("play", Color(0xFF72DFFF), Modifier.size(11.dp))
-                                        Spacer(Modifier.size(4.dp))
-                                        Text(if (playbackDurationMs > 0) "${(playbackPositionMs.toFloat() / playbackDurationMs.toFloat() * 100f).toInt().coerceIn(0,100)}%" else "0%",
-                                            fontSize = 10.sp, color = Color(0xFFB8D7EA), fontWeight = FontWeight.SemiBold)
-                                    }
-                                }
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center,
-                                    verticalAlignment = Alignment.CenterVertically) {
-                                    Box(Modifier.size(36.dp).clip(CircleShape)
-                                        .background(if (shuffleEnabled) Color(0xFF087FAE) else Color(0x553B6E9D))
-                                        .clickable { shuffleEnabled = !shuffleEnabled }, contentAlignment = Alignment.Center) {
-                                        WearOutlineIcon("shuffle", if (shuffleEnabled) Color(0xFF72F0FF) else Color(0xFFB8D7EA), Modifier.size(19.dp))
-                                    }
-                                    Spacer(Modifier.size(42.dp))
-                                    Box(Modifier.size(32.dp).clip(CircleShape).background(Color(0x553B6E9D))
-                                        .clickable { refreshLibrary(); requestRemoteLibrary(); navigateTo(4) },
-                                        contentAlignment = Alignment.Center) {
-                                        WearOutlineIcon("list-music", Color(0xFF72E5FF), Modifier.size(18.dp))
-                                    }
-                                }
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center,
-                                    verticalAlignment = Alignment.CenterVertically) {
-                                    Box(Modifier.size(42.dp).clip(CircleShape).background(Color(0x663B6E9D))
-                                        .clickable(enabled = playerPrepared) { playPrevious() }, contentAlignment = Alignment.Center) {
-                                        WearOutlineIcon("skip-back", Color.White, Modifier.size(18.dp))
-                                    }
-                                    Spacer(Modifier.size(5.dp))
-                                    Box(Modifier.size(80.dp), contentAlignment = Alignment.Center) {
-                                        Canvas(Modifier.fillMaxSize()) {
-                                            val stroke = 3.2.dp.toPx()
-                                            val inset = stroke / 2f + 1.dp.toPx()
-                                            val arcSize = androidx.compose.ui.geometry.Size(size.width - inset * 2, size.height - inset * 2)
-                                            val topLeft = androidx.compose.ui.geometry.Offset(inset, inset)
-                                            drawArc(Color(0x5537CFFF), -90f, 360f, false, topLeft, arcSize,
-                                                style = Stroke(width = 7.dp.toPx()))
-                                            drawArc(Color(0xFF173B67), -90f, 360f, false, topLeft, arcSize,
-                                                style = Stroke(width = stroke))
-                                            val progress = if (playbackDurationMs > 0)
-                                                (playbackPositionMs.toFloat() / playbackDurationMs).coerceIn(0f, 1f) else 0f
-                                            if (progress > 0f) {
-                                                drawArc(Color(0x8835DFFF), -90f, progress * 360f, false, topLeft, arcSize,
-                                                    style = Stroke(width = 7.dp.toPx()))
-                                                drawArc(brush = Brush.sweepGradient(listOf(Color(0xFF28C9FF), Color(0xFF8BF4FF), Color(0xFF28C9FF))),
-                                                    startAngle = -90f, sweepAngle = progress * 360f, useCenter = false,
-                                                    topLeft = topLeft, size = arcSize, style = Stroke(width = stroke))
-                                            }
-                                        }
-                                        Box(Modifier.size(66.dp).clip(CircleShape)
-                                            .background(Brush.linearGradient(listOf(Color(0xFF28C8F4), Color(0xFF38A8E8), Color(0xFF5C9BEA))))
-                                            .clickable(enabled = playerPrepared) { toggleCurrentPlayback() },
-                                            contentAlignment = Alignment.Center) {
-                                            WearOutlineIcon(if (isPlaying) "pause" else "play", Color(0xFF061426), Modifier.size(28.dp))
+                            BoxWithConstraints(Modifier.fillMaxSize()) {
+                                val compactPlayer = maxHeight < 250.dp
+                                val sideInset = if (maxWidth < 220.dp) 23.dp else 27.dp
+                                Column(
+                                    modifier = Modifier.fillMaxSize().padding(
+                                        start = sideInset, end = sideInset,
+                                        top = if (compactPlayer) 2.dp else 5.dp,
+                                        bottom = if (compactPlayer) 2.dp else 5.dp
+                                    ),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    // Intestazione compatta: resta nella zona centrale sicura del display circolare.
+                                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text("WRISTPIPE", fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                                            color = Color(0xFF72DFFF), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                        Spacer(Modifier.height(2.dp))
+                                        Text(selectedTrack?.name ?: remotePlayingName ?: "Scegli un brano",
+                                            modifier = Modifier.fillMaxWidth().height(16.dp).basicMarquee(iterations = Int.MAX_VALUE),
+                                            fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                                            overflow = TextOverflow.Clip, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                            color = Color.White)
+                                        Text(artistName ?: if (selectedTrack != null) (albumName ?: "Artista non indicato")
+                                            else if (remotePlayingName != null) "Dal telefono · cache"
+                                            else "La tua musica, sempre con te",
+                                            modifier = Modifier.fillMaxWidth().height(14.dp),
+                                            fontSize = 9.sp, color = Color(0xFFC1D9EE), maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                                            WearOutlineIcon("play", Color(0xFF72DFFF), Modifier.size(10.dp))
+                                            Spacer(Modifier.size(3.dp))
+                                            Text(if (playbackDurationMs > 0) "${(playbackPositionMs.toFloat() / playbackDurationMs.toFloat() * 100f).toInt().coerceIn(0,100)}%" else "0%",
+                                                fontSize = 9.sp, color = Color(0xFFB8D7EA), fontWeight = FontWeight.SemiBold)
                                         }
                                     }
-                                    Spacer(Modifier.size(5.dp))
-                                    Box(Modifier.size(38.dp).clip(CircleShape).background(Color(0x663B6E9D))
-                                        .clickable(enabled = if (remotePlayingName != null) remoteTracks.isNotEmpty() else tracks.isNotEmpty()) { playNext() },
-                                        contentAlignment = Alignment.Center) {
-                                        WearOutlineIcon("skip-forward", Color.White, Modifier.size(18.dp))
-                                    }
-                                }
-                                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+
+                                    // Scorciatoie separate e compatte, sopra i controlli di riproduzione.
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center,
                                         verticalAlignment = Alignment.CenterVertically) {
-                                        Box(Modifier.size(32.dp).clip(CircleShape).background(Color(0x553B6E9D))
+                                        Box(Modifier.size(30.dp).clip(CircleShape)
+                                            .background(if (shuffleEnabled) Color(0xFF087FAE) else Color(0x553B6E9D))
+                                            .clickable { shuffleEnabled = !shuffleEnabled }, contentAlignment = Alignment.Center) {
+                                            WearOutlineIcon("shuffle", if (shuffleEnabled) Color(0xFF72F0FF) else Color(0xFFB8D7EA), Modifier.size(17.dp))
+                                        }
+                                        Spacer(Modifier.size(38.dp))
+                                        Box(Modifier.size(30.dp).clip(CircleShape).background(Color(0x553B6E9D))
+                                            .clickable { refreshLibrary(); requestRemoteLibrary(); navigateTo(4) },
+                                            contentAlignment = Alignment.Center) {
+                                            WearOutlineIcon("list-music", Color(0xFF72E5FF), Modifier.size(17.dp))
+                                        }
+                                    }
+
+                                    // Il Play è ancorato al centro geometrico del display; precedente e successivo sono laterali.
+                                    Box(Modifier.fillMaxWidth().height(72.dp)) {
+                                        Box(Modifier.align(Alignment.CenterStart).padding(start = 8.dp)
+                                            .size(36.dp).clip(CircleShape).background(Color(0x663B6E9D))
+                                            .clickable(enabled = playerPrepared) { playPrevious() },
+                                            contentAlignment = Alignment.Center) {
+                                            WearOutlineIcon("skip-back", Color.White, Modifier.size(17.dp))
+                                        }
+                                        Box(Modifier.size(72.dp).align(Alignment.Center), contentAlignment = Alignment.Center) {
+                                            Canvas(Modifier.fillMaxSize()) {
+                                                val stroke = 3.dp.toPx()
+                                                val inset = stroke / 2f + 1.dp.toPx()
+                                                val arcSize = androidx.compose.ui.geometry.Size(size.width - inset * 2, size.height - inset * 2)
+                                                val topLeft = androidx.compose.ui.geometry.Offset(inset, inset)
+                                                drawArc(Color(0x5537CFFF), -90f, 360f, false, topLeft, arcSize,
+                                                    style = Stroke(width = 6.dp.toPx()))
+                                                drawArc(Color(0xFF173B67), -90f, 360f, false, topLeft, arcSize,
+                                                    style = Stroke(width = stroke))
+                                                val progress = if (playbackDurationMs > 0)
+                                                    (playbackPositionMs.toFloat() / playbackDurationMs).coerceIn(0f, 1f) else 0f
+                                                if (progress > 0f) {
+                                                    drawArc(Color(0x8835DFFF), -90f, progress * 360f, false, topLeft, arcSize,
+                                                        style = Stroke(width = 6.dp.toPx()))
+                                                    drawArc(brush = Brush.sweepGradient(listOf(Color(0xFF28C9FF), Color(0xFF8BF4FF), Color(0xFF28C9FF))),
+                                                        startAngle = -90f, sweepAngle = progress * 360f, useCenter = false,
+                                                        topLeft = topLeft, size = arcSize, style = Stroke(width = stroke))
+                                                }
+                                            }
+                                            Box(Modifier.size(60.dp).clip(CircleShape)
+                                                .background(Brush.linearGradient(listOf(Color(0xFF28C8F4), Color(0xFF38A8E8), Color(0xFF5C9BEA))))
+                                                .clickable(enabled = playerPrepared) { toggleCurrentPlayback() },
+                                                contentAlignment = Alignment.Center) {
+                                                WearOutlineIcon(if (isPlaying) "pause" else "play", Color(0xFF061426), Modifier.size(26.dp))
+                                            }
+                                        }
+                                        Box(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp)
+                                            .size(36.dp).clip(CircleShape).background(Color(0x663B6E9D))
+                                            .clickable(enabled = if (remotePlayingName != null) remoteTracks.isNotEmpty() else tracks.isNotEmpty()) { playNext() },
+                                            contentAlignment = Alignment.Center) {
+                                            WearOutlineIcon("skip-forward", Color.White, Modifier.size(17.dp))
+                                        }
+                                    }
+
+                                    // Volume con pulsanti più piccoli e icone ridisegnate entro i propri limiti.
+                                    Row(Modifier.fillMaxWidth().height(28.dp), horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically) {
+                                        Box(Modifier.size(28.dp).clip(CircleShape).background(Color(0x553B6E9D))
                                             .clickable { adjustVolume(-1) }, contentAlignment = Alignment.Center) {
                                             SpeakerVolumeIcon(increase = false)
                                         }
-                                        Text("$volumePercent%", modifier = Modifier.padding(horizontal = 13.dp),
-                                            fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFD8E9F8))
-                                        Box(Modifier.size(32.dp).clip(CircleShape).background(Color(0x553B6E9D))
+                                        Text("$volumePercent%", modifier = Modifier.padding(horizontal = 12.dp),
+                                            fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFD8E9F8))
+                                        Box(Modifier.size(28.dp).clip(CircleShape).background(Color(0x553B6E9D))
                                             .clickable { adjustVolume(1) }, contentAlignment = Alignment.Center) {
                                             SpeakerVolumeIcon(increase = true)
                                         }
                                     }
-                                }
-                                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Row(Modifier.fillMaxWidth().height(24.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        WearStatusIcon(status)
-                                        Spacer(Modifier.size(5.dp))
-                                        Text(status.replace("\n", " · "), modifier = Modifier.weight(1f).clipToBounds()
-                                            .basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 0, velocity = 45.dp),
-                                            fontSize = 10.sp, color = Color(0xFF79DFFF), maxLines = 1, softWrap = false,
-                                            overflow = TextOverflow.Clip, textAlign = androidx.compose.ui.text.style.TextAlign.Start)
-                                    }
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
-                                        horizontalArrangement = Arrangement.Center,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Box(Modifier.size(7.dp).clip(CircleShape)
-                                            .background(Color(0xFF72DFFF))
-                                            .clickable { currentPage = 1 })
-                                        Spacer(Modifier.size(9.dp))
-                                        Box(Modifier.size(7.dp).clip(CircleShape)
-                                            .background(Color.Transparent)
-                                            .border(1.dp, Color(0xFF72DFFF), CircleShape)
-                                            .clickable { refreshLibrary(); requestRemoteLibrary(); navigateTo(4) })
+
+                                    // Stato e indicatori restano in un'area dedicata, lontana dal bordo inferiore curvo.
+                                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Row(Modifier.fillMaxWidth().height(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            WearStatusIcon(status)
+                                            Spacer(Modifier.size(4.dp))
+                                            Text(status.replace("\n", " · "), modifier = Modifier.weight(1f).clipToBounds()
+                                                .basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 0, velocity = 45.dp),
+                                                fontSize = 9.sp, color = Color(0xFF79DFFF), maxLines = 1, softWrap = false,
+                                                overflow = TextOverflow.Clip, textAlign = androidx.compose.ui.text.style.TextAlign.Start)
+                                        }
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().height(12.dp),
+                                            horizontalArrangement = Arrangement.Center,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Box(Modifier.size(7.dp).clip(CircleShape)
+                                                .background(Color(0xFF72DFFF))
+                                                .clickable { currentPage = 1 })
+                                            Spacer(Modifier.size(10.dp))
+                                            Box(Modifier.size(7.dp).clip(CircleShape)
+                                                .background(Color.Transparent)
+                                                .border(1.dp, Color(0xFF72DFFF), CircleShape)
+                                                .clickable { refreshLibrary(); requestRemoteLibrary(); navigateTo(4) })
+                                        }
                                     }
                                 }
                             }
@@ -3181,27 +3194,27 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun SpeakerVolumeIcon(increase: Boolean) {
-    Canvas(Modifier.size(21.dp)) {
+    Canvas(Modifier.size(18.dp)) {
         val color = Color(0xFF9BEAFF)
         val speaker = androidx.compose.ui.graphics.Path().apply {
-            moveTo(size.width * 0.08f, size.height * 0.38f)
-            lineTo(size.width * 0.30f, size.height * 0.38f)
-            lineTo(size.width * 0.58f, size.height * 0.16f)
-            lineTo(size.width * 0.58f, size.height * 0.84f)
-            lineTo(size.width * 0.30f, size.height * 0.62f)
-            lineTo(size.width * 0.08f, size.height * 0.62f)
+            moveTo(size.width * 0.06f, size.height * 0.38f)
+            lineTo(size.width * 0.27f, size.height * 0.38f)
+            lineTo(size.width * 0.51f, size.height * 0.19f)
+            lineTo(size.width * 0.51f, size.height * 0.81f)
+            lineTo(size.width * 0.27f, size.height * 0.62f)
+            lineTo(size.width * 0.06f, size.height * 0.62f)
             close()
         }
         drawPath(speaker, color)
         drawArc(color, -48f, 96f, false,
-            topLeft = androidx.compose.ui.geometry.Offset(size.width * 0.48f, size.height * 0.25f),
-            size = androidx.compose.ui.geometry.Size(size.width * 0.40f, size.height * 0.50f),
-            style = Stroke(width = size.width * 0.075f))
+            topLeft = androidx.compose.ui.geometry.Offset(size.width * 0.47f, size.height * 0.27f),
+            size = androidx.compose.ui.geometry.Size(size.width * 0.31f, size.height * 0.46f),
+            style = Stroke(width = size.width * 0.07f))
         if (increase) {
             drawArc(color, -48f, 96f, false,
-                topLeft = androidx.compose.ui.geometry.Offset(size.width * 0.60f, size.height * 0.12f),
-                size = androidx.compose.ui.geometry.Size(size.width * 0.37f, size.height * 0.76f),
-                style = Stroke(width = size.width * 0.075f))
+                topLeft = androidx.compose.ui.geometry.Offset(size.width * 0.59f, size.height * 0.16f),
+                size = androidx.compose.ui.geometry.Size(size.width * 0.30f, size.height * 0.68f),
+                style = Stroke(width = size.width * 0.07f))
         }
     }
 }
