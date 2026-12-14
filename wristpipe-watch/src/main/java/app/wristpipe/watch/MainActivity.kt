@@ -718,7 +718,14 @@ class MainActivity : ComponentActivity() {
                                 Card(onClick = { navigateTo(1) }, modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
                                     Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 3.dp),
                                         verticalAlignment = Alignment.CenterVertically) {
-                                        WearIconBadge("play", Color(0xFF72DFFF), Color(0x333A8CCB))
+                                        Box(
+                                            Modifier.size(34.dp).clip(CircleShape)
+                                                .background(Color(0x333A8CCB))
+                                                .clickable { resetPlayerFromMenu() },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            WearOutlineIcon("play", Color(0xFF72DFFF), Modifier.size(19.dp))
+                                        }
                                         Column(Modifier.weight(1f).padding(start = 10.dp)) {
                                             Text("LETTORE", fontSize = 15.sp, fontWeight = FontWeight.Bold)
                                             Text(selectedTrack?.name ?: "Apri il lettore", fontSize = 12.sp,
@@ -827,7 +834,7 @@ class MainActivity : ComponentActivity() {
                                     horizontalDrag += dragAmount
                                     // Passa alla Playlist appena il gesto supera la soglia,
                                     // senza attendere il rilascio del dito.
-                                    if (!swipeHandled && horizontalDrag < -28.dp.toPx()) {
+                                    if (!swipeHandled && horizontalDrag < -16.dp.toPx()) {
                                         swipeHandled = true
                                         refreshLibrary()
                                         requestRemoteLibrary()
@@ -3269,6 +3276,45 @@ class MainActivity : ComponentActivity() {
         val currentIndex = tracks.indexOfFirst { it.name == playingName }
         val previous = if (currentIndex > 0) tracks[currentIndex - 1] else null
         if (previous != null) playTrack(previous) else current?.seekTo(0)
+    }
+
+    private fun resetPlayerFromMenu() {
+        // Interrompe anche una ricezione audio in corso dal telefono: chiudere il
+        // canale Wearable interrompe il trasferimento lato sorgente; l'ID invalida
+        // inoltre callback, timeout e tentativi di riconnessione ancora pendenti.
+        val canceledRequestId = pendingRemoteRequestId
+        clearRemoteRequestTimeout()
+        cancelRemoteRetry()
+        cancelRemoteChannelWatchdog()
+        val channelToClose = activeRemoteChannel
+        activeRemoteChannel = null
+        try {
+            channelToClose?.let { Wearable.getChannelClient(this).close(it) }
+        } catch (_: Exception) { }
+        if (canceledRequestId != null) {
+            try { progressiveAudioSource?.fail(java.io.IOException("Reset del lettore.")) } catch (_: Exception) { }
+            try { progressiveAudioSource?.close() } catch (_: Exception) { }
+            progressiveAudioSource = null
+            pendingRemoteRequestId = null
+        }
+
+        releasePlayer()
+        selectedTrack = null
+        remoteTempFile = null // La cache fisica resta conservata; si azzera solo il riferimento attivo.
+        remoteTransferFinalized = false
+        remoteReconnectInProgress = false
+        remoteRetryCount = 0
+        remoteExpectedSize = 0L
+        remoteReceivedBytes = 0L
+        remoteTrackDurationMs = 0
+        activePlaylistQueue = emptyList()
+        activePlaylistIndex = -1
+        shuffleEnabled = false
+        resetBufferingState()
+        playbackPositionMs = 0
+        playbackDurationMs = 0
+        playbackProgressFraction = 0f
+        status = "Lettore resettato. Pronto per un nuovo brano."
     }
 
     private fun releasePlayer() {
