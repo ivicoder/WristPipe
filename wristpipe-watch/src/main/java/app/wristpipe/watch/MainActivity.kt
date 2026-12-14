@@ -325,7 +325,7 @@ private fun WearIconBadge(glyph: String, tint: Color, container: Color) {
 private fun WearStatusIcon(status: String) {
     val normalized = status.lowercase()
     val icon = when {
-        normalized.contains("ricolleg") || normalized.contains("riprendo") || normalized.contains("tentativ") -> "refresh-cw"
+        normalized.contains("ricolleg") || normalized.contains("riprendo") || normalized.contains("tentativ") || normalized.contains("richiest") || normalized.contains("richiedo") -> "refresh-cw"
         normalized.contains("non colleg") || normalized.contains("interrot") || normalized.contains("fallit") || normalized.contains("errore") -> "wifi-off"
         normalized.contains("buffer") || normalized.contains("ricezione audio") -> "audio-lines"
         normalized.contains("verificat") || normalized.contains("raggiungibile") || normalized.contains("completat") -> "check-circle"
@@ -659,12 +659,10 @@ class MainActivity : ComponentActivity() {
                     ) {
 
                                 if (!status.startsWith("Libreria telefono aggiornata")) {
-                                    Card(modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
-                                        Text(status, modifier = Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 4.dp),
-                                            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 2, overflow = TextOverflow.Ellipsis,
-                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                                    }
+                                    Text(status, modifier = Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 4.dp),
+                                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                 }
                             
                 }
@@ -683,18 +681,27 @@ class MainActivity : ComponentActivity() {
                                 .focusable()
                                 .pointerInput(currentPage) {
                             var horizontalDrag = 0f
+                            var swipeHandled = false
                             detectHorizontalDragGestures(
                                 onHorizontalDrag = { change, dragAmount ->
                                     change.consume()
                                     horizontalDrag += dragAmount
-                                },
-                                onDragEnd = {
-                                    if (horizontalDrag < -38.dp.toPx()) {
+                                    // Passa alla Playlist appena il gesto supera la soglia,
+                                    // senza attendere il rilascio del dito.
+                                    if (!swipeHandled && horizontalDrag < -28.dp.toPx()) {
+                                        swipeHandled = true
                                         refreshLibrary()
                                         requestRemoteLibrary()
                                         navigateTo(4)
                                     }
+                                },
+                                onDragEnd = {
                                     horizontalDrag = 0f
+                                    swipeHandled = false
+                                },
+                                onDragCancel = {
+                                    horizontalDrag = 0f
+                                    swipeHandled = false
                                 }
                             )
                         }) {
@@ -1444,10 +1451,8 @@ class MainActivity : ComponentActivity() {
                     ) {
 
                                 if (!status.startsWith("Libreria telefono aggiornata")) {
-                                    Text(status, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 2, overflow = TextOverflow.Ellipsis,
-                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                                }
+                                        WearStatusIcon(status)
+                                    }
                             
                 }
 }
