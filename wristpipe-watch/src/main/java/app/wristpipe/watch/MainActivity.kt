@@ -326,6 +326,7 @@ class MainActivity : ComponentActivity() {
     private var playlistSelection by mutableStateOf<Set<String>>(emptySet())
     private var playlistNameInput by mutableStateOf("")
     private var editingPlaylistId by mutableStateOf<String?>(null)
+    private var playlistParentPage by mutableStateOf(4)
     private var pendingPlaylistDeleteId by mutableStateOf<String?>(null)
     private var expandedPlaylistId by mutableStateOf<String?>(null)
     private var draggingPlaylistTrackIndex by mutableStateOf<Int?>(null)
@@ -383,7 +384,7 @@ class MainActivity : ComponentActivity() {
         8, 11 -> 4
         9 -> 12
         10 -> 5
-        12 -> 4
+        12 -> playlistParentPage
         13 -> 2
         else -> 0
     }
@@ -860,6 +861,7 @@ class MainActivity : ComponentActivity() {
                                             playlistSelection = emptySet()
                                             playlistNameInput = ""
                                             editingPlaylistId = null
+                                            playlistParentPage = 4
                                             playlistShuffle = false
                                             playlistStatus = "Seleziona brani dalle due librerie."
                                             refreshLibrary()
@@ -1734,7 +1736,7 @@ class MainActivity : ComponentActivity() {
                                                     playlistShuffle = false
                                                     editingPlaylistId = null
                                                     playlistStatus = "Seleziona brani dalle due librerie."
-                                                    currentPage = 4
+                                                    currentPage = playlistParentPage
                                                 }, contentAlignment = Alignment.Center) {
                                                 WearOutlineIcon("log-out", MaterialTheme.colorScheme.primary, Modifier.size(19.dp))
                                             }
@@ -2277,6 +2279,7 @@ class MainActivity : ComponentActivity() {
 
     private fun beginEditSavedPlaylist(playlist: JSONObject) {
         editingPlaylistId = playlist.optString("id")
+        playlistParentPage = 11
         playlistNameInput = playlist.optString("name", "")
         playlistShuffle = playlist.optString("mode", "linear") == "shuffle"
         val savedTracks = playlist.optJSONArray("tracks") ?: JSONArray()
@@ -2380,7 +2383,7 @@ class MainActivity : ComponentActivity() {
             playlistShuffle = false
             editingPlaylistId = null
             if (currentPage == 9 || currentPage == 12) {
-                currentPage = 4
+                currentPage = playlistParentPage
             }
             Wearable.getNodeClient(this).connectedNodes.addOnSuccessListener { nodes ->
                 if (nodes.isNotEmpty()) nodes.forEach { node ->
