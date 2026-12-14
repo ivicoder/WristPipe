@@ -397,7 +397,8 @@ class MainActivity : ComponentActivity() {
     // Navigazione gerarchica: ogni schermata ha un solo genitore stabile.
     // Reader (1) e Playlist (4) sono schede sorelle raggiungibili dai due indicatori.
     private fun parentPage(page: Int): Int = when (page) {
-        1, 2, 3, 4, 5 -> 0
+        1, 2, 3, 5 -> 0
+        4 -> 1
         6, 7 -> 9
         8, 11 -> 4
         9 -> 12
