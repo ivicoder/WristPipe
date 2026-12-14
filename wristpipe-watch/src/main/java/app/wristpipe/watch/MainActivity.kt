@@ -717,6 +717,20 @@ class MainActivity : ComponentActivity() {
                                 }
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center,
                                     verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.size(36.dp).clip(CircleShape)
+                                        .background(if (shuffleEnabled) Color(0xFF087FAE) else Color(0x553B6E9D))
+                                        .clickable { shuffleEnabled = !shuffleEnabled }, contentAlignment = Alignment.Center) {
+                                        WearOutlineIcon("shuffle", if (shuffleEnabled) Color(0xFF72F0FF) else Color(0xFFB8D7EA), Modifier.size(19.dp))
+                                    }
+                                    Spacer(Modifier.size(42.dp))
+                                    Box(Modifier.size(32.dp).clip(CircleShape).background(Color(0x553B6E9D))
+                                        .clickable { refreshLibrary(); requestRemoteLibrary(); navigateTo(4) },
+                                        contentAlignment = Alignment.Center) {
+                                        WearOutlineIcon("list-music", Color(0xFF72E5FF), Modifier.size(18.dp))
+                                    }
+                                }
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically) {
                                     Box(Modifier.size(42.dp).clip(CircleShape).background(Color(0x663B6E9D))
                                         .clickable(enabled = playerPrepared) { playPrevious() }, contentAlignment = Alignment.Center) {
                                         WearOutlineIcon("skip-back", Color.White, Modifier.size(18.dp))
@@ -756,20 +770,6 @@ class MainActivity : ComponentActivity() {
                                         WearOutlineIcon("skip-forward", Color.White, Modifier.size(18.dp))
                                     }
                                 }
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center,
-                                    verticalAlignment = Alignment.CenterVertically) {
-                                    Box(Modifier.size(36.dp).clip(CircleShape)
-                                        .background(if (shuffleEnabled) Color(0xFF087FAE) else Color(0x553B6E9D))
-                                        .clickable { shuffleEnabled = !shuffleEnabled }, contentAlignment = Alignment.Center) {
-                                        WearOutlineIcon("shuffle", if (shuffleEnabled) Color(0xFF72F0FF) else Color(0xFFB8D7EA), Modifier.size(19.dp))
-                                    }
-                                    Spacer(Modifier.size(22.dp))
-                                    Box(Modifier.size(32.dp).clip(CircleShape).background(Color(0x553B6E9D))
-                                        .clickable { refreshLibrary(); requestRemoteLibrary(); navigateTo(4) },
-                                        contentAlignment = Alignment.Center) {
-                                        WearOutlineIcon("list-music", Color(0xFF72E5FF), Modifier.size(18.dp))
-                                    }
-                                }
                                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center,
                                         verticalAlignment = Alignment.CenterVertically) {
@@ -784,7 +784,8 @@ class MainActivity : ComponentActivity() {
                                             SpeakerVolumeIcon(increase = true)
                                         }
                                     }
-                                    Spacer(Modifier.height(2.dp))
+                                }
+                                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                                     Row(Modifier.fillMaxWidth().height(24.dp), verticalAlignment = Alignment.CenterVertically) {
                                         WearStatusIcon(status)
                                         Spacer(Modifier.size(5.dp))
@@ -902,6 +903,22 @@ class MainActivity : ComponentActivity() {
                                             WearOutlineIcon("chevron-right", MaterialTheme.colorScheme.primary, Modifier.size(16.dp))
                                         }
                                     }
+                                }
+                            }
+                            item {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 5.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(Modifier.size(7.dp).clip(CircleShape)
+                                        .background(Color.Transparent)
+                                        .border(1.dp, Color(0xFF72DFFF), CircleShape)
+                                        .clickable { navigateTo(1) })
+                                    Spacer(Modifier.size(9.dp))
+                                    Box(Modifier.size(7.dp).clip(CircleShape)
+                                        .background(Color(0xFF72DFFF))
+                                        .clickable { currentPage = 4 })
                                 }
                             }
 
@@ -1426,19 +1443,15 @@ class MainActivity : ComponentActivity() {
 }
                             val cacheFiles = temporaryCacheFiles()
                             item {
-                                val itemTransformation = SurfaceTransformation(transformationSpec)
-                                Box(Modifier.fillMaxWidth().transformedHeight(this, transformationSpec)) {
-                                    Card(modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
-                                        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
-                                            verticalAlignment = Alignment.CenterVertically) {
-                                            WearOutlineIcon("hard-drive", MaterialTheme.colorScheme.primary, Modifier.size(21.dp))
-                                            Column(Modifier.weight(1f).padding(start = 9.dp)) {
-                                                Text("SPAZIO OCCUPATO", fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                Text(formatSize(temporaryCacheSize), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                                            }
-                                        }
-                                    }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 5.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    WearOutlineIcon("hard-drive", MaterialTheme.colorScheme.primary, Modifier.size(17.dp))
+                                    Text(formatSize(temporaryCacheSize), modifier = Modifier.padding(start = 7.dp),
+                                        fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                                 }
                             }
                             if (cacheFiles.isEmpty()) {
@@ -1505,27 +1518,6 @@ class MainActivity : ComponentActivity() {
                 }
 }
                             }
-                            item {
-                    val itemTransformation = SurfaceTransformation(transformationSpec)
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .transformedHeight(this, transformationSpec)
-                    ) {
-
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.Center,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    WearOutlineIcon("database", MaterialTheme.colorScheme.onSurfaceVariant, Modifier.size(19.dp))
-                                    Text(formatSize(temporaryCacheSize), modifier = Modifier.padding(start = 7.dp),
-                                        fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
-                                }
-                            
-                }
-}
                         }
                         9 -> LazyColumn(
                             state = wearListState,
@@ -1799,19 +1791,15 @@ class MainActivity : ComponentActivity() {
                 }
 }
                             item {
-                                val itemTransformation = SurfaceTransformation(transformationSpec)
-                                Box(Modifier.fillMaxWidth().transformedHeight(this, transformationSpec)) {
-                                    Card(modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
-                                        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
-                                            verticalAlignment = Alignment.CenterVertically) {
-                                            WearOutlineIcon("hard-drive", MaterialTheme.colorScheme.primary, Modifier.size(21.dp))
-                                            Column(Modifier.weight(1f).padding(start = 9.dp)) {
-                                                Text("SPAZIO OCCUPATO", fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                Text(formatSize(tracks.sumOf { it.size }), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                                            }
-                                        }
-                                    }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 5.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    WearOutlineIcon("hard-drive", MaterialTheme.colorScheme.primary, Modifier.size(17.dp))
+                                    Text(formatSize(tracks.sumOf { it.size }), modifier = Modifier.padding(start = 7.dp),
+                                        fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                                 }
                             }
                             if (tracks.isEmpty()) {
