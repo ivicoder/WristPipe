@@ -695,7 +695,27 @@ class MainActivity : ComponentActivity() {
                     error = Color(0xFFFF7185)
                 )
             ) {
-                val wearListState = rememberTransformingLazyColumnState()
+                // Ogni schermata con lista mantiene il proprio stato di scroll.
+                // Riutilizzare un solo TransformingLazyColumnState tra liste diverse
+                // costringe il layout a riassociare posizione, misure e prefetch a
+                // contenuti differenti ad ogni navigazione.
+                val wearListStates = listOf(
+                    rememberTransformingLazyColumnState(), // 0 menu
+                    rememberTransformingLazyColumnState(), // 1 player
+                    rememberTransformingLazyColumnState(), // 2 libreria Watch
+                    rememberTransformingLazyColumnState(), // 3 libreria Phone
+                    rememberTransformingLazyColumnState(), // 4 playlist
+                    rememberTransformingLazyColumnState(), // 5 cache
+                    rememberTransformingLazyColumnState(), // 6 selezione playlist Watch
+                    rememberTransformingLazyColumnState(), // 7 selezione playlist Phone
+                    rememberTransformingLazyColumnState(), // 8 trasferimento
+                    rememberTransformingLazyColumnState(), // 9 gestione playlist
+                    rememberTransformingLazyColumnState(), // 10 dettaglio cache
+                    rememberTransformingLazyColumnState(), // 11 playlist salvate
+                    rememberTransformingLazyColumnState(), // 12 modifica playlist
+                    rememberTransformingLazyColumnState()  // 13 conferma eliminazione
+                )
+                val wearListState = wearListStates[currentPage.coerceIn(wearListStates.indices)]
                 val transformationSpec = rememberTransformationSpec()
                 AppScaffold {
                     ScreenScaffold(
