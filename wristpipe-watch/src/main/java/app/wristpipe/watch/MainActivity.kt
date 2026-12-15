@@ -1378,15 +1378,17 @@ class MainActivity : ComponentActivity() {
                                     val chosen = playlistSelection.contains(key)
                                     val duplicateName = !chosen &&
                                         selectedPlaylistNames(excludingKey = key).contains(normalizedPlaylistName(track.name))
-                                    Card(onClick = {
-                                        setPlaylistTrackSelected(
-                                            source = key.substringBefore(':'),
-                                            id = key.substringAfter(':'),
-                                            name = track.name,
-                                            size = track.size,
-                                            selected = !chosen
-                                        )
-                                    }, modifier = Modifier.fillMaxWidth().graphicsLayer {
+                                    Card(
+                                        onClick = {
+                                            setPlaylistTrackSelected(
+                                                source = key.substringBefore(':'),
+                                                id = key.substringAfter(':'),
+                                                name = track.name,
+                                                size = track.size,
+                                                selected = !chosen
+                                            )
+                                        },
+                                        enabled = chosen || !duplicateName, modifier = Modifier.fillMaxWidth().graphicsLayer {
                                         alpha = if (duplicateName) 0.38f else 1f
                                     }, transformation = itemTransformation) {
                                         Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1457,15 +1459,17 @@ class MainActivity : ComponentActivity() {
                                     val chosen = playlistSelection.contains(key)
                                     val duplicateName = !chosen &&
                                         selectedPlaylistNames(excludingKey = key).contains(normalizedPlaylistName(track.name))
-                                    Card(onClick = {
-                                        setPlaylistTrackSelected(
-                                            source = key.substringBefore(':'),
-                                            id = key.substringAfter(':'),
-                                            name = track.name,
-                                            size = track.size,
-                                            selected = !chosen
-                                        )
-                                    }, modifier = Modifier.fillMaxWidth().graphicsLayer {
+                                    Card(
+                                        onClick = {
+                                            setPlaylistTrackSelected(
+                                                source = key.substringBefore(':'),
+                                                id = key.substringAfter(':'),
+                                                name = track.name,
+                                                size = track.size,
+                                                selected = !chosen
+                                            )
+                                        },
+                                        enabled = chosen || !duplicateName, modifier = Modifier.fillMaxWidth().graphicsLayer {
                                         alpha = if (duplicateName) 0.38f else 1f
                                     }, transformation = itemTransformation) {
                                         Row(Modifier.fillMaxWidth().padding(7.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1884,15 +1888,17 @@ class MainActivity : ComponentActivity() {
                                     val chosen = playlistSelection.contains(key)
                                     val duplicateName = !chosen &&
                                         selectedPlaylistNames(excludingKey = key).contains(normalizedPlaylistName(track.name))
-                                    Card(onClick = {
-                                        setPlaylistTrackSelected(
-                                            source = key.substringBefore(':'),
-                                            id = key.substringAfter(':'),
-                                            name = track.name,
-                                            size = track.size,
-                                            selected = !chosen
-                                        )
-                                    },
+                                    Card(
+                                        onClick = {
+                                            setPlaylistTrackSelected(
+                                                source = key.substringBefore(':'),
+                                                id = key.substringAfter(':'),
+                                                name = track.name,
+                                                size = track.size,
+                                                selected = !chosen
+                                            )
+                                        },
+                                        enabled = chosen || !duplicateName,
                                         modifier = Modifier.fillMaxWidth().graphicsLayer {
                                             alpha = if (duplicateName) 0.38f else 1f
                                         }, transformation = itemTransformation) {
@@ -1943,15 +1949,17 @@ class MainActivity : ComponentActivity() {
                                     val chosen = playlistSelection.contains(key)
                                     val duplicateName = !chosen &&
                                         selectedPlaylistNames(excludingKey = key).contains(normalizedPlaylistName(track.name))
-                                    Card(onClick = {
-                                        setPlaylistTrackSelected(
-                                            source = key.substringBefore(':'),
-                                            id = key.substringAfter(':'),
-                                            name = track.name,
-                                            size = track.size,
-                                            selected = !chosen
-                                        )
-                                    },
+                                    Card(
+                                        onClick = {
+                                            setPlaylistTrackSelected(
+                                                source = key.substringBefore(':'),
+                                                id = key.substringAfter(':'),
+                                                name = track.name,
+                                                size = track.size,
+                                                selected = !chosen
+                                            )
+                                        },
+                                        enabled = chosen || !duplicateName,
                                         modifier = Modifier.fillMaxWidth().graphicsLayer {
                                             alpha = if (duplicateName) 0.38f else 1f
                                         }, transformation = itemTransformation) {
@@ -2663,11 +2671,43 @@ class MainActivity : ComponentActivity() {
 
     private fun playlistSelectionKey(source: String, id: String): String = "$source:$id"
 
-    private fun selectedPlaylistNames(excludingKey: String? = null): Set<String> =
-        playlistSelectionEntries.values.asSequence()
-            .filter { it.key != excludingKey }
-            .map { normalizedPlaylistName(it.name) }
-            .toSet()
+    private fun selectedPlaylistNames(excludingKey: String? = null): Set<String> {
+        val names = LinkedHashSet<String>()
+
+        // Prima usa i dati completi registrati per ogni selezione.
+        playlistSelectionEntries.values.forEach { entry ->
+            if (entry.key != excludingKey) {
+                names.add(normalizedPlaylistName(entry.name))
+            }
+        }
+
+        // Fallback sulla selezione effettiva: copre anche chiavi ripristinate o create
+        // da percorsi legacy, senza dipendere dal caricamento della lista Phone.
+        val editingTracks = savedPlaylists
+            .firstOrNull { it.optString("id") == editingPlaylistId }
+            ?.optJSONArray("tracks")
+
+        playlistSelection.forEach { key ->
+            if (key == excludingKey) return@forEach
+            val name = playlistSelectionEntries[key]?.name ?: when {
+                key.startsWith("watch:") -> key.removePrefix("watch:")
+                key.startsWith("phone:") -> {
+                    val id = key.removePrefix("phone:")
+                    remoteTracks.firstOrNull { it.id == id }?.name
+                        ?: (0 until (editingTracks?.length() ?: 0))
+                            .asSequence()
+                            .mapNotNull { editingTracks?.optJSONObject(it) }
+                            .firstOrNull {
+                                it.optString("source") == "phone" && it.optString("id") == id
+                            }
+                            ?.optString("name")
+                }
+                else -> null
+            }
+            if (!name.isNullOrBlank()) names.add(normalizedPlaylistName(name))
+        }
+        return names
+    }
 
     private fun clearPlaylistSelection() {
         playlistSelection = emptySet<String>()
@@ -2679,9 +2719,7 @@ class MainActivity : ComponentActivity() {
         val key = playlistSelectionKey(source, id)
         if (selected) {
             val normalizedName = normalizedPlaylistName(name)
-            val alreadySelected = playlistSelectionEntries.values.any {
-                it.key != key && normalizedPlaylistName(it.name) == normalizedName
-            }
+            val alreadySelected = selectedPlaylistNames(excludingKey = key).contains(normalizedName)
             if (alreadySelected) {
                 playlistStatus = "Brano non aggiunto: esiste già un file con lo stesso nome nella playlist."
                 return
