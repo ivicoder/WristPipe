@@ -408,6 +408,7 @@ private fun WearBufferingWave(tint: Color, modifier: Modifier = Modifier) {
 @Composable
 private fun WatchHomeMenu(
     scaffoldPadding: PaddingValues,
+    listState: LazyListState,
     readerSubtitle: String,
     watchTrackCount: Int,
     phoneTrackCount: Int,
@@ -425,14 +426,13 @@ private fun WatchHomeMenu(
     onSwipeToReader: () -> Unit
 ) {
     Box(Modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier.fillMaxSize()
-                .padding(horizontal = 10.dp)
-                .verticalScroll(rememberScrollState())
-                .padding(
-                    top = scaffoldPadding.calculateTopPadding() + 8.dp,
-                    bottom = scaffoldPadding.calculateBottomPadding()
-                ),
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
+            contentPadding = PaddingValues(
+                top = scaffoldPadding.calculateTopPadding() + 8.dp,
+                bottom = scaffoldPadding.calculateBottomPadding()
+            ),
             verticalArrangement = Arrangement.spacedBy(4.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -891,7 +891,7 @@ class MainActivity : ComponentActivity() {
                         }
                     ) { scaffoldPadding ->
                         LaunchedEffect(currentPage) {
-                            if (currentPage != 1) wearListState.scrollToItem(0)
+                            if (currentPage != 0 && currentPage != 1) wearListState.scrollToItem(0)
                         }
                         LaunchedEffect(currentPage, pendingRemoteRequestId, remoteTransferFinalized, remoteTempFile) {
                             val completedFile = remoteTempFile
@@ -969,6 +969,7 @@ class MainActivity : ComponentActivity() {
                     when (currentPage) {
                         0 -> WatchHomeMenu(
                             scaffoldPadding = scaffoldPadding,
+                            listState = wearListStates[0],
                             readerSubtitle = remotePlayingName ?: playingName ?: "Apri il lettore",
                             watchTrackCount = tracks.size,
                             phoneTrackCount = remoteTracks.size,
