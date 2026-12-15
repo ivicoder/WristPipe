@@ -437,9 +437,11 @@ private fun WatchHomeMenu(
             verticalArrangement = Arrangement.spacedBy(4.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            WearPageTitle("WRISTPIPE", "MUSICA AL POLSO")
+            item {
+WearPageTitle("WRISTPIPE", "MUSICA AL POLSO")
 
-            Card(onClick = onOpenReader, modifier = Modifier.fillMaxWidth()) {
+            item {
+Card(onClick = onOpenReader, modifier = Modifier.fillMaxWidth()) {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 1.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -467,8 +469,11 @@ private fun WatchHomeMenu(
                     }
                 }
             }
+            }
+            }
 
-            Card(onClick = onOpenWatchLibrary, modifier = Modifier.fillMaxWidth()) {
+            item {
+Card(onClick = onOpenWatchLibrary, modifier = Modifier.fillMaxWidth()) {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 1.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -482,8 +487,10 @@ private fun WatchHomeMenu(
                     }
                 }
             }
+            }
 
-            Card(onClick = onOpenPhoneLibrary, modifier = Modifier.fillMaxWidth()) {
+            item {
+Card(onClick = onOpenPhoneLibrary, modifier = Modifier.fillMaxWidth()) {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 1.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -497,8 +504,10 @@ private fun WatchHomeMenu(
                     }
                 }
             }
+            }
 
-            Card(onClick = onOpenPlaylists, modifier = Modifier.fillMaxWidth()) {
+            item {
+Card(onClick = onOpenPlaylists, modifier = Modifier.fillMaxWidth()) {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 1.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -513,8 +522,10 @@ private fun WatchHomeMenu(
                     WearOutlineIcon("chevron-right", MaterialTheme.colorScheme.onSurfaceVariant, Modifier.size(16.dp))
                 }
             }
+            }
 
-            Card(onClick = onOpenMore, modifier = Modifier.fillMaxWidth()) {
+            item {
+Card(onClick = onOpenMore, modifier = Modifier.fillMaxWidth()) {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 1.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -527,8 +538,9 @@ private fun WatchHomeMenu(
                     WearOutlineIcon("chevron-right", MaterialTheme.colorScheme.onSurfaceVariant, Modifier.size(16.dp))
                 }
             }
+            }
 
-            WearPhoneConnectionIcon(phoneConnected)
+            item { WearPhoneConnectionIcon(phoneConnected) }
         }
 
         // Lo swipe verso il lettore resta sul bordo destro, senza interferire
