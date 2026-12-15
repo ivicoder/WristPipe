@@ -141,6 +141,13 @@ private data class IncomingOffer(
 
 private data class RemoteMusicTrack(val id: String, val name: String, val size: Long)
 private data class PlaylistItem(val source: String, val id: String, val name: String, val size: Long)
+private data class PlaylistSelectionEntry(
+    val key: String,
+    val source: String,
+    val id: String,
+    val name: String,
+    val size: Long
+)
 
 private data class MusicTrack(val file: File) {
     val name: String get() = file.name
@@ -392,6 +399,8 @@ class MainActivity : ComponentActivity() {
     private var tracks by mutableStateOf<List<MusicTrack>>(emptyList())
     private var remoteTracks by mutableStateOf<List<RemoteMusicTrack>>(emptyList())
     private var playlistSelection by mutableStateOf<Set<String>>(emptySet())
+    // Canonical selection data: keeps each chosen filename available regardless of the active library tab.
+    private var playlistSelectionEntries by mutableStateOf<Map<String, PlaylistSelectionEntry>>(emptyMap())
     private var playlistNameInput by mutableStateOf("")
     private var editingPlaylistId by mutableStateOf<String?>(null)
     private var playlistParentPage by mutableStateOf(4)
@@ -1112,7 +1121,7 @@ class MainActivity : ComponentActivity() {
                                 ) {
                                     Card(
                                         onClick = {
-                                            playlistSelection = emptySet()
+                                            clearPlaylistSelection()
                                             playlistNameInput = ""
                                             editingPlaylistId = null
                                             playlistParentPage = 4
@@ -1370,8 +1379,13 @@ class MainActivity : ComponentActivity() {
                                     val duplicateName = !chosen &&
                                         selectedPlaylistNames(excludingKey = key).contains(normalizedPlaylistName(track.name))
                                     Card(onClick = {
-                                        if (chosen) playlistSelection = playlistSelection - key
-                                        else if (!duplicateName) playlistSelection = playlistSelection + key
+                                        setPlaylistTrackSelected(
+                                            source = key.substringBefore(':'),
+                                            id = key.substringAfter(':'),
+                                            name = track.name,
+                                            size = track.size,
+                                            selected = !chosen
+                                        )
                                     }, modifier = Modifier.fillMaxWidth().graphicsLayer {
                                         alpha = if (duplicateName) 0.38f else 1f
                                     }, transformation = itemTransformation) {
@@ -1444,8 +1458,13 @@ class MainActivity : ComponentActivity() {
                                     val duplicateName = !chosen &&
                                         selectedPlaylistNames(excludingKey = key).contains(normalizedPlaylistName(track.name))
                                     Card(onClick = {
-                                        if (chosen) playlistSelection = playlistSelection - key
-                                        else if (!duplicateName) playlistSelection = playlistSelection + key
+                                        setPlaylistTrackSelected(
+                                            source = key.substringBefore(':'),
+                                            id = key.substringAfter(':'),
+                                            name = track.name,
+                                            size = track.size,
+                                            selected = !chosen
+                                        )
                                     }, modifier = Modifier.fillMaxWidth().graphicsLayer {
                                         alpha = if (duplicateName) 0.38f else 1f
                                     }, transformation = itemTransformation) {
@@ -1837,7 +1856,7 @@ class MainActivity : ComponentActivity() {
                             .fillMaxWidth()
                             .transformedHeight(this, transformationSpec)
                     ) {
- Text("OFFLINE WATCH", fontSize = 13.sp, fontWeight = FontWeight.Bold) 
+ Text("MUSICA WATCH", fontSize = 13.sp, fontWeight = FontWeight.Bold) 
                 }
 }
                             if (tracks.isEmpty()) {
@@ -1866,8 +1885,13 @@ class MainActivity : ComponentActivity() {
                                     val duplicateName = !chosen &&
                                         selectedPlaylistNames(excludingKey = key).contains(normalizedPlaylistName(track.name))
                                     Card(onClick = {
-                                        if (chosen) playlistSelection = playlistSelection - key
-                                        else if (!duplicateName) playlistSelection = playlistSelection + key
+                                        setPlaylistTrackSelected(
+                                            source = key.substringBefore(':'),
+                                            id = key.substringAfter(':'),
+                                            name = track.name,
+                                            size = track.size,
+                                            selected = !chosen
+                                        )
                                     },
                                         modifier = Modifier.fillMaxWidth().graphicsLayer {
                                             alpha = if (duplicateName) 0.38f else 1f
@@ -1920,8 +1944,13 @@ class MainActivity : ComponentActivity() {
                                     val duplicateName = !chosen &&
                                         selectedPlaylistNames(excludingKey = key).contains(normalizedPlaylistName(track.name))
                                     Card(onClick = {
-                                        if (chosen) playlistSelection = playlistSelection - key
-                                        else if (!duplicateName) playlistSelection = playlistSelection + key
+                                        setPlaylistTrackSelected(
+                                            source = key.substringBefore(':'),
+                                            id = key.substringAfter(':'),
+                                            name = track.name,
+                                            size = track.size,
+                                            selected = !chosen
+                                        )
                                     },
                                         modifier = Modifier.fillMaxWidth().graphicsLayer {
                                             alpha = if (duplicateName) 0.38f else 1f
@@ -1999,7 +2028,7 @@ class MainActivity : ComponentActivity() {
                                                 .background(MaterialTheme.colorScheme.surfaceContainer)
                                                 .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
                                                 .clickable {
-                                                    playlistSelection = emptySet()
+                                                    clearPlaylistSelection()
                                                     playlistNameInput = ""
                                                     playlistShuffle = false
                                                     editingPlaylistId = null
@@ -2567,22 +2596,24 @@ class MainActivity : ComponentActivity() {
         playlistNameInput = playlist.optString("name", "")
         playlistShuffle = playlist.optString("mode", "linear") == "shuffle"
         val savedTracks = playlist.optJSONArray("tracks") ?: JSONArray()
-        playlistSelection = (0 until savedTracks.length()).mapNotNull { index ->
-            savedTracks.optJSONObject(index)?.let { item ->
-                when (item.optString("source")) {
-                    "watch" -> "watch:" + item.optString("id")
-                    "phone" -> "phone:" + item.optString("id")
-                    else -> null
-                }
-            }
-        }.toSet()
+        val restoredSelection = (0 until savedTracks.length()).mapNotNull { index ->
+            val item = savedTracks.optJSONObject(index) ?: return@mapNotNull null
+            val source = item.optString("source")
+            val id = item.optString("id")
+            if (source !in setOf("watch", "phone") || id.isBlank()) return@mapNotNull null
+            val name = item.optString("name", id)
+            val key = playlistSelectionKey(source, id)
+            PlaylistSelectionEntry(key, source, id, name, item.optLong("size"))
+        }
+        playlistSelectionEntries = restoredSelection.associateBy { it.key }
+        playlistSelection = restoredSelection.map { it.key }.toSet()
         requestRemoteLibrary()
         playlistStatus = "Playlist caricata: modifica nome, ordine e brani."
         navigateTo(9)
     }
 
     private fun cancelPlaylistDraft() {
-        playlistSelection = emptySet()
+        clearPlaylistSelection()
         playlistNameInput = ""
         playlistShuffle = false
         editingPlaylistId = null
@@ -2630,29 +2661,38 @@ class MainActivity : ComponentActivity() {
     private fun normalizedPlaylistName(name: String): String =
         File(name).name.trim().lowercase(java.util.Locale.ROOT)
 
-    private fun selectedPlaylistNames(excludingKey: String? = null): Set<String> {
-        val names = LinkedHashSet<String>()
-        val editingTracks = savedPlaylists
-            .firstOrNull { it.optString("id") == editingPlaylistId }
-            ?.optJSONArray("tracks")
-        playlistSelection.forEach { key ->
-            if (key == excludingKey) return@forEach
-            val name = when {
-                key.startsWith("watch:") -> key.removePrefix("watch:")
-                key.startsWith("phone:") -> {
-                    val id = key.removePrefix("phone:")
-                    remoteTracks.firstOrNull { it.id == id }?.name
-                        ?: (0 until (editingTracks?.length() ?: 0))
-                            .asSequence()
-                            .mapNotNull { editingTracks?.optJSONObject(it) }
-                            .firstOrNull { it.optString("source") == "phone" && it.optString("id") == id }
-                            ?.optString("name")
-                }
-                else -> null
+    private fun playlistSelectionKey(source: String, id: String): String = "$source:$id"
+
+    private fun selectedPlaylistNames(excludingKey: String? = null): Set<String> =
+        playlistSelectionEntries.values.asSequence()
+            .filter { it.key != excludingKey }
+            .map { normalizedPlaylistName(it.name) }
+            .toSet()
+
+    private fun clearPlaylistSelection() {
+        playlistSelection = emptySet<String>()
+        playlistSelectionEntries = emptyMap()
+    }
+
+    // All selection attempts pass through this method, which re-checks names at the moment of selection.
+    private fun setPlaylistTrackSelected(source: String, id: String, name: String, size: Long, selected: Boolean) {
+        val key = playlistSelectionKey(source, id)
+        if (selected) {
+            val normalizedName = normalizedPlaylistName(name)
+            val alreadySelected = playlistSelectionEntries.values.any {
+                it.key != key && normalizedPlaylistName(it.name) == normalizedName
             }
-            if (!name.isNullOrBlank()) names.add(normalizedPlaylistName(name))
+            if (alreadySelected) {
+                playlistStatus = "Brano non aggiunto: esiste già un file con lo stesso nome nella playlist."
+                return
+            }
+            val entry = PlaylistSelectionEntry(key, source, id, name, size)
+            playlistSelectionEntries = playlistSelectionEntries + (key to entry)
+            playlistSelection = playlistSelection + key
+        } else {
+            playlistSelectionEntries = playlistSelectionEntries - key
+            playlistSelection = playlistSelection - key
         }
-        return names
     }
 
     private fun createPlaylist() {
@@ -2696,7 +2736,7 @@ class MainActivity : ComponentActivity() {
             val payload = JSONObject().put("version", 2).put("playlists", result).put("deletedIds", deletedArray)
             prefs.edit().putString(PLAYLIST_KEY, result.toString()).putString(PLAYLIST_DELETED_KEY, deletedArray.toString()).apply()
             refreshSavedPlaylists()
-            playlistSelection = emptySet()
+            clearPlaylistSelection()
             playlistNameInput = ""
             playlistShuffle = false
             editingPlaylistId = null
