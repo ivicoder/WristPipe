@@ -536,7 +536,7 @@ private fun WatchHomeMenu(
             Modifier.align(Alignment.CenterEnd)
                 .fillMaxHeight()
                 .width(18.dp)
-                .pointerInput(onSwipeToReader) {
+                .pointerInput(Unit) {
                     var horizontalDrag = 0f
                     detectHorizontalDragGestures(
                         onHorizontalDrag = { change, dragAmount ->
