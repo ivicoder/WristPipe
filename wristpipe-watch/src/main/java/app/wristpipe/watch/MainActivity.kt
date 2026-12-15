@@ -452,6 +452,7 @@ class MainActivity : ComponentActivity() {
     private var sourceWaitingForData = false
     private var phoneConnected by mutableStateOf(false)
     private var activityResumed = false
+    private var lastRemoteLibraryRequestAt = 0L
     private val connectionHandler = Handler(Looper.getMainLooper())
     private val connectionMonitor = object : Runnable {
         override fun run() {
@@ -481,6 +482,29 @@ class MainActivity : ComponentActivity() {
     private var mediaPlayer: MediaPlayer? = null
     private val audioManager by lazy { getSystemService(AUDIO_SERVICE) as AudioManager }
     private val rotaryFocusRequester = FocusRequester()
+
+    private fun loadCachedRemoteLibrary() {
+        // The last known Phone library is a small snapshot (the Phone list is capped).
+        // Load it immediately so the Watch never starts with an artificial zero count.
+        try {
+            val raw = getSharedPreferences("wristpipe_remote_library", MODE_PRIVATE)
+                .getString("tracks", null) ?: return
+            val root = JSONObject(raw)
+            val array = root.optJSONArray("tracks") ?: JSONArray()
+            val found = LinkedHashMap<String, RemoteMusicTrack>()
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i) ?: continue
+                val id = item.optString("id").trim()
+                val name = item.optString("name").trim()
+                if (id.isNotBlank() && name.isNotBlank() && !found.containsKey(id)) {
+                    found[id] = RemoteMusicTrack(id, name, item.optLong("size"))
+                }
+            }
+            remoteTracks = found.values.toList()
+        } catch (_: Exception) {
+            // A damaged cache must not prevent the live Phone refresh.
+        }
+    }
 
     private fun loadInitialLocalData() {
         val protectedCachePath = remoteTempFile?.absolutePath
@@ -533,7 +557,14 @@ class MainActivity : ComponentActivity() {
 
     private fun refreshPhoneConnection() {
         Wearable.getNodeClient(this).connectedNodes
-            .addOnSuccessListener { nodes -> phoneConnected = nodes.isNotEmpty() }
+            .addOnSuccessListener { nodes ->
+                val connected = nodes.isNotEmpty()
+                val justConnected = connected && !phoneConnected
+                phoneConnected = connected
+                if (justConnected && activityResumed && listenerRegistered) {
+                    requestRemoteLibrary(showStatus = false, force = false)
+                }
+            }
             .addOnFailureListener { phoneConnected = false }
     }
 
@@ -2286,6 +2317,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        loadCachedRemoteLibrary()
         loadInitialLocalData()
     }
 
@@ -2312,7 +2344,10 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         if (!listenerRegistered) {
             Wearable.getMessageClient(this).addListener(messageListener)
-                .addOnSuccessListener { listenerRegistered = true }
+                .addOnSuccessListener {
+                    listenerRegistered = true
+                    if (activityResumed) requestRemoteLibrary(showStatus = false, force = false)
+                }
                 .addOnFailureListener { error -> status = "Listener messaggi non disponibile: ${error.localizedMessage}" }
         }
         if (!channelCallbackRegistered) {
@@ -2812,14 +2847,26 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun requestRemoteLibrary() {
-        status = "Richiedo libreria musicale del telefono…"
+    private fun requestRemoteLibrary(showStatus: Boolean = true, force: Boolean = true) {
+        val now = System.currentTimeMillis()
+        if (!force && now - lastRemoteLibraryRequestAt < 8000L) return
+        if (showStatus) status = "Richiedo libreria musicale del telefono…"
         Wearable.getNodeClient(this).connectedNodes.addOnSuccessListener { nodes ->
-            if (nodes.isEmpty()) { status = "Telefono non collegato. Verifica Wear OS e Bluetooth."; return@addOnSuccessListener }
+            if (nodes.isEmpty()) {
+                if (showStatus) status = "Telefono non collegato. Verifica Wear OS e Bluetooth."
+                return@addOnSuccessListener
+            }
+            lastRemoteLibraryRequestAt = System.currentTimeMillis()
             Wearable.getMessageClient(this).sendMessage(nodes.first().id, REMOTE_LIBRARY_REQUEST, byteArrayOf(1))
-                .addOnSuccessListener { status = "Richiesta libreria inviata al telefono." }
-                .addOnFailureListener { error -> status = "Richiesta libreria fallita: " + error.localizedMessage }
-        }.addOnFailureListener { error -> status = "Telefono non raggiungibile: " + error.localizedMessage }
+                .addOnSuccessListener {
+                    if (showStatus) status = "Richiesta libreria inviata al telefono."
+                }
+                .addOnFailureListener { error ->
+                    if (showStatus) status = "Richiesta libreria fallita: " + error.localizedMessage
+                }
+        }.addOnFailureListener { error ->
+            if (showStatus) status = "Telefono non raggiungibile: " + error.localizedMessage
+        }
     }
 
     private fun receiveRemoteLibrary(data: ByteArray) {
@@ -2836,6 +2883,12 @@ class MainActivity : ComponentActivity() {
             }
             runOnUiThread {
                 remoteTracks = found.values.toList()
+                getSharedPreferences("wristpipe_remote_library", MODE_PRIVATE).edit()
+                    .putString("tracks", JSONObject().put("tracks", JSONArray().apply {
+                        found.values.forEach { track ->
+                            put(JSONObject().put("id", track.id).put("name", track.name).put("size", track.size))
+                        }
+                    }).toString()).apply()
                 if (playAllPhoneAfterLibrary) {
                     playAllPhoneAfterLibrary = false
                     val queue = remoteTracks.map { PlaylistItem("phone", it.id, it.name, it.size) }
