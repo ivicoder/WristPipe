@@ -40,8 +40,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.wear.compose.foundation.lazy.TransformingLazyColumn as LazyColumn
-import androidx.wear.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.Brush
@@ -81,16 +82,12 @@ import androidx.compose.ui.window.DialogProperties
 import kotlin.math.abs
 import kotlin.math.sin
 import androidx.wear.compose.material3.Button
-import androidx.wear.compose.material3.lazy.transformedHeight
-import androidx.wear.compose.material3.lazy.rememberTransformationSpec
 import androidx.wear.compose.material3.CompactButton
-import androidx.wear.compose.material3.SurfaceTransformation
 import androidx.wear.compose.material3.CardDefaults
 import androidx.wear.compose.material3.ListHeader
 import androidx.wear.compose.material3.ScrollIndicator
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.AppScaffold
-import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.compose.material3.Card
 import androidx.wear.compose.material3.ColorScheme
 import androidx.wear.compose.material3.MaterialTheme
@@ -702,28 +699,26 @@ class MainActivity : ComponentActivity() {
                     error = Color(0xFFFF7185)
                 )
             ) {
-                // Ogni schermata con lista mantiene il proprio stato di scroll.
-                // Riutilizzare un solo TransformingLazyColumnState tra liste diverse
-                // costringe il layout a riassociare posizione, misure e prefetch a
-                // contenuti differenti ad ogni navigazione.
+                // Stato LazyList standard e indipendente per ogni schermata.
+                // Le liste restano lazy e non compongono tutti i brani in una volta,
+                // ma non eseguono trasformazioni di altezza/scala durante lo scroll.
                 val wearListStates = listOf(
-                    rememberTransformingLazyColumnState(), // 0 menu
-                    rememberTransformingLazyColumnState(), // 1 player
-                    rememberTransformingLazyColumnState(), // 2 libreria Watch
-                    rememberTransformingLazyColumnState(), // 3 libreria Phone
-                    rememberTransformingLazyColumnState(), // 4 playlist
-                    rememberTransformingLazyColumnState(), // 5 cache
-                    rememberTransformingLazyColumnState(), // 6 selezione playlist Watch
-                    rememberTransformingLazyColumnState(), // 7 selezione playlist Phone
-                    rememberTransformingLazyColumnState(), // 8 trasferimento
-                    rememberTransformingLazyColumnState(), // 9 gestione playlist
-                    rememberTransformingLazyColumnState(), // 10 dettaglio cache
-                    rememberTransformingLazyColumnState(), // 11 playlist salvate
-                    rememberTransformingLazyColumnState(), // 12 modifica playlist
-                    rememberTransformingLazyColumnState()  // 13 conferma eliminazione
+                    rememberLazyListState(), // 0 menu
+                    rememberLazyListState(), // 1 player
+                    rememberLazyListState(), // 2 libreria Watch
+                    rememberLazyListState(), // 3 libreria Phone
+                    rememberLazyListState(), // 4 playlist
+                    rememberLazyListState(), // 5 cache
+                    rememberLazyListState(), // 6 selezione playlist Watch
+                    rememberLazyListState(), // 7 selezione playlist Phone
+                    rememberLazyListState(), // 8 trasferimento
+                    rememberLazyListState(), // 9 gestione playlist
+                    rememberLazyListState(), // 10 dettaglio cache
+                    rememberLazyListState(), // 11 playlist salvate
+                    rememberLazyListState(), // 12 modifica playlist
+                    rememberLazyListState()  // 13 conferma eliminazione
                 )
                 val wearListState = wearListStates[currentPage.coerceIn(wearListStates.indices)]
-                val transformationSpec = rememberTransformationSpec()
                 AppScaffold {
                     ScreenScaffold(
                         scrollState = wearListState,
@@ -1162,20 +1157,20 @@ class MainActivity : ComponentActivity() {
                             verticalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
                             item {
-                                val itemTransformation = SurfaceTransformation(transformationSpec)
+                                
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .transformedHeight(this, transformationSpec)
+                                        
                                 ) {
                                     WearPageTitle("PLAYLIST")
                                 }
                             }
                             item {
-                                val itemTransformation = SurfaceTransformation(transformationSpec)
+                                
                                 Box(Modifier
-                                    .fillMaxWidth().transformedHeight(this, transformationSpec)) {
-                                    Card(onClick = { navigateTo(11) }, modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
+                                    .fillMaxWidth()) {
+                                    Card(onClick = { navigateTo(11) }, modifier = Modifier.fillMaxWidth()) {
                                         Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                                             WearIconBadge("list", Color(0xFF77E2D2), Color(0x33317E79))
                                             Column(Modifier.weight(1f).padding(start = 8.dp)) {
@@ -1188,11 +1183,11 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             item {
-                                val itemTransformation = SurfaceTransformation(transformationSpec)
+                                
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .transformedHeight(this, transformationSpec)
+                                        
                                 ) {
                                     Card(
                                         onClick = {
@@ -1206,8 +1201,7 @@ class MainActivity : ComponentActivity() {
                                             requestRemoteLibrary()
                                             navigateTo(9)
                                         },
-                                        modifier = Modifier.fillMaxWidth(),
-                                        transformation = itemTransformation
+                                        modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Row(
                                             Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 3.dp),
@@ -1240,11 +1234,11 @@ class MainActivity : ComponentActivity() {
                             item { WearPageTitle("PLAYLIST SALVATE", "${savedPlaylists.size} playlist") }
                                 if (savedPlaylists.isEmpty()) {
                                     item {
-                                        val itemTransformation = SurfaceTransformation(transformationSpec)
+                                        
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .transformedHeight(this, transformationSpec)
+                                                
                                         ) {
                                             Text(
                                                 "Non hai ancora creato playlist.",
@@ -1256,16 +1250,16 @@ class MainActivity : ComponentActivity() {
                                     }
                                 } else {
                                     items(savedPlaylists, key = { "saved-playlist-" + it.optString("id") }) { playlist ->
-                                        val itemTransformation = SurfaceTransformation(transformationSpec)
+                                        
                                         val playlistId = playlist.optString("id")
                                         val isExpanded = expandedPlaylistId == playlistId
                                         val playlistTracks = playlist.optJSONArray("tracks") ?: JSONArray()
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .transformedHeight(this, transformationSpec)
+                                                
                                         ) {
-                                            Card(modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
+                                            Card(modifier = Modifier.fillMaxWidth()) {
                                                 Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                                         Column(
@@ -1371,22 +1365,22 @@ class MainActivity : ComponentActivity() {
                             verticalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
                             item {
-                    val itemTransformation = SurfaceTransformation(transformationSpec)
+                    
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .transformedHeight(this, transformationSpec)
+                            
                     ) {
  WearPageTitle("BRANI SUL WATCH", "Tocca un brano per selezionarlo") 
                 }
 }
                             if (tracks.isEmpty()) {
                                 item {
-                    val itemTransformation = SurfaceTransformation(transformationSpec)
+                    
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .transformedHeight(this, transformationSpec)
+                            
                     ) {
  Text("Nessun brano offline sul Watch.", fontSize = 12.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant) 
@@ -1395,11 +1389,11 @@ class MainActivity : ComponentActivity() {
                             } else {
                                 items(tracks, key = { "playlist-watch-${it.name}" }) {
                     track ->
-                    val itemTransformation = SurfaceTransformation(transformationSpec) 
+                     
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .transformedHeight(this, transformationSpec)
+                            
                     ) {
  
                                     val key = "watch:" + track.name
@@ -1418,7 +1412,7 @@ class MainActivity : ComponentActivity() {
                                         },
                                         enabled = chosen || !duplicateName, modifier = Modifier.fillMaxWidth().graphicsLayer {
                                         alpha = if (duplicateName) 0.38f else 1f
-                                    }, transformation = itemTransformation) {
+                                    }) {
                                         Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                                             WearOutlineIcon(if (chosen) "check-circle" else "circle", MaterialTheme.colorScheme.primary, Modifier.size(17.dp))
                                             Text(track.name, modifier = Modifier.weight(1f).padding(start = 7.dp),
@@ -1431,11 +1425,11 @@ class MainActivity : ComponentActivity() {
 }
                             }
                             item {
-                    val itemTransformation = SurfaceTransformation(transformationSpec)
+                    
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .transformedHeight(this, transformationSpec)
+                            
                     ) {
 
                                 Text("\${playlistSelection.size} selezionati", fontSize = 12.sp,
@@ -1452,22 +1446,22 @@ class MainActivity : ComponentActivity() {
                             verticalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
                             item {
-                    val itemTransformation = SurfaceTransformation(transformationSpec)
+                    
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .transformedHeight(this, transformationSpec)
+                            
                     ) {
  WearPageTitle("BRANI SUL TELEFONO", "Tocca un brano per selezionarlo") 
                 }
 }
                             if (remoteTracks.isEmpty()) {
                                 item {
-                    val itemTransformation = SurfaceTransformation(transformationSpec)
+                    
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .transformedHeight(this, transformationSpec)
+                            
                     ) {
  Text("Nessun brano trovato. Verifica la connessione con il telefono.", fontSize = 12.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant) 
@@ -1476,11 +1470,11 @@ class MainActivity : ComponentActivity() {
                             } else {
                                 items(remoteTracks, key = { "playlist-phone-${it.id}" }) {
                     track ->
-                    val itemTransformation = SurfaceTransformation(transformationSpec) 
+                     
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .transformedHeight(this, transformationSpec)
+                            
                     ) {
  
                                     val key = "phone:" + track.id
@@ -1499,7 +1493,7 @@ class MainActivity : ComponentActivity() {
                                         },
                                         enabled = chosen || !duplicateName, modifier = Modifier.fillMaxWidth().graphicsLayer {
                                         alpha = if (duplicateName) 0.38f else 1f
-                                    }, transformation = itemTransformation) {
+                                    }) {
                                         Row(Modifier.fillMaxWidth().padding(7.dp), verticalAlignment = Alignment.CenterVertically) {
                                             WearOutlineIcon(if (chosen) "check-circle" else "circle", MaterialTheme.colorScheme.primary, Modifier.size(17.dp))
                                             Column(Modifier.weight(1f).padding(start = 7.dp)) {
@@ -1515,11 +1509,11 @@ class MainActivity : ComponentActivity() {
 }
                             }
                             item {
-                    val itemTransformation = SurfaceTransformation(transformationSpec)
+                    
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .transformedHeight(this, transformationSpec)
+                            
                     ) {
 
                                 Text("\${playlistSelection.size} selezionati", fontSize = 12.sp,
@@ -1536,24 +1530,24 @@ class MainActivity : ComponentActivity() {
                             verticalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
                             item {
-                    val itemTransformation = SurfaceTransformation(transformationSpec)
+                    
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .transformedHeight(this, transformationSpec)
+                            
                     ) {
  WearPageTitle("DOWNLOAD E BUFFERING") 
                 }
 }
                             item {
-                    val itemTransformation = SurfaceTransformation(transformationSpec)
+                    
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .transformedHeight(this, transformationSpec)
+                            
                     ) {
 
-                                Card(modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
+                                Card(modifier = Modifier.fillMaxWidth()) {
                                     Column(Modifier.fillMaxWidth().padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                         Text("STATO ATTUALE", fontSize = 12.sp, fontWeight = FontWeight.Bold,
@@ -1588,11 +1582,11 @@ class MainActivity : ComponentActivity() {
                             verticalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
                             item {
-                    val itemTransformation = SurfaceTransformation(transformationSpec)
+                    
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .transformedHeight(this, transformationSpec)
+                            
                     ) {
  WearPageTitle("MUSICA PHONE", "I file restano sul telefono") 
                 }
@@ -1611,14 +1605,14 @@ class MainActivity : ComponentActivity() {
                             }
                             if (remoteTracks.isEmpty()) {
                                 item {
-                    val itemTransformation = SurfaceTransformation(transformationSpec)
+                    
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .transformedHeight(this, transformationSpec)
+                            
                     ) {
 
-                                    Card(onClick = { requestRemoteLibrary() }, modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
+                                    Card(onClick = { requestRemoteLibrary() }, modifier = Modifier.fillMaxWidth()) {
                                         Text("Aggiorna libreria remota", modifier = Modifier.fillMaxWidth().padding(10.dp), fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                     }
                                 
@@ -1627,14 +1621,14 @@ class MainActivity : ComponentActivity() {
                             } else {
                                 items(remoteTracks, key = { "remote-" + it.id }) {
                     track ->
-                    val itemTransformation = SurfaceTransformation(transformationSpec) 
+                     
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .transformedHeight(this, transformationSpec)
+                            
                     ) {
  
-                                    Card(onClick = { playRemoteTrack(track); navigateTo(1) }, modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
+                                    Card(onClick = { playRemoteTrack(track); navigateTo(1) }, modifier = Modifier.fillMaxWidth()) {
                                         val offlineAvailable = tracks.any {
                                             canonicalLibraryName(it.name) == canonicalLibraryName(track.name)
                                         }
@@ -1662,13 +1656,13 @@ class MainActivity : ComponentActivity() {
 }
                             }
                             item {
-                    val itemTransformation = SurfaceTransformation(transformationSpec)
+                    
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .transformedHeight(this, transformationSpec)
+                            
                     ) {
- Card(onClick = { requestRemoteLibrary() }, modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) { Text("AGGIORNA ELENCO", modifier = Modifier.fillMaxWidth().padding(9.dp), fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center) } 
+ Card(onClick = { requestRemoteLibrary() }, modifier = Modifier.fillMaxWidth()) { Text("AGGIORNA ELENCO", modifier = Modifier.fillMaxWidth().padding(9.dp), fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center) } 
                 }
 }
                         }
@@ -1680,24 +1674,24 @@ class MainActivity : ComponentActivity() {
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             item {
-                    val itemTransformation = SurfaceTransformation(transformationSpec)
+                    
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .transformedHeight(this, transformationSpec)
+                            
                     ) {
  WearPageTitle("GESTIONE SPAZIO") 
                 }
 }
                             item {
-                    val itemTransformation = SurfaceTransformation(transformationSpec)
+                    
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .transformedHeight(this, transformationSpec)
+                            
                     ) {
 
-                                Card(onClick = { cacheParentPage = 5; refreshTemporaryCacheInfo(); navigateTo(10) }, modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
+                                Card(onClick = { cacheParentPage = 5; refreshTemporaryCacheInfo(); navigateTo(10) }, modifier = Modifier.fillMaxWidth()) {
                                     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
                                         verticalAlignment = Alignment.CenterVertically) {
                                         WearIconBadge("clock", Color(0xFFFFCF78), Color(0x335E4B26))
@@ -1714,14 +1708,14 @@ class MainActivity : ComponentActivity() {
                 }
 }
                             item {
-                    val itemTransformation = SurfaceTransformation(transformationSpec)
+                    
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .transformedHeight(this, transformationSpec)
+                            
                     ) {
 
-                                Card(onClick = { showClearCacheConfirmation = true }, modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
+                                Card(onClick = { showClearCacheConfirmation = true }, modifier = Modifier.fillMaxWidth()) {
                                     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
                                         verticalAlignment = Alignment.CenterVertically) {
                                         WearIconBadge("trash-2", Color(0xFFFF9AA8), Color(0x335D2632))
@@ -1743,11 +1737,11 @@ class MainActivity : ComponentActivity() {
                             verticalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
                             item {
-                    val itemTransformation = SurfaceTransformation(transformationSpec)
+                    
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .transformedHeight(this, transformationSpec)
+                            
                     ) {
  WearPageTitle("CACHE", "Scadenza automatica: 24 ore") 
                 }
@@ -1760,11 +1754,11 @@ class MainActivity : ComponentActivity() {
                                     val received = remoteReceivedBytes.coerceIn(0L, remoteExpectedSize)
                                     val progress = (received.toFloat() / remoteExpectedSize.toFloat()).coerceIn(0f, 1f)
                                     val percent = (progress * 100f).toInt().coerceIn(0, 100)
-                                    val itemTransformation = SurfaceTransformation(transformationSpec)
+                                    
                                     Box(
-                                        modifier = Modifier.fillMaxWidth().transformedHeight(this, transformationSpec)
+                                        modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        Card(modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
+                                        Card(modifier = Modifier.fillMaxWidth()) {
                                             Column(
                                                 Modifier.fillMaxWidth().padding(10.dp),
                                                 verticalArrangement = Arrangement.spacedBy(5.dp)
@@ -1807,14 +1801,14 @@ class MainActivity : ComponentActivity() {
                             }
                             if (cacheFiles.isEmpty() && !cacheTransferInProgress) {
                                 item {
-                    val itemTransformation = SurfaceTransformation(transformationSpec)
+                    
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .transformedHeight(this, transformationSpec)
+                            
                     ) {
 
-                                    Card(modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
+                                    Card(modifier = Modifier.fillMaxWidth()) {
                                         Column(Modifier.fillMaxWidth().padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                             WearOutlineIcon("clock", MaterialTheme.colorScheme.primary, Modifier.size(26.dp))
                                             Text("Cache vuota", fontSize = 14.sp, fontWeight = FontWeight.Bold)
@@ -1829,11 +1823,11 @@ class MainActivity : ComponentActivity() {
                             } else {
                                 items(cacheFiles, key = { it.name }) {
                     cacheFile ->
-                    val itemTransformation = SurfaceTransformation(transformationSpec) 
+                     
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .transformedHeight(this, transformationSpec)
+                            
                     ) {
  
                                     val cacheName = temporaryCacheDisplayName(cacheFile)
@@ -1842,7 +1836,7 @@ class MainActivity : ComponentActivity() {
                                         selectedCacheFile = if (selectedCacheFile == cacheFile) null else cacheFile
                                         pendingCacheActionFile = null
                                         pendingCacheAction = ""
-                                    }, modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
+                                    }, modifier = Modifier.fillMaxWidth()) {
                                         Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                             Text(cacheName, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                                             Text("${formatSize(cacheFile.length())} · scadenza tra $remaining",
@@ -1878,23 +1872,23 @@ class MainActivity : ComponentActivity() {
                             verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             item {
-                    val itemTransformation = SurfaceTransformation(transformationSpec)
+                    
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .transformedHeight(this, transformationSpec)
+                            
                     ) {
  WearPageTitle("SELEZIONA BRANI", "${playlistSelection.size} selezionati") 
                 }
 }
                             item {
-                    val itemTransformation = SurfaceTransformation(transformationSpec)
+                    
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .transformedHeight(this, transformationSpec)
+                            
                     ) {
-                        Card(modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
+                        Card(modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.fillMaxWidth().padding(9.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 BasicTextField(
                                     value = playlistNameInput,
@@ -1922,22 +1916,22 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                             item {
-                    val itemTransformation = SurfaceTransformation(transformationSpec)
+                    
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .transformedHeight(this, transformationSpec)
+                            
                     ) {
  Text("MUSICA WATCH", fontSize = 13.sp, fontWeight = FontWeight.Bold) 
                 }
 }
                             if (tracks.isEmpty()) {
                                 item {
-                    val itemTransformation = SurfaceTransformation(transformationSpec)
+                    
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .transformedHeight(this, transformationSpec)
+                            
                     ) {
  Text("Nessun brano offline.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) 
                 }
@@ -1945,11 +1939,11 @@ class MainActivity : ComponentActivity() {
                             } else {
                                 items(tracks, key = { "newpl-watch-${it.name}" }) {
                     track ->
-                    val itemTransformation = SurfaceTransformation(transformationSpec) 
+                     
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .transformedHeight(this, transformationSpec)
+                            
                     ) {
  
                                     val key = "watch:" + track.name
@@ -1959,7 +1953,7 @@ class MainActivity : ComponentActivity() {
                                     Card(
                                         modifier = Modifier.fillMaxWidth().graphicsLayer {
                                             alpha = if (duplicateName) 0.38f else 1f
-                                        }, transformation = itemTransformation) {
+                                        }) {
                                         Row(
                                             Modifier.fillMaxWidth()
                                                 .clickable(enabled = chosen || !duplicateName) {
@@ -1984,22 +1978,22 @@ class MainActivity : ComponentActivity() {
 }
                             }
                             item {
-                    val itemTransformation = SurfaceTransformation(transformationSpec)
+                    
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .transformedHeight(this, transformationSpec)
+                            
                     ) {
  Text("MUSICA PHONE", fontSize = 13.sp, fontWeight = FontWeight.Bold) 
                 }
 }
                             if (remoteTracks.isEmpty()) {
                                 item {
-                    val itemTransformation = SurfaceTransformation(transformationSpec)
+                    
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .transformedHeight(this, transformationSpec)
+                            
                     ) {
  Text("Nessun brano remoto. Controlla la cartella musicale sul Phone.", fontSize = 11.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant) 
@@ -2008,11 +2002,11 @@ class MainActivity : ComponentActivity() {
                             } else {
                                 items(remoteTracks, key = { "newpl-phone-${it.id}" }) {
                     track ->
-                    val itemTransformation = SurfaceTransformation(transformationSpec) 
+                     
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .transformedHeight(this, transformationSpec)
+                            
                     ) {
  
                                     val key = "phone:" + track.id
@@ -2022,7 +2016,7 @@ class MainActivity : ComponentActivity() {
                                     Card(
                                         modifier = Modifier.fillMaxWidth().graphicsLayer {
                                             alpha = if (duplicateName) 0.38f else 1f
-                                        }, transformation = itemTransformation) {
+                                        }) {
                                         Row(
                                             Modifier.fillMaxWidth()
                                                 .clickable(enabled = chosen || !duplicateName) {
@@ -2050,11 +2044,11 @@ class MainActivity : ComponentActivity() {
 }
                             }
                             item {
-                    val itemTransformation = SurfaceTransformation(transformationSpec)
+                    
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .transformedHeight(this, transformationSpec)
+                            
                     ) {
 
                                 Text(
@@ -2163,11 +2157,11 @@ class MainActivity : ComponentActivity() {
                             verticalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
                             item {
-                    val itemTransformation = SurfaceTransformation(transformationSpec)
+                    
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .transformedHeight(this, transformationSpec)
+                            
                     ) {
  WearPageTitle("BRANI WATCH") 
                 }
@@ -2186,14 +2180,14 @@ class MainActivity : ComponentActivity() {
                             }
                             if (tracks.isEmpty()) {
                                 item {
-                    val itemTransformation = SurfaceTransformation(transformationSpec)
+                    
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .transformedHeight(this, transformationSpec)
+                            
                     ) {
 
-                                    Card(modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
+                                    Card(modifier = Modifier.fillMaxWidth()) {
                                         Column(Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                             WearOutlineIcon("music", MaterialTheme.colorScheme.primary, Modifier.size(25.dp))
                                             Text("Libreria vuota", fontSize = 16.sp, fontWeight = FontWeight.Bold)
@@ -2206,14 +2200,14 @@ class MainActivity : ComponentActivity() {
                             } else {
                                 items(tracks, key = { it.name }) {
                     track ->
-                    val itemTransformation = SurfaceTransformation(transformationSpec) 
+                     
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .transformedHeight(this, transformationSpec)
+                            
                     ) {
  
-                                    Card(onClick = { playTrack(track); navigateTo(1) }, modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
+                                    Card(onClick = { playTrack(track); navigateTo(1) }, modifier = Modifier.fillMaxWidth()) {
                                         Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                                             WearOutlineIcon(if (playingName == track.name && isPlaying) "audio-lines" else "music", MaterialTheme.colorScheme.primary, Modifier.size(17.dp), animated = playingName == track.name && isPlaying)
                                             Column(Modifier.weight(1f).padding(start = 7.dp)) {
@@ -2233,14 +2227,14 @@ class MainActivity : ComponentActivity() {
                             }
                             offer?.let { incoming ->
                                 item(key = "incoming-${incoming.id}") {
-                    val itemTransformation = SurfaceTransformation(transformationSpec)
+                    
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .transformedHeight(this, transformationSpec)
+                            
                     ) {
 
-                                    Card(modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
+                                    Card(modifier = Modifier.fillMaxWidth()) {
                                         Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                             Text("MP3 IN ARRIVO", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                                             Text(incoming.name, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -2255,11 +2249,11 @@ class MainActivity : ComponentActivity() {
 }
                             }
                             item {
-                    val itemTransformation = SurfaceTransformation(transformationSpec)
+                    
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .transformedHeight(this, transformationSpec)
+                            
                     ) {
 
                                 Text(status, modifier = Modifier.padding(6.dp), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
