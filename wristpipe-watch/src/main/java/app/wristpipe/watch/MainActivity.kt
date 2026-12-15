@@ -17,7 +17,9 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.awaitPointerEvent
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -535,8 +537,7 @@ private fun WatchHomeMenu(
     onPlayAllPhone: () -> Unit,
     onOpenPlaylists: () -> Unit,
     onCreatePlaylist: () -> Unit,
-    onOpenMore: () -> Unit,
-    onSwipeToReader: () -> Unit
+    onOpenMore: () -> Unit
 ) {
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
@@ -602,27 +603,6 @@ private fun WatchHomeMenu(
             }
         }
 
-        // Lo swipe verso il lettore resta sul bordo destro, senza interferire
-        // con lo scroll verticale del contenuto.
-        Box(
-            Modifier.align(Alignment.CenterEnd)
-                .fillMaxHeight()
-                .width(18.dp)
-                .pointerInput(Unit) {
-                    var horizontalDrag = 0f
-                    detectHorizontalDragGestures(
-                        onHorizontalDrag = { change, dragAmount ->
-                            horizontalDrag += dragAmount
-                            if (horizontalDrag < -16.dp.toPx()) {
-                                change.consume()
-                                onSwipeToReader()
-                            }
-                        },
-                        onDragEnd = { horizontalDrag = 0f },
-                        onDragCancel = { horizontalDrag = 0f }
-                    )
-                }
-        )
     }
 }
 
@@ -1094,6 +1074,42 @@ class MainActivity : ComponentActivity() {
                                     focusRequester = listRotaryFocusRequester
                                 )
                         )
+                        .pointerInput(currentPage) {
+                            // Unico gesto orizzontale: dal menu al lettore.
+                            // La direzione verticale resta alla LazyColumn.
+                            if (currentPage == 0) {
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(requireUnconsumed = false)
+                                    var totalX = 0f
+                                    var totalY = 0f
+                                    var directionDecided = false
+                                    var horizontalSwipe = false
+                                    while (true) {
+                                        val event = awaitPointerEvent()
+                                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                        if (!change.pressed) break
+                                        totalX += change.position.x - change.previousPosition.x
+                                        totalY += change.position.y - change.previousPosition.y
+
+                                        if (!directionDecided &&
+                                            (abs(totalX) > viewConfiguration.touchSlop ||
+                                             abs(totalY) > viewConfiguration.touchSlop)) {
+                                            directionDecided = true
+                                            horizontalSwipe = abs(totalX) > abs(totalY) * 1.5f
+                                            if (!horizontalSwipe) break
+                                        }
+
+                                        if (horizontalSwipe) {
+                                            change.consume()
+                                            if (totalX < -16.dp.toPx()) {
+                                                navigateTo(1)
+                                                break
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                 ) {
                     when (currentPage) {
                         0 -> WatchHomeMenu(
@@ -1112,8 +1128,7 @@ class MainActivity : ComponentActivity() {
                             onPlayAllPhone = menuOnPlayAllPhone,
                             onOpenPlaylists = menuOnOpenPlaylists,
                             onCreatePlaylist = menuOnCreatePlaylist,
-                            onOpenMore = menuOnOpenMore,
-                            onSwipeToReader = menuOnSwipeToReader
+                            onOpenMore = menuOnOpenMore
                         )
                         1 -> Box(
                             Modifier.fillMaxSize()
