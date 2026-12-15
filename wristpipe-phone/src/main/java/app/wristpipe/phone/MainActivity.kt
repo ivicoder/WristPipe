@@ -26,9 +26,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.layout.Row
@@ -99,8 +101,11 @@ class MainActivity : ComponentActivity() {
     private var phoneTracks by mutableStateOf<List<PhoneMusicDocument>>(emptyList())
     private var watchTracks by mutableStateOf<List<PhoneMusicDocument>>(emptyList())
     private var librarySourceTab by mutableStateOf("phone")
-    private var playlistSelection by mutableStateOf<Set<String>>(emptySet())
+    // The ordered entries are the only source of truth for both selection and order.
+    // This prevents the checkbox-key set and selected-track list from drifting apart.
     private var playlistSelectionOrder by mutableStateOf<List<PlaylistTrackChoice>>(emptyList())
+    private val playlistSelection: Set<String>
+        get() = playlistSelectionOrder.mapTo(LinkedHashSet()) { it.key }
     private var draggingSelectionIndex by mutableStateOf<Int?>(null)
     private var playlistNameInput by mutableStateOf("")
     private var playlistShuffle by mutableStateOf(false)
@@ -345,19 +350,27 @@ class MainActivity : ComponentActivity() {
                                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     } else {
                                         watchTracks.forEach { track ->
-                                            val key = "watch:" + track.id
+                                            val key = playlistSelectionKey("watch", track.id)
                                             val chosen = playlistSelection.contains(key)
                                             val duplicateName = !chosen && selectedPlaylistNames(excludingKey = key)
                                                 .contains(normalizedPlaylistName(track.name))
                                             val choice = PlaylistTrackChoice(key, "watch", track.id, track.name, track.size)
-                                            Row(Modifier.fillMaxWidth().graphicsLayer {
-                                                alpha = if (duplicateName) 0.38f else 1f
-                                            }.clickable(enabled = chosen || !duplicateName) {
-                                                setPlaylistTrackSelected(choice, !chosen)
-                                            }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                                                androidx.compose.material3.Checkbox(checked = chosen,
-                                                    enabled = chosen || !duplicateName,
-                                                    onCheckedChange = { checked -> setPlaylistTrackSelected(choice, checked) })
+                                            val canSelect = chosen || !duplicateName
+                                            Row(
+                                                Modifier.fillMaxWidth().graphicsLayer {
+                                                    alpha = if (duplicateName) 0.38f else 1f
+                                                }.toggleable(
+                                                    value = chosen,
+                                                    enabled = canSelect,
+                                                    role = Role.Checkbox
+                                                ) { checked -> setPlaylistTrackSelected(choice, checked) }
+                                                    .padding(vertical = 5.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                androidx.compose.material3.Checkbox(
+                                                    checked = chosen,
+                                                    onCheckedChange = null
+                                                )
                                                 Column(Modifier.weight(1f)) {
                                                     Text(track.name, style = MaterialTheme.typography.bodyMedium)
                                                     Text("Sul Watch · ${track.size} byte", style = MaterialTheme.typography.labelSmall,
@@ -380,19 +393,27 @@ class MainActivity : ComponentActivity() {
                                         }
                                     } else {
                                         phoneTracks.forEach { track ->
-                                            val key = track.id
+                                            val key = playlistSelectionKey("phone", track.id)
                                             val chosen = playlistSelection.contains(key)
                                             val duplicateName = !chosen && selectedPlaylistNames(excludingKey = key)
                                                 .contains(normalizedPlaylistName(track.name))
                                             val choice = PlaylistTrackChoice(key, "phone", track.id, track.name, track.size)
-                                            Row(Modifier.fillMaxWidth().graphicsLayer {
-                                                alpha = if (duplicateName) 0.38f else 1f
-                                            }.clickable(enabled = chosen || !duplicateName) {
-                                                setPlaylistTrackSelected(choice, !chosen)
-                                            }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                                                androidx.compose.material3.Checkbox(checked = chosen,
-                                                    enabled = chosen || !duplicateName,
-                                                    onCheckedChange = { checked -> setPlaylistTrackSelected(choice, checked) })
+                                            val canSelect = chosen || !duplicateName
+                                            Row(
+                                                Modifier.fillMaxWidth().graphicsLayer {
+                                                    alpha = if (duplicateName) 0.38f else 1f
+                                                }.toggleable(
+                                                    value = chosen,
+                                                    enabled = canSelect,
+                                                    role = Role.Checkbox
+                                                ) { checked -> setPlaylistTrackSelected(choice, checked) }
+                                                    .padding(vertical = 5.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                androidx.compose.material3.Checkbox(
+                                                    checked = chosen,
+                                                    onCheckedChange = null
+                                                )
                                                 Column(Modifier.weight(1f)) {
                                                     Text(track.name, style = MaterialTheme.typography.bodyMedium)
                                                     Text("${track.size} byte", style = MaterialTheme.typography.labelSmall,
@@ -406,7 +427,6 @@ class MainActivity : ComponentActivity() {
                                     modifier = Modifier.fillMaxWidth()) { Text(if (editingPlaylistId == null) "Crea e sincronizza playlist" else "Salva modifiche e sincronizza") }
                                 if (editingPlaylistId != null) OutlinedButton(onClick = {
                                         editingPlaylistId = null
-                                        playlistSelection = emptySet()
                                         playlistSelectionOrder = emptyList()
                                         draggingSelectionIndex = null
                                         playlistNameInput = ""
@@ -591,25 +611,36 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // Identical to the Watch app: compare the names after applying the Watch's
+    // filename sanitization, so original Phone names match their stored Watch copies.
     private fun normalizedPlaylistName(name: String): String =
-        java.io.File(name).name.trim().lowercase(java.util.Locale.ROOT)
+        java.io.File(name).name.trim()
+            .replace(Regex("[^A-Za-z0-9._ -]"), "_")
+            .lowercase(java.util.Locale.ROOT)
+
+    private fun playlistSelectionKey(source: String, id: String): String = "$source:$id"
 
     private fun selectedPlaylistNames(excludingKey: String? = null): Set<String> =
         playlistSelectionOrder.asSequence()
             .filter { it.key != excludingKey }
             .map { normalizedPlaylistName(it.name) }
+            .filter { it.isNotBlank() }
             .toSet()
 
     private fun setPlaylistTrackSelected(choice: PlaylistTrackChoice, selected: Boolean) {
-        if (selected && playlistSelectionOrder.any {
-                it.key != choice.key &&
-                    normalizedPlaylistName(it.name) == normalizedPlaylistName(choice.name)
-            }) return
-        playlistSelection = if (selected) playlistSelection + choice.key else playlistSelection - choice.key
-        playlistSelectionOrder = if (selected) {
-            if (playlistSelectionOrder.any { it.key == choice.key }) playlistSelectionOrder
-            else playlistSelectionOrder + choice
-        } else playlistSelectionOrder.filterNot { it.key == choice.key }
+        if (selected) {
+            val duplicateName = selectedPlaylistNames(excludingKey = choice.key)
+                .contains(normalizedPlaylistName(choice.name))
+            if (duplicateName) {
+                playlistStatus = "Brano non aggiunto: esiste già un file con lo stesso nome nella playlist."
+                return
+            }
+            if (playlistSelectionOrder.none { it.key == choice.key }) {
+                playlistSelectionOrder = playlistSelectionOrder + choice
+            }
+        } else {
+            playlistSelectionOrder = playlistSelectionOrder.filterNot { it.key == choice.key }
+        }
     }
 
     private fun movePlaylistSelection(from: Int, to: Int): Boolean {
@@ -626,24 +657,35 @@ class MainActivity : ComponentActivity() {
         playlistNameInput = playlist.optString("name", "")
         playlistShuffle = playlist.optString("mode", "linear") == "shuffle"
         val tracks = playlist.optJSONArray("tracks") ?: JSONArray()
+        val restoredNames = HashSet<String>()
+        var skippedDuplicateNames = 0
         val orderedChoices = (0 until tracks.length()).mapNotNull { index ->
             val item = tracks.optJSONObject(index) ?: return@mapNotNull null
             val source = item.optString("source")
             val id = item.optString("id")
             if (source !in setOf("watch", "phone") || id.isBlank()) return@mapNotNull null
+            val name = item.optString("name", "Brano")
+            val normalizedName = normalizedPlaylistName(name)
+            if (normalizedName.isBlank() || !restoredNames.add(normalizedName)) {
+                skippedDuplicateNames++
+                return@mapNotNull null
+            }
             PlaylistTrackChoice(
-                key = if (source == "watch") "watch:$id" else id,
+                key = playlistSelectionKey(source, id),
                 source = source,
                 id = id,
-                name = item.optString("name", "Brano"),
+                name = name,
                 size = item.optLong("size")
             )
         }
         playlistSelectionOrder = orderedChoices
-        playlistSelection = orderedChoices.map { it.key }.toSet()
         draggingSelectionIndex = null
         refreshPhoneTracks()
-        playlistStatus = "Playlist caricata in modifica. Controlla la selezione prima di salvare."
+        playlistStatus = if (skippedDuplicateNames > 0) {
+            "Modifica caricata: rimossi dalla selezione $skippedDuplicateNames brani con nomi duplicati."
+        } else {
+            "Playlist caricata in modifica. Controlla la selezione prima di salvare."
+        }
     }
 
     private fun deletePhonePlaylist(id: String) {
@@ -709,7 +751,6 @@ class MainActivity : ComponentActivity() {
                     .filter { it.isNotBlank() && it != editedId }
                 prefs.edit().putString(PLAYLIST_DELETED_IDS_KEY, JSONArray(stillDeleted).toString()).apply()
             }
-            playlistSelection = emptySet()
             playlistSelectionOrder = emptyList()
             draggingSelectionIndex = null
             playlistNameInput = ""
