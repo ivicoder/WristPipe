@@ -779,8 +779,10 @@ class MainActivity : ComponentActivity() {
                                         }
                                         Column(Modifier.weight(1f).padding(start = 10.dp)) {
                                             Text("LETTORE", fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                                            Text(selectedTrack?.name ?: "Apri il lettore", fontSize = 12.sp,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text(remotePlayingName ?: playingName ?: "Apri il lettore",
+                                                modifier = Modifier.fillMaxWidth().height(16.dp).basicMarquee(iterations = Int.MAX_VALUE),
+                                                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1, overflow = TextOverflow.Clip)
                                         }
                                     }
                                 }
@@ -1851,8 +1853,15 @@ class MainActivity : ComponentActivity() {
  
                                     val key = "watch:" + track.name
                                     val chosen = playlistSelection.contains(key)
-                                    Card(onClick = { playlistSelection = if (chosen) playlistSelection - key else playlistSelection + key },
-                                        modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
+                                    val duplicateName = !chosen &&
+                                        selectedPlaylistNames(excludingKey = key).contains(normalizedPlaylistName(track.name))
+                                    Card(onClick = {
+                                        if (chosen) playlistSelection = playlistSelection - key
+                                        else if (!duplicateName) playlistSelection = playlistSelection + key
+                                    },
+                                        modifier = Modifier.fillMaxWidth().graphicsLayer {
+                                            alpha = if (duplicateName) 0.38f else 1f
+                                        }, transformation = itemTransformation) {
                                         Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 4.dp),
                                             verticalAlignment = Alignment.CenterVertically) {
                                             WearOutlineIcon(if (chosen) "check-circle" else "circle", MaterialTheme.colorScheme.primary, Modifier.size(17.dp))
@@ -1898,8 +1907,15 @@ class MainActivity : ComponentActivity() {
  
                                     val key = "phone:" + track.id
                                     val chosen = playlistSelection.contains(key)
-                                    Card(onClick = { playlistSelection = if (chosen) playlistSelection - key else playlistSelection + key },
-                                        modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
+                                    val duplicateName = !chosen &&
+                                        selectedPlaylistNames(excludingKey = key).contains(normalizedPlaylistName(track.name))
+                                    Card(onClick = {
+                                        if (chosen) playlistSelection = playlistSelection - key
+                                        else if (!duplicateName) playlistSelection = playlistSelection + key
+                                    },
+                                        modifier = Modifier.fillMaxWidth().graphicsLayer {
+                                            alpha = if (duplicateName) 0.38f else 1f
+                                        }, transformation = itemTransformation) {
                                         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 3.dp),
                                             verticalAlignment = Alignment.CenterVertically) {
                                             WearOutlineIcon(if (chosen) "check-circle" else "circle", MaterialTheme.colorScheme.primary, Modifier.size(17.dp))
@@ -2599,6 +2615,34 @@ class MainActivity : ComponentActivity() {
             playlistStatus = "Riordino non riuscito: ${error.localizedMessage}"
             return false
         }
+    }
+
+    private fun normalizedPlaylistName(name: String): String =
+        File(name).name.trim().lowercase(java.util.Locale.ROOT)
+
+    private fun selectedPlaylistNames(excludingKey: String? = null): Set<String> {
+        val names = LinkedHashSet<String>()
+        val editingTracks = savedPlaylists
+            .firstOrNull { it.optString("id") == editingPlaylistId }
+            ?.optJSONArray("tracks")
+        playlistSelection.forEach { key ->
+            if (key == excludingKey) return@forEach
+            val name = when {
+                key.startsWith("watch:") -> key.removePrefix("watch:")
+                key.startsWith("phone:") -> {
+                    val id = key.removePrefix("phone:")
+                    remoteTracks.firstOrNull { it.id == id }?.name
+                        ?: (0 until (editingTracks?.length() ?: 0))
+                            .asSequence()
+                            .mapNotNull { editingTracks?.optJSONObject(it) }
+                            .firstOrNull { it.optString("source") == "phone" && it.optString("id") == id }
+                            ?.optString("name")
+                }
+                else -> null
+            }
+            if (!name.isNullOrBlank()) names.add(normalizedPlaylistName(name))
+        }
+        return names
     }
 
     private fun createPlaylist() {
