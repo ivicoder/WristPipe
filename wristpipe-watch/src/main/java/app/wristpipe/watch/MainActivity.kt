@@ -866,7 +866,6 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                 }
-}
                             item {
                     val itemTransformation = SurfaceTransformation(transformationSpec)
                     Box(
