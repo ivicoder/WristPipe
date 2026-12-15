@@ -94,6 +94,7 @@ import androidx.wear.compose.material3.ColorScheme
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Slider
 import androidx.wear.compose.material3.Text
+import androidx.wear.compose.foundation.requestFocusOnHierarchyActive
 import androidx.wear.compose.foundation.rotary.RotaryScrollableDefaults
 import androidx.wear.compose.foundation.rotary.rotaryScrollable
 import com.google.android.gms.tasks.Tasks
@@ -965,10 +966,6 @@ class MainActivity : ComponentActivity() {
                     ) { scaffoldPadding ->
                         LaunchedEffect(currentPage) {
                             if (currentPage != 0 && currentPage != 1) wearListState.scrollToItem(0)
-                            if (currentPage != 1) {
-                                delay(100)
-                                listRotaryFocusRequester.requestFocus()
-                            }
                         }
                         LaunchedEffect(currentPage, pendingRemoteRequestId, remoteTransferFinalized, remoteTempFile) {
                             val completedFile = remoteTempFile
@@ -1044,10 +1041,12 @@ class MainActivity : ComponentActivity() {
                         .background(MaterialTheme.colorScheme.background)
                         .then(
                             if (currentPage == 1) Modifier
-                            else Modifier.rotaryScrollable(
-                                behavior = listRotaryBehavior,
-                                focusRequester = listRotaryFocusRequester
-                            )
+                            else Modifier
+                                .requestFocusOnHierarchyActive()
+                                .rotaryScrollable(
+                                    behavior = listRotaryBehavior,
+                                    focusRequester = listRotaryFocusRequester
+                                )
                         )
                 ) {
                     when (currentPage) {
