@@ -411,6 +411,7 @@ class MainActivity : ComponentActivity() {
     private var expandedPlaylistId by mutableStateOf<String?>(null)
     private var draggingPlaylistTrackIndex by mutableStateOf<Int?>(null)
     private var returnToPlaylistAfterLibrary by mutableStateOf(false)
+    private var playAllPhoneAfterLibrary by mutableStateOf(false)
     private var playlistStatus by mutableStateOf("Seleziona brani dalle due librerie.")
     private var playlistShuffle by mutableStateOf(false)
     private var shuffleEnabled by mutableStateOf(false)
@@ -823,7 +824,17 @@ class MainActivity : ComponentActivity() {
                             .transformedHeight(this, transformationSpec)
                     ) {
 
-                                Card(onClick = { navigateTo(2); refreshLibrary() }, modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
+                                Card(onClick = {
+                                    refreshLibrary()
+                                    val queue = tracks.map { PlaylistItem("watch", it.name, it.name, it.size) }
+                                    if (queue.isEmpty()) { status = "Nessun brano disponibile sul Watch."; return@Card }
+                                    shuffleEnabled = false
+                                    activePlaylistQueue = queue
+                                    activePlaylistIndex = 0
+                                    status = "Riproduzione di tutti i brani Watch (" + queue.size + ")."
+                                    navigateTo(1)
+                                    playPlaylistItem(0)
+                                }, modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
                                     Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 3.dp),
                                         verticalAlignment = Alignment.CenterVertically) {
                                         WearIconBadge("music", Color(0xFF77E2D2), Color(0x33317E79))
@@ -844,7 +855,10 @@ class MainActivity : ComponentActivity() {
                             .transformedHeight(this, transformationSpec)
                     ) {
 
-                                Card(onClick = { navigateTo(3); requestRemoteLibrary() }, modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
+                                Card(onClick = {
+                                    playAllPhoneAfterLibrary = true
+                                    requestRemoteLibrary()
+                                }, modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
                                     Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 3.dp),
                                         verticalAlignment = Alignment.CenterVertically) {
                                         WearIconBadge("smartphone", Color(0xFFC5B4FF), Color(0x334E3E91))
@@ -952,6 +966,10 @@ class MainActivity : ComponentActivity() {
                             ))
                             BoxWithConstraints(Modifier.fillMaxSize()) {
                                 val compactPlayer = maxHeight < 250.dp
+                                val shortcutSize = if (compactPlayer) 25.dp else 30.dp
+                                val mainControlSize = if (compactPlayer) 58.dp else 72.dp
+                                val mainIconSize = if (compactPlayer) 48.dp else 60.dp
+                                val volumeRowHeight = if (compactPlayer) 24.dp else 28.dp
                                 val playbackProgress = playbackProgressFraction
                                 val playbackPercent = if (playbackDurationMs > 0) {
                                     (playbackProgress * 100f).toInt().coerceIn(0, 100)
@@ -960,8 +978,8 @@ class MainActivity : ComponentActivity() {
                                 Column(
                                     modifier = Modifier.fillMaxSize().padding(
                                         start = sideInset, end = sideInset,
-                                        top = if (compactPlayer) 2.dp else 5.dp,
-                                        bottom = if (compactPlayer) 2.dp else 5.dp
+                                        top = if (compactPlayer) 0.dp else 5.dp,
+                                        bottom = if (compactPlayer) 0.dp else 5.dp
                                     ),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.SpaceBetween
@@ -970,17 +988,17 @@ class MainActivity : ComponentActivity() {
                                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                                         Text("WRISTPIPE", fontSize = 10.sp, fontWeight = FontWeight.Bold,
                                             color = Color(0xFF72DFFF), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                                        Spacer(Modifier.height(2.dp))
+                                        Spacer(Modifier.height(if (compactPlayer) 0.dp else 2.dp))
                                         Text(selectedTrack?.name ?: remotePlayingName ?: "Scegli un brano",
-                                            modifier = Modifier.fillMaxWidth().height(16.dp).basicMarquee(iterations = Int.MAX_VALUE),
-                                            fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                                            modifier = Modifier.fillMaxWidth().height(if (compactPlayer) 14.dp else 16.dp).basicMarquee(iterations = Int.MAX_VALUE),
+                                            fontSize = if (compactPlayer) 10.sp else 11.sp, fontWeight = FontWeight.Bold, maxLines = 1,
                                             overflow = TextOverflow.Clip, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                             color = Color.White)
                                         Text(artistName ?: if (selectedTrack != null) (albumName ?: "Artista non indicato")
                                             else if (remotePlayingName != null) "Dal telefono · cache"
                                             else "La tua musica, sempre con te",
-                                            modifier = Modifier.fillMaxWidth().height(14.dp),
-                                            fontSize = 9.sp, color = Color(0xFFC1D9EE), maxLines = 1,
+                                            modifier = Modifier.fillMaxWidth().height(if (compactPlayer) 12.dp else 14.dp),
+                                            fontSize = if (compactPlayer) 8.sp else 9.sp, color = Color(0xFFC1D9EE), maxLines = 1,
                                             overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                         val remoteTransferPending =
                                             remotePlayingName != null && pendingRemoteRequestId != null
@@ -1018,12 +1036,12 @@ class MainActivity : ComponentActivity() {
                                     // Scorciatoie separate e compatte, sopra i controlli di riproduzione.
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center,
                                         verticalAlignment = Alignment.CenterVertically) {
-                                        Box(Modifier.size(30.dp).clip(CircleShape)
+                                        Box(Modifier.size(shortcutSize).clip(CircleShape)
                                             .background(if (shuffleEnabled) Color(0xFF087FAE) else Color(0x553B6E9D))
                                             .clickable { shuffleEnabled = !shuffleEnabled }, contentAlignment = Alignment.Center) {
                                             WearOutlineIcon("shuffle", if (shuffleEnabled) Color(0xFF72F0FF) else Color(0xFFB8D7EA), Modifier.size(17.dp))
                                         }
-                                        Spacer(Modifier.size(16.dp))
+                                        Spacer(Modifier.size(if (compactPlayer) 10.dp else 16.dp))
                                         Box(Modifier.size(30.dp).clip(CircleShape).background(Color(0x553B6E9D))
                                             .clickable(enabled = playerPrepared) { restartCurrentTrack() },
                                             contentAlignment = Alignment.Center) {
@@ -1038,14 +1056,14 @@ class MainActivity : ComponentActivity() {
                                     }
 
                                     // Il Play è ancorato al centro geometrico del display; precedente e successivo sono laterali.
-                                    Box(Modifier.fillMaxWidth().height(72.dp)) {
+                                    Box(Modifier.fillMaxWidth().height(mainControlSize)) {
                                         Box(Modifier.align(Alignment.CenterStart).padding(start = 8.dp)
                                             .size(36.dp).clip(CircleShape).background(Color(0x663B6E9D))
                                             .clickable(enabled = playerPrepared) { playPrevious() },
                                             contentAlignment = Alignment.Center) {
                                             WearOutlineIcon("skip-back", Color.White, Modifier.size(17.dp))
                                         }
-                                        Box(Modifier.size(72.dp).align(Alignment.Center), contentAlignment = Alignment.Center) {
+                                        Box(Modifier.size(mainControlSize).align(Alignment.Center), contentAlignment = Alignment.Center) {
                                             Canvas(Modifier.fillMaxSize()) {
                                                 val stroke = 3.dp.toPx()
                                                 val inset = stroke / 2f + 1.dp.toPx()
@@ -1064,7 +1082,7 @@ class MainActivity : ComponentActivity() {
                                                         topLeft = topLeft, size = arcSize, style = Stroke(width = stroke))
                                                 }
                                             }
-                                            Box(Modifier.size(60.dp).clip(CircleShape)
+                                            Box(Modifier.size(mainIconSize).clip(CircleShape)
                                                 .background(Brush.linearGradient(listOf(Color(0xFF28C8F4), Color(0xFF38A8E8), Color(0xFF5C9BEA))))
                                                 .clickable(enabled = playerPrepared) { toggleCurrentPlayback() },
                                                 contentAlignment = Alignment.Center) {
@@ -1080,7 +1098,7 @@ class MainActivity : ComponentActivity() {
                                     }
 
                                     // Volume con pulsanti più piccoli e icone ridisegnate entro i propri limiti.
-                                    Row(Modifier.fillMaxWidth().height(28.dp), horizontalArrangement = Arrangement.Center,
+                                    Row(Modifier.fillMaxWidth().height(volumeRowHeight), horizontalArrangement = Arrangement.Center,
                                         verticalAlignment = Alignment.CenterVertically) {
                                         Box(Modifier.size(28.dp).clip(CircleShape).background(Color(0x553B6E9D))
                                             .clickable { adjustVolume(-1) }, contentAlignment = Alignment.Center) {
@@ -2801,6 +2819,19 @@ class MainActivity : ComponentActivity() {
             }
             runOnUiThread {
                 remoteTracks = found.values.toList()
+                if (playAllPhoneAfterLibrary) {
+                    playAllPhoneAfterLibrary = false
+                    val queue = remoteTracks.map { PlaylistItem("phone", it.id, it.name, it.size) }
+                    if (queue.isEmpty()) status = "Nessun brano disponibile sul telefono."
+                    else {
+                        shuffleEnabled = false
+                        activePlaylistQueue = queue
+                        activePlaylistIndex = 0
+                        status = "Riproduzione di tutti i brani Phone (" + queue.size + ")."
+                        navigateTo(1)
+                        playPlaylistItem(0)
+                    }
+                }
                 // Il conteggio viene mostrato nella schermata Musica telefono, non nel messaggio globale.
                 if (returnToPlaylistAfterLibrary) {
                     returnToPlaylistAfterLibrary = false
