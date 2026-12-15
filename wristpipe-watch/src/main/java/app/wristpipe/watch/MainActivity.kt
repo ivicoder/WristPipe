@@ -17,8 +17,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -37,6 +36,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn as LazyColumn
@@ -808,71 +808,25 @@ class MainActivity : ComponentActivity() {
                         .background(MaterialTheme.colorScheme.background)
                 ) {
                     when (currentPage) {
-                        0 -> LazyColumn(
-                            state = wearListState,
-                            modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp)
-                                .pointerInput(currentPage) {
-                                    awaitEachGesture {
-                                        val down = awaitFirstDown(requireUnconsumed = false)
-                                        var totalX = 0f
-                                        var totalY = 0f
-                                        var directionDecided = false
-                                        var horizontalSwipe = false
-                                        while (true) {
-                                            val event = awaitPointerEvent()
-                                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                            if (!change.pressed) break
-                                            totalX += change.position.x - change.previousPosition.x
-                                            totalY += change.position.y - change.previousPosition.y
+                        0 -> Box(Modifier.fillMaxSize()) {
+                            Column(
+                                modifier = Modifier.fillMaxSize()
+                                    .padding(horizontal = 10.dp)
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(
+                                        top = scaffoldPadding.calculateTopPadding() + 8.dp,
+                                        bottom = scaffoldPadding.calculateBottomPadding()
+                                    ),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                WearPageTitle("WRISTPIPE", "MUSICA AL POLSO")
 
-                                            // La lista mantiene la priorità per i gesti verticali,
-                                            // anche quando il dito si muove leggermente in diagonale.
-                                            if (!directionDecided &&
-                                                (abs(totalX) > viewConfiguration.touchSlop ||
-                                                 abs(totalY) > viewConfiguration.touchSlop)) {
-                                                directionDecided = true
-                                                horizontalSwipe = abs(totalX) > abs(totalY) * 1.5f
-                                                if (!horizontalSwipe) break
-                                            }
-
-                                            if (horizontalSwipe) {
-                                                change.consume()
-                                                if (totalX < -16.dp.toPx()) {
-                                                    navigateTo(1)
-                                                    break
-                                                }
-                                            }
-                                        }
-                                    }
-                                },
-                            contentPadding = PaddingValues(
-                                top = scaffoldPadding.calculateTopPadding() + 8.dp,
-                                bottom = scaffoldPadding.calculateBottomPadding()
-                            ),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            item {
-                    val itemTransformation = SurfaceTransformation(transformationSpec)
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .transformedHeight(this, transformationSpec)
-                    ) {
- WearPageTitle("WRISTPIPE", "MUSICA AL POLSO") 
-                }
-}
-                            item {
-                    val itemTransformation = SurfaceTransformation(transformationSpec)
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .transformedHeight(this, transformationSpec)
-                    ) {
-
-                                Card(onClick = { navigateTo(1) }, modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
-                                    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 1.dp),
-                                        verticalAlignment = Alignment.CenterVertically) {
+                                Card(onClick = { navigateTo(1) }, modifier = Modifier.fillMaxWidth()) {
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 1.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
                                         Box(
                                             Modifier.size(34.dp).clip(CircleShape)
                                                 .background(Color(0x333A8CCB))
@@ -883,28 +837,23 @@ class MainActivity : ComponentActivity() {
                                         }
                                         Column(Modifier.weight(1f).padding(start = 4.dp)) {
                                             Text("LETTORE", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                            Text(remotePlayingName ?: playingName ?: "Apri il lettore",
+                                            Text(
+                                                remotePlayingName ?: playingName ?: "Apri il lettore",
                                                 modifier = Modifier.fillMaxWidth().height(16.dp).basicMarquee(iterations = Int.MAX_VALUE),
-                                                fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1, overflow = TextOverflow.Clip)
+                                                fontSize = 11.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Clip
+                                            )
                                         }
                                     }
                                 }
-                            
-                }
-}
-                            item {
-                    val itemTransformation = SurfaceTransformation(transformationSpec)
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .transformedHeight(this, transformationSpec)
-                    ) {
 
-                                Card(onClick = { refreshLibrary(); navigateTo(2) },
-                                    modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
-                                    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 1.dp),
-                                        verticalAlignment = Alignment.CenterVertically) {
+                                Card(onClick = { refreshLibrary(); navigateTo(2) }, modifier = Modifier.fillMaxWidth()) {
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 1.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
                                         Box(Modifier.size(27.dp).clickable {
                                             refreshLibrary()
                                             val queue = tracks.map { PlaylistItem("watch", it.name, it.name, it.size) }
@@ -927,21 +876,12 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 }
-                            
-                }
-}
-                            item {
-                    val itemTransformation = SurfaceTransformation(transformationSpec)
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .transformedHeight(this, transformationSpec)
-                    ) {
 
-                                Card(onClick = { navigateTo(3) },
-                                    modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
-                                    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 1.dp),
-                                        verticalAlignment = Alignment.CenterVertically) {
+                                Card(onClick = { navigateTo(3) }, modifier = Modifier.fillMaxWidth()) {
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 1.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
                                         Box(Modifier.size(27.dp).clickable {
                                             playAllPhoneAfterLibrary = true
                                             requestRemoteLibrary()
@@ -954,19 +894,15 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 }
-                            
-                }
-}
-                            item {
-                    val itemTransformation = SurfaceTransformation(transformationSpec)
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .transformedHeight(this, transformationSpec)
-                    ) {
-                                Card(onClick = { refreshLibrary(); requestRemoteLibrary(); navigateTo(11) }, modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
-                                    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 1.dp),
-                                        verticalAlignment = Alignment.CenterVertically) {
+
+                                Card(
+                                    onClick = { refreshLibrary(); requestRemoteLibrary(); navigateTo(11) },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 1.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
                                         Box(Modifier.size(27.dp).clickable {
                                             clearPlaylistSelection()
                                             playlistNameInput = ""
@@ -982,49 +918,61 @@ class MainActivity : ComponentActivity() {
                                         }
                                         Column(Modifier.weight(1f).padding(start = 4.dp)) {
                                             Text("PLAYLIST", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                            Text("${savedPlaylists.size} playlist salvate", fontSize = 12.sp,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text(
+                                                "${savedPlaylists.size} playlist salvate",
+                                                fontSize = 12.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
                                         }
                                         WearOutlineIcon("chevron-right", MaterialTheme.colorScheme.onSurfaceVariant, Modifier.size(16.dp))
                                     }
                                 }
-                            }
-                }
-                            item {
-                    val itemTransformation = SurfaceTransformation(transformationSpec)
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .transformedHeight(this, transformationSpec)
-                    ) {
 
-                                Card(onClick = { navigateTo(5); refreshTemporaryCacheInfo() }, modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
-                                    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 1.dp),
-                                        verticalAlignment = Alignment.CenterVertically) {
+                                Card(
+                                    onClick = { navigateTo(5); refreshTemporaryCacheInfo() },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 1.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
                                         WearIconBadge("more-horizontal", Color(0xFFD4DDF2), Color(0x33475A78), 27.dp)
                                         Column(Modifier.weight(1f).padding(start = 4.dp)) {
                                             Text("ALTRO", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                            Text("Manutenzione e spazio sul Watch", fontSize = 12.sp,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text(
+                                                "Manutenzione e spazio sul Watch",
+                                                fontSize = 12.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
                                         }
                                         WearOutlineIcon("chevron-right", MaterialTheme.colorScheme.onSurfaceVariant, Modifier.size(16.dp))
                                     }
                                 }
-                            
-                }
-}
-                            item {
-                    val itemTransformation = SurfaceTransformation(transformationSpec)
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .transformedHeight(this, transformationSpec)
-                    ) {
 
                                 WearPhoneConnectionIcon(phoneConnected)
-                            
-                }
-}
+                            }
+
+                            // Lo swipe verso il lettore resta disponibile sul bordo destro:
+                            // il resto dello schermo è lasciato interamente al sistema di scroll verticale.
+                            Box(
+                                Modifier.align(Alignment.CenterEnd)
+                                    .fillMaxHeight()
+                                    .width(18.dp)
+                                    .pointerInput(currentPage) {
+                                        var horizontalDrag = 0f
+                                        detectHorizontalDragGestures(
+                                            onHorizontalDrag = { change, dragAmount ->
+                                                horizontalDrag += dragAmount
+                                                if (horizontalDrag < -16.dp.toPx()) {
+                                                    change.consume()
+                                                    navigateTo(1)
+                                                }
+                                            },
+                                            onDragEnd = { horizontalDrag = 0f },
+                                            onDragCancel = { horizontalDrag = 0f }
+                                        )
+                                    }
+                            )
                         }
                         1 -> Box(
                             Modifier.fillMaxSize()
