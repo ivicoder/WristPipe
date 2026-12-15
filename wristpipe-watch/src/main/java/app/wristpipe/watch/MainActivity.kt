@@ -760,7 +760,7 @@ class MainActivity : ComponentActivity() {
                                         onHorizontalDrag = { change, dragAmount ->
                                             change.consume()
                                             horizontalDrag += dragAmount
-                                            if (!swipeHandled && horizontalDrag > 16.dp.toPx()) {
+                                            if (!swipeHandled && horizontalDrag < -16.dp.toPx()) {
                                                 swipeHandled = true
                                                 navigateTo(1)
                                             }
