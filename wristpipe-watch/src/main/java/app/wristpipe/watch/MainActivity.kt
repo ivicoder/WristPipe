@@ -967,10 +967,6 @@ class MainActivity : ComponentActivity() {
                             ))
                             BoxWithConstraints(Modifier.fillMaxSize()) {
                                 val compactPlayer = maxHeight < 250.dp
-                                val shortcutSize = 30.dp
-                                val mainControlSize = 72.dp
-                                val mainIconSize = 60.dp
-                                val volumeRowHeight = 28.dp
                                 val playbackProgress = playbackProgressFraction
                                 val playbackPercent = if (playbackDurationMs > 0) {
                                     (playbackProgress * 100f).toInt().coerceIn(0, 100)
@@ -1037,7 +1033,7 @@ class MainActivity : ComponentActivity() {
                                     // Scorciatoie separate e compatte, sopra i controlli di riproduzione.
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center,
                                         verticalAlignment = Alignment.CenterVertically) {
-                                        Box(Modifier.size(shortcutSize).clip(CircleShape)
+                                        Box(Modifier.size(30.dp).clip(CircleShape)
                                             .background(if (shuffleEnabled) Color(0xFF087FAE) else Color(0x553B6E9D))
                                             .clickable { shuffleEnabled = !shuffleEnabled }, contentAlignment = Alignment.Center) {
                                             WearOutlineIcon("shuffle", if (shuffleEnabled) Color(0xFF72F0FF) else Color(0xFFB8D7EA), Modifier.size(17.dp))
@@ -1057,14 +1053,14 @@ class MainActivity : ComponentActivity() {
                                     }
 
                                     // Il Play è ancorato al centro geometrico del display; precedente e successivo sono laterali.
-                                    Box(Modifier.fillMaxWidth().height(mainControlSize)) {
+                                    Box(Modifier.fillMaxWidth().height(72.dp)) {
                                         Box(Modifier.align(Alignment.CenterStart).padding(start = 8.dp)
                                             .size(36.dp).clip(CircleShape).background(Color(0x663B6E9D))
                                             .clickable(enabled = playerPrepared) { playPrevious() },
                                             contentAlignment = Alignment.Center) {
                                             WearOutlineIcon("skip-back", Color.White, Modifier.size(17.dp))
                                         }
-                                        Box(Modifier.size(mainControlSize).align(Alignment.Center), contentAlignment = Alignment.Center) {
+                                        Box(Modifier.size(72.dp).align(Alignment.Center), contentAlignment = Alignment.Center) {
                                             Canvas(Modifier.fillMaxSize()) {
                                                 val stroke = 3.dp.toPx()
                                                 val inset = stroke / 2f + 1.dp.toPx()
@@ -1083,7 +1079,7 @@ class MainActivity : ComponentActivity() {
                                                         topLeft = topLeft, size = arcSize, style = Stroke(width = stroke))
                                                 }
                                             }
-                                            Box(Modifier.size(mainIconSize).clip(CircleShape)
+                                            Box(Modifier.size(60.dp).clip(CircleShape)
                                                 .background(Brush.linearGradient(listOf(Color(0xFF28C8F4), Color(0xFF38A8E8), Color(0xFF5C9BEA))))
                                                 .clickable(enabled = playerPrepared) { toggleCurrentPlayback() },
                                                 contentAlignment = Alignment.Center) {
@@ -1099,7 +1095,7 @@ class MainActivity : ComponentActivity() {
                                     }
 
                                     // Volume con pulsanti più piccoli e icone ridisegnate entro i propri limiti.
-                                    Row(Modifier.fillMaxWidth().height(volumeRowHeight), horizontalArrangement = Arrangement.Center,
+                                    Row(Modifier.fillMaxWidth().height(28.dp), horizontalArrangement = Arrangement.Center,
                                         verticalAlignment = Alignment.CenterVertically) {
                                         Box(Modifier.size(28.dp).clip(CircleShape).background(Color(0x553B6E9D))
                                             .clickable { adjustVolume(-1) }, contentAlignment = Alignment.Center) {
@@ -1113,7 +1109,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
 
-                                    // Stessa fascia inferiore degli indicatori originali, con lente centrata.
+                                    // Mantiene la fascia inferiore originale, sostituendo i due indicatori con la lente.
                                     Row(
                                         modifier = Modifier.fillMaxWidth().height(12.dp),
                                         horizontalArrangement = Arrangement.Center,
