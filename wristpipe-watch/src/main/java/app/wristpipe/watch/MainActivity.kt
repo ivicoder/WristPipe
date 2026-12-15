@@ -857,20 +857,26 @@ class MainActivity : ComponentActivity() {
                             .transformedHeight(this, transformationSpec)
                     ) {
 
-                                Card(onClick = {
-                                    refreshLibrary()
-                                    val queue = tracks.map { PlaylistItem("watch", it.name, it.name, it.size) }
-                                    if (queue.isEmpty()) { status = "Nessun brano disponibile sul Watch."; return@Card }
-                                    shuffleEnabled = false
-                                    activePlaylistQueue = queue
-                                    activePlaylistIndex = 0
-                                    status = "Riproduzione di tutti i brani Watch (" + queue.size + ")."
-                                    navigateTo(1)
-                                    playPlaylistItem(0)
-                                }, modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
+                                Card(onClick = { refreshLibrary(); navigateTo(2) },
+                                    modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
                                     Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 3.dp),
                                         verticalAlignment = Alignment.CenterVertically) {
-                                        WearIconBadge("music", Color(0xFF77E2D2), Color(0x33317E79))
+                                        Box(Modifier.size(34.dp).clickable {
+                                            refreshLibrary()
+                                            val queue = tracks.map { PlaylistItem("watch", it.name, it.name, it.size) }
+                                            if (queue.isEmpty()) {
+                                                status = "Nessun brano disponibile sul Watch."
+                                            } else {
+                                                shuffleEnabled = false
+                                                activePlaylistQueue = queue
+                                                activePlaylistIndex = 0
+                                                status = "Riproduzione di tutti i brani Watch (${queue.size})."
+                                                navigateTo(1)
+                                                playPlaylistItem(0)
+                                            }
+                                        }, contentAlignment = Alignment.Center) {
+                                            WearIconBadge("music", Color(0xFF77E2D2), Color(0x33317E79))
+                                        }
                                         Column(Modifier.weight(1f).padding(start = 10.dp)) {
                                             Text("MUSICA WATCH", fontSize = 15.sp, fontWeight = FontWeight.Bold)
                                             Text("${tracks.size} brani", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -888,13 +894,16 @@ class MainActivity : ComponentActivity() {
                             .transformedHeight(this, transformationSpec)
                     ) {
 
-                                Card(onClick = {
-                                    playAllPhoneAfterLibrary = true
-                                    requestRemoteLibrary()
-                                }, modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
+                                Card(onClick = { navigateTo(3) },
+                                    modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
                                     Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 3.dp),
                                         verticalAlignment = Alignment.CenterVertically) {
-                                        WearIconBadge("smartphone", Color(0xFFC5B4FF), Color(0x334E3E91))
+                                        Box(Modifier.size(34.dp).clickable {
+                                            playAllPhoneAfterLibrary = true
+                                            requestRemoteLibrary()
+                                        }, contentAlignment = Alignment.Center) {
+                                            WearIconBadge("smartphone", Color(0xFFC5B4FF), Color(0x334E3E91))
+                                        }
                                         Column(Modifier.weight(1f).padding(start = 10.dp)) {
                                             Text("MUSICA PHONE", fontSize = 15.sp, fontWeight = FontWeight.Bold)
                                             Text("${remoteTracks.size} brani", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
