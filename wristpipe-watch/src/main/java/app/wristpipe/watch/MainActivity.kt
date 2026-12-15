@@ -1367,9 +1367,14 @@ class MainActivity : ComponentActivity() {
  
                                     val key = "watch:" + track.name
                                     val chosen = playlistSelection.contains(key)
+                                    val duplicateName = !chosen &&
+                                        selectedPlaylistNames(excludingKey = key).contains(normalizedPlaylistName(track.name))
                                     Card(onClick = {
-                                        playlistSelection = if (chosen) playlistSelection - key else playlistSelection + key
-                                    }, modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
+                                        if (chosen) playlistSelection = playlistSelection - key
+                                        else if (!duplicateName) playlistSelection = playlistSelection + key
+                                    }, modifier = Modifier.fillMaxWidth().graphicsLayer {
+                                        alpha = if (duplicateName) 0.38f else 1f
+                                    }, transformation = itemTransformation) {
                                         Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                                             WearOutlineIcon(if (chosen) "check-circle" else "circle", MaterialTheme.colorScheme.primary, Modifier.size(17.dp))
                                             Text(track.name, modifier = Modifier.weight(1f).padding(start = 7.dp),
@@ -1436,9 +1441,14 @@ class MainActivity : ComponentActivity() {
  
                                     val key = "phone:" + track.id
                                     val chosen = playlistSelection.contains(key)
+                                    val duplicateName = !chosen &&
+                                        selectedPlaylistNames(excludingKey = key).contains(normalizedPlaylistName(track.name))
                                     Card(onClick = {
-                                        playlistSelection = if (chosen) playlistSelection - key else playlistSelection + key
-                                    }, modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
+                                        if (chosen) playlistSelection = playlistSelection - key
+                                        else if (!duplicateName) playlistSelection = playlistSelection + key
+                                    }, modifier = Modifier.fillMaxWidth().graphicsLayer {
+                                        alpha = if (duplicateName) 0.38f else 1f
+                                    }, transformation = itemTransformation) {
                                         Row(Modifier.fillMaxWidth().padding(7.dp), verticalAlignment = Alignment.CenterVertically) {
                                             WearOutlineIcon(if (chosen) "check-circle" else "circle", MaterialTheme.colorScheme.primary, Modifier.size(17.dp))
                                             Column(Modifier.weight(1f).padding(start = 7.dp)) {
