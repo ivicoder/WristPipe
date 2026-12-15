@@ -2654,6 +2654,12 @@ class MainActivity : ComponentActivity() {
             if (playlistSelection.contains("phone:" + track.id)) selected.add(PlaylistItem("phone", track.id, track.name, track.size))
         }
         if (selected.isEmpty()) { playlistStatus = "Seleziona almeno un brano."; return }
+        val duplicateNames = selected.groupBy { normalizedPlaylistName(it.name) }
+            .filterValues { it.size > 1 }.keys
+        if (duplicateNames.isNotEmpty()) {
+            playlistStatus = "Playlist non salvata: rimuovi i brani con nomi duplicati."
+            return
+        }
         try {
             val prefs = getSharedPreferences(PLAYLIST_PREFS, MODE_PRIVATE)
             val existing = JSONArray(prefs.getString(PLAYLIST_KEY, "[]") ?: "[]")
