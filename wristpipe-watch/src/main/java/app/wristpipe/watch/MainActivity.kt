@@ -45,6 +45,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -953,6 +954,51 @@ class MainActivity : ComponentActivity() {
                     rememberLazyListState()  // 13 conferma eliminazione
                 )
                 val wearListState = wearListStates[currentPage.coerceIn(wearListStates.indices)]
+                // Callback stabili: un cambio di stato in Activity non invalida
+                // tutte le card del menu solo perché sono state create nuove lambda.
+                val menuOnOpenReader = remember(this@MainActivity) { { navigateTo(1) } }
+                val menuOnResetPlayer = remember(this@MainActivity) { { resetPlayerFromMenu() } }
+                val menuOnOpenWatchLibrary = remember(this@MainActivity) { { refreshLibrary(); navigateTo(2) } }
+                val menuOnPlayAllWatch = remember(this@MainActivity) {
+                    {
+                        refreshLibrary()
+                        val queue = tracks.map { PlaylistItem("watch", it.name, it.name, it.size) }
+                        if (queue.isEmpty()) {
+                            status = "Nessun brano disponibile sul Watch."
+                        } else {
+                            shuffleEnabled = false
+                            activePlaylistQueue = queue
+                            activePlaylistIndex = 0
+                            status = "Riproduzione di tutti i brani Watch (${queue.size})."
+                            navigateTo(1)
+                            playPlaylistItem(0)
+                        }
+                    }
+                }
+                val menuOnOpenPhoneLibrary = remember(this@MainActivity) { { navigateTo(3) } }
+                val menuOnPlayAllPhone = remember(this@MainActivity) {
+                    { playAllPhoneAfterLibrary = true; requestRemoteLibrary() }
+                }
+                val menuOnOpenPlaylists = remember(this@MainActivity) {
+                    { refreshLibrary(); requestRemoteLibrary(); navigateTo(11) }
+                }
+                val menuOnCreatePlaylist = remember(this@MainActivity) {
+                    {
+                        clearPlaylistSelection()
+                        playlistNameInput = ""
+                        editingPlaylistId = null
+                        playlistParentPage = 4
+                        playlistShuffle = false
+                        playlistStatus = "Seleziona brani dalle due librerie."
+                        refreshLibrary()
+                        requestRemoteLibrary()
+                        navigateTo(9)
+                    }
+                }
+                val menuOnOpenMore = remember(this@MainActivity) {
+                    { navigateTo(5); refreshTemporaryCacheInfo() }
+                }
+                val menuOnSwipeToReader = remember(this@MainActivity) { { navigateTo(1) } }
                 val listRotaryBehavior = RotaryScrollableDefaults.behavior(
                     scrollableState = wearListState
                 )
@@ -1058,46 +1104,16 @@ class MainActivity : ComponentActivity() {
                             phoneTrackCount = remoteTracks.size,
                             playlistCount = savedPlaylists.size,
                             phoneConnected = phoneConnected,
-                            onOpenReader = { navigateTo(1) },
-                            onResetPlayer = { resetPlayerFromMenu() },
-                            onOpenWatchLibrary = { refreshLibrary(); navigateTo(2) },
-                            onPlayAllWatch = {
-                                refreshLibrary()
-                                val queue = tracks.map { PlaylistItem("watch", it.name, it.name, it.size) }
-                                if (queue.isEmpty()) {
-                                    status = "Nessun brano disponibile sul Watch."
-                                } else {
-                                    shuffleEnabled = false
-                                    activePlaylistQueue = queue
-                                    activePlaylistIndex = 0
-                                    status = "Riproduzione di tutti i brani Watch (${queue.size})."
-                                    navigateTo(1)
-                                    playPlaylistItem(0)
-                                }
-                            },
-                            onOpenPhoneLibrary = { navigateTo(3) },
-                            onPlayAllPhone = {
-                                playAllPhoneAfterLibrary = true
-                                requestRemoteLibrary()
-                            },
-                            onOpenPlaylists = {
-                                refreshLibrary()
-                                requestRemoteLibrary()
-                                navigateTo(11)
-                            },
-                            onCreatePlaylist = {
-                                clearPlaylistSelection()
-                                playlistNameInput = ""
-                                editingPlaylistId = null
-                                playlistParentPage = 4
-                                playlistShuffle = false
-                                playlistStatus = "Seleziona brani dalle due librerie."
-                                refreshLibrary()
-                                requestRemoteLibrary()
-                                navigateTo(9)
-                            },
-                            onOpenMore = { navigateTo(5); refreshTemporaryCacheInfo() },
-                            onSwipeToReader = { navigateTo(1) }
+                            onOpenReader = menuOnOpenReader,
+                            onResetPlayer = menuOnResetPlayer,
+                            onOpenWatchLibrary = menuOnOpenWatchLibrary,
+                            onPlayAllWatch = menuOnPlayAllWatch,
+                            onOpenPhoneLibrary = menuOnOpenPhoneLibrary,
+                            onPlayAllPhone = menuOnPlayAllPhone,
+                            onOpenPlaylists = menuOnOpenPlaylists,
+                            onCreatePlaylist = menuOnCreatePlaylist,
+                            onOpenMore = menuOnOpenMore,
+                            onSwipeToReader = menuOnSwipeToReader
                         )
                         1 -> Box(
                             Modifier.fillMaxSize()
