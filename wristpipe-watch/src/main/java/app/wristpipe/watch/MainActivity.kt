@@ -273,10 +273,18 @@ private fun IconChoiceDialog(
 
 @Composable
 private fun WearOutlineIcon(name: String, tint: Color, modifier: Modifier = Modifier, animated: Boolean = false) {
-    val transition = rememberInfiniteTransition(label = "wristpipe-icon")
-    val rotation = transition.animateFloat(0f, 360f,
-        infiniteRepeatable(tween(1100, easing = LinearEasing)), label = "wristpipe-icon-rotation")
-    Canvas(modifier.graphicsLayer { rotationZ = if (animated) rotation.value else 0f }) {
+    // Non creare un'animazione infinita per ogni icona statica:
+    // sul Watch le decine di transizioni inutili causavano lavoro continuo
+    // e ritardi percepibili quando il menu veniva ricomposto.
+    val rotation = if (animated) {
+        val transition = rememberInfiniteTransition(label = "wristpipe-icon")
+        transition.animateFloat(
+            0f, 360f,
+            infiniteRepeatable(tween(1100, easing = LinearEasing)),
+            label = "wristpipe-icon-rotation"
+        )
+    } else null
+    Canvas(modifier.graphicsLayer { rotationZ = rotation?.value ?: 0f }) {
         val k = size.minDimension / 24f
         fun p(x: Float, y: Float) = androidx.compose.ui.geometry.Offset(x*k, y*k)
         fun l(x: Float, y: Float, xx: Float, yy: Float, w: Float = 1.8f) =
