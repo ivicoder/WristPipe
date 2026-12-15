@@ -398,9 +398,11 @@ class MainActivity : ComponentActivity() {
     private var offer by mutableStateOf<IncomingOffer?>(null)
     private var tracks by mutableStateOf<List<MusicTrack>>(emptyList())
     private var remoteTracks by mutableStateOf<List<RemoteMusicTrack>>(emptyList())
-    private var playlistSelection by mutableStateOf<Set<String>>(emptySet())
-    // Canonical selection data: keeps each chosen filename available regardless of the active library tab.
+    // Single source of truth for playlist selection. The selected keys are derived from
+    // the canonical entries, so the two representations cannot become inconsistent.
     private var playlistSelectionEntries by mutableStateOf<Map<String, PlaylistSelectionEntry>>(emptyMap())
+    private val playlistSelection: Set<String>
+        get() = playlistSelectionEntries.keys
     private var playlistNameInput by mutableStateOf("")
     private var editingPlaylistId by mutableStateOf<String?>(null)
     private var playlistParentPage by mutableStateOf(4)
@@ -2618,7 +2620,6 @@ class MainActivity : ComponentActivity() {
             PlaylistSelectionEntry(key, source, id, name, item.optLong("size"))
         }
         playlistSelectionEntries = restoredSelection.associateBy { it.key }
-        playlistSelection = restoredSelection.map { it.key }.toSet()
         requestRemoteLibrary()
         playlistStatus = "Playlist caricata: modifica nome, ordine e brani."
         navigateTo(9)
@@ -2670,51 +2671,22 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun normalizedPlaylistName(name: String): String =
-        File(name).name.trim().lowercase(java.util.Locale.ROOT)
+    // Match filenames using exactly the same canonicalization used for Watch-local copies.
+    // Transfers sanitize unsupported characters to underscores on the Watch; applying
+    // that rule to both library names prevents one physical file from appearing distinct
+    // merely because one source still exposes the original Unicode/special characters.
+    private fun normalizedPlaylistName(name: String): String = canonicalLibraryName(name)
 
     private fun playlistSelectionKey(source: String, id: String): String = "$source:$id"
 
-    private fun selectedPlaylistNames(excludingKey: String? = null): Set<String> {
-        val names = LinkedHashSet<String>()
-
-        // Prima usa i dati completi registrati per ogni selezione.
-        playlistSelectionEntries.values.forEach { entry ->
-            if (entry.key != excludingKey) {
-                names.add(normalizedPlaylistName(entry.name))
-            }
-        }
-
-        // Fallback sulla selezione effettiva: copre anche chiavi ripristinate o create
-        // da percorsi legacy, senza dipendere dal caricamento della lista Phone.
-        val editingTracks = savedPlaylists
-            .firstOrNull { it.optString("id") == editingPlaylistId }
-            ?.optJSONArray("tracks")
-
-        playlistSelection.forEach { key ->
-            if (key == excludingKey) return@forEach
-            val name = playlistSelectionEntries[key]?.name ?: when {
-                key.startsWith("watch:") -> key.removePrefix("watch:")
-                key.startsWith("phone:") -> {
-                    val id = key.removePrefix("phone:")
-                    remoteTracks.firstOrNull { it.id == id }?.name
-                        ?: (0 until (editingTracks?.length() ?: 0))
-                            .asSequence()
-                            .mapNotNull { editingTracks?.optJSONObject(it) }
-                            .firstOrNull {
-                                it.optString("source") == "phone" && it.optString("id") == id
-                            }
-                            ?.optString("name")
-                }
-                else -> null
-            }
-            if (!name.isNullOrBlank()) names.add(normalizedPlaylistName(name))
-        }
-        return names
-    }
+    private fun selectedPlaylistNames(excludingKey: String? = null): Set<String> =
+        playlistSelectionEntries.values.asSequence()
+            .filter { it.key != excludingKey }
+            .map { normalizedPlaylistName(it.name) }
+            .filter { it.isNotBlank() }
+            .toSet()
 
     private fun clearPlaylistSelection() {
-        playlistSelection = emptySet<String>()
         playlistSelectionEntries = emptyMap()
     }
 
@@ -2730,10 +2702,8 @@ class MainActivity : ComponentActivity() {
             }
             val entry = PlaylistSelectionEntry(key, source, id, name, size)
             playlistSelectionEntries = playlistSelectionEntries + (key to entry)
-            playlistSelection = playlistSelection + key
         } else {
             playlistSelectionEntries = playlistSelectionEntries - key
-            playlistSelection = playlistSelection - key
         }
     }
 
@@ -2834,7 +2804,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun canonicalLibraryName(name: String): String =
-        File(name).name.replace(Regex("[^A-Za-z0-9._ -]"), "_").lowercase()
+        File(name).name.trim()
+            .replace(Regex("[^A-Za-z0-9._ -]"), "_")
+            .lowercase(java.util.Locale.ROOT)
 
     private fun playRemoteTrack(track: RemoteMusicTrack, fromPlaylist: Boolean = false) {
         if (!fromPlaylist) { activePlaylistQueue = emptyList(); activePlaylistIndex = -1 }
