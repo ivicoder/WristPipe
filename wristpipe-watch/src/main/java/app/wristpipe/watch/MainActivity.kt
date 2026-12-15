@@ -306,6 +306,7 @@ private fun WearOutlineIcon(name: String, tint: Color, modifier: Modifier = Modi
             "list-music" -> { l(4f,6f,13f,6f); l(4f,11f,13f,11f); l(4f,16f,10f,16f); l(18f,18f,18f,5f); l(18f,5f,22f,4f); c(15.5f,19f,2f) }
             "plus" -> { l(12f,4f,12f,20f); l(4f,12f,20f,12f) }
             "more-horizontal" -> { c(5f,12f,1f); c(12f,12f,1f); c(19f,12f,1f) }
+            "search" -> { c(10.5f,10.5f,6f); l(15f,15f,21f,21f,2f) }
             "arrow-down-up" -> { l(7f,4f,7f,20f); l(3.5f,8f,7f,4f); l(10.5f,8f,7f,4f); l(17f,20f,17f,4f); l(13.5f,16f,17f,20f); l(20.5f,16f,17f,20f) }
             "clock" -> { c(12f,12f,9f); l(12f,6f,12f,12f); l(12f,12f,16f,14f) }
             "trash-2" -> { l(4f,7f,20f,7f); l(9f,4f,15f,4f); l(6f,7f,7f,20f); l(18f,7f,17f,20f); l(7f,20f,17f,20f); l(10f,10f,10f,17f); l(14f,10f,14f,17f) }
@@ -966,10 +967,10 @@ class MainActivity : ComponentActivity() {
                             ))
                             BoxWithConstraints(Modifier.fillMaxSize()) {
                                 val compactPlayer = maxHeight < 250.dp
-                                val shortcutSize = if (compactPlayer) 25.dp else 30.dp
-                                val mainControlSize = if (compactPlayer) 58.dp else 72.dp
-                                val mainIconSize = if (compactPlayer) 48.dp else 60.dp
-                                val volumeRowHeight = if (compactPlayer) 24.dp else 28.dp
+                                val shortcutSize = 30.dp
+                                val mainControlSize = 72.dp
+                                val mainIconSize = 60.dp
+                                val volumeRowHeight = 28.dp
                                 val playbackProgress = playbackProgressFraction
                                 val playbackPercent = if (playbackDurationMs > 0) {
                                     (playbackProgress * 100f).toInt().coerceIn(0, 100)
@@ -978,8 +979,8 @@ class MainActivity : ComponentActivity() {
                                 Column(
                                     modifier = Modifier.fillMaxSize().padding(
                                         start = sideInset, end = sideInset,
-                                        top = if (compactPlayer) 0.dp else 5.dp,
-                                        bottom = if (compactPlayer) 0.dp else 5.dp
+                                        top = if (compactPlayer) 2.dp else 5.dp,
+                                        bottom = if (compactPlayer) 2.dp else 5.dp
                                     ),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.SpaceBetween
@@ -988,17 +989,17 @@ class MainActivity : ComponentActivity() {
                                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                                         Text("WRISTPIPE", fontSize = 10.sp, fontWeight = FontWeight.Bold,
                                             color = Color(0xFF72DFFF), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                                        Spacer(Modifier.height(if (compactPlayer) 0.dp else 2.dp))
+                                        Spacer(Modifier.height(2.dp))
                                         Text(selectedTrack?.name ?: remotePlayingName ?: "Scegli un brano",
-                                            modifier = Modifier.fillMaxWidth().height(if (compactPlayer) 14.dp else 16.dp).basicMarquee(iterations = Int.MAX_VALUE),
-                                            fontSize = if (compactPlayer) 10.sp else 11.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                                            modifier = Modifier.fillMaxWidth().height(16.dp).basicMarquee(iterations = Int.MAX_VALUE),
+                                            fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1,
                                             overflow = TextOverflow.Clip, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                             color = Color.White)
                                         Text(artistName ?: if (selectedTrack != null) (albumName ?: "Artista non indicato")
                                             else if (remotePlayingName != null) "Dal telefono · cache"
                                             else "La tua musica, sempre con te",
-                                            modifier = Modifier.fillMaxWidth().height(if (compactPlayer) 12.dp else 14.dp),
-                                            fontSize = if (compactPlayer) 8.sp else 9.sp, color = Color(0xFFC1D9EE), maxLines = 1,
+                                            modifier = Modifier.fillMaxWidth().height(14.dp),
+                                            fontSize = 9.sp, color = Color(0xFFC1D9EE), maxLines = 1,
                                             overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                         val remoteTransferPending =
                                             remotePlayingName != null && pendingRemoteRequestId != null
@@ -1041,7 +1042,7 @@ class MainActivity : ComponentActivity() {
                                             .clickable { shuffleEnabled = !shuffleEnabled }, contentAlignment = Alignment.Center) {
                                             WearOutlineIcon("shuffle", if (shuffleEnabled) Color(0xFF72F0FF) else Color(0xFFB8D7EA), Modifier.size(17.dp))
                                         }
-                                        Spacer(Modifier.size(if (compactPlayer) 10.dp else 16.dp))
+                                        Spacer(Modifier.size(16.dp))
                                         Box(Modifier.size(30.dp).clip(CircleShape).background(Color(0x553B6E9D))
                                             .clickable(enabled = playerPrepared) { restartCurrentTrack() },
                                             contentAlignment = Alignment.Center) {
@@ -1112,6 +1113,14 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
 
+                                    // Stessa fascia inferiore degli indicatori originali, con lente centrata.
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().height(12.dp),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        WearOutlineIcon("search", Color(0xFF72DFFF), Modifier.size(14.dp))
+                                    }
                                 }
                             }
                         }
