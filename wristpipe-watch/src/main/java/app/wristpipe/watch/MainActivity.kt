@@ -1889,21 +1889,23 @@ class MainActivity : ComponentActivity() {
                                     val duplicateName = !chosen &&
                                         selectedPlaylistNames(excludingKey = key).contains(normalizedPlaylistName(track.name))
                                     Card(
-                                        onClick = {
-                                            setPlaylistTrackSelected(
-                                                source = key.substringBefore(':'),
-                                                id = key.substringAfter(':'),
-                                                name = track.name,
-                                                size = track.size,
-                                                selected = !chosen
-                                            )
-                                        },
-                                        enabled = chosen || !duplicateName,
                                         modifier = Modifier.fillMaxWidth().graphicsLayer {
                                             alpha = if (duplicateName) 0.38f else 1f
                                         }, transformation = itemTransformation) {
-                                        Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 4.dp),
-                                            verticalAlignment = Alignment.CenterVertically) {
+                                        Row(
+                                            Modifier.fillMaxWidth()
+                                                .clickable(enabled = chosen || !duplicateName) {
+                                                    setPlaylistTrackSelected(
+                                                        source = "watch",
+                                                        id = track.name,
+                                                        name = track.name,
+                                                        size = track.size,
+                                                        selected = !chosen
+                                                    )
+                                                }
+                                                .padding(horizontal = 7.dp, vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
                                             WearOutlineIcon(if (chosen) "check-circle" else "circle", MaterialTheme.colorScheme.primary, Modifier.size(17.dp))
                                             Text(track.name, modifier = Modifier.weight(1f).padding(start = 6.dp),
                                                 fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -1950,21 +1952,23 @@ class MainActivity : ComponentActivity() {
                                     val duplicateName = !chosen &&
                                         selectedPlaylistNames(excludingKey = key).contains(normalizedPlaylistName(track.name))
                                     Card(
-                                        onClick = {
-                                            setPlaylistTrackSelected(
-                                                source = key.substringBefore(':'),
-                                                id = key.substringAfter(':'),
-                                                name = track.name,
-                                                size = track.size,
-                                                selected = !chosen
-                                            )
-                                        },
-                                        enabled = chosen || !duplicateName,
                                         modifier = Modifier.fillMaxWidth().graphicsLayer {
                                             alpha = if (duplicateName) 0.38f else 1f
                                         }, transformation = itemTransformation) {
-                                        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 3.dp),
-                                            verticalAlignment = Alignment.CenterVertically) {
+                                        Row(
+                                            Modifier.fillMaxWidth()
+                                                .clickable(enabled = chosen || !duplicateName) {
+                                                    setPlaylistTrackSelected(
+                                                        source = "phone",
+                                                        id = track.id,
+                                                        name = track.name,
+                                                        size = track.size,
+                                                        selected = !chosen
+                                                    )
+                                                }
+                                                .padding(horizontal = 6.dp, vertical = 3.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
                                             WearOutlineIcon(if (chosen) "check-circle" else "circle", MaterialTheme.colorScheme.primary, Modifier.size(17.dp))
                                             Column(Modifier.weight(1f).padding(start = 6.dp)) {
                                                 Text(track.name, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
