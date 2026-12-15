@@ -729,7 +729,8 @@ class MainActivity : ComponentActivity() {
                                     0f
                                 }
                             }
-                            delay(100)
+                            // 250 ms keeps the progress responsive while avoiding excessive UI state churn.
+                            delay(250)
                         }
                     } else if (!playerPrepared) {
                         playbackPositionMs = 0
