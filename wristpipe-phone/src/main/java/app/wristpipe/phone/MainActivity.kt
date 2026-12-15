@@ -592,7 +592,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun normalizedPlaylistName(name: String): String =
-        name.trim().lowercase(java.util.Locale.ROOT)
+        java.io.File(name).name.trim().lowercase(java.util.Locale.ROOT)
 
     private fun selectedPlaylistNames(excludingKey: String? = null): Set<String> =
         playlistSelectionOrder.asSequence()
@@ -670,6 +670,12 @@ class MainActivity : ComponentActivity() {
 
     private fun createPhonePlaylist() {
         if (playlistSelection.isEmpty()) { playlistStatus = "Seleziona almeno un brano."; return }
+        val duplicateNames = playlistSelectionOrder.groupBy { normalizedPlaylistName(it.name) }
+            .filterValues { it.size > 1 }.keys
+        if (duplicateNames.isNotEmpty()) {
+            playlistStatus = "Playlist non salvata: rimuovi i brani con nomi duplicati."
+            return
+        }
         try {
             val existing = JSONArray(playlistsJson)
             val tracksArray = JSONArray()
