@@ -346,11 +346,17 @@ class MainActivity : ComponentActivity() {
                                     } else {
                                         watchTracks.forEach { track ->
                                             val key = "watch:" + track.id
+                                            val chosen = playlistSelection.contains(key)
+                                            val duplicateName = !chosen && selectedPlaylistNames(excludingKey = key)
+                                                .contains(normalizedPlaylistName(track.name))
                                             val choice = PlaylistTrackChoice(key, "watch", track.id, track.name, track.size)
-                                            Row(Modifier.fillMaxWidth().clickable {
-                                                setPlaylistTrackSelected(choice, !playlistSelection.contains(key))
+                                            Row(Modifier.fillMaxWidth().graphicsLayer {
+                                                alpha = if (duplicateName) 0.38f else 1f
+                                            }.clickable(enabled = chosen || !duplicateName) {
+                                                setPlaylistTrackSelected(choice, !chosen)
                                             }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                                                androidx.compose.material3.Checkbox(checked = playlistSelection.contains(key),
+                                                androidx.compose.material3.Checkbox(checked = chosen,
+                                                    enabled = chosen || !duplicateName,
                                                     onCheckedChange = { checked -> setPlaylistTrackSelected(choice, checked) })
                                                 Column(Modifier.weight(1f)) {
                                                     Text(track.name, style = MaterialTheme.typography.bodyMedium)
@@ -374,11 +380,18 @@ class MainActivity : ComponentActivity() {
                                         }
                                     } else {
                                         phoneTracks.forEach { track ->
-                                            val choice = PlaylistTrackChoice(track.id, "phone", track.id, track.name, track.size)
-                                            Row(Modifier.fillMaxWidth().clickable {
-                                                setPlaylistTrackSelected(choice, !playlistSelection.contains(track.id))
+                                            val key = track.id
+                                            val chosen = playlistSelection.contains(key)
+                                            val duplicateName = !chosen && selectedPlaylistNames(excludingKey = key)
+                                                .contains(normalizedPlaylistName(track.name))
+                                            val choice = PlaylistTrackChoice(key, "phone", track.id, track.name, track.size)
+                                            Row(Modifier.fillMaxWidth().graphicsLayer {
+                                                alpha = if (duplicateName) 0.38f else 1f
+                                            }.clickable(enabled = chosen || !duplicateName) {
+                                                setPlaylistTrackSelected(choice, !chosen)
                                             }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                                                androidx.compose.material3.Checkbox(checked = playlistSelection.contains(track.id),
+                                                androidx.compose.material3.Checkbox(checked = chosen,
+                                                    enabled = chosen || !duplicateName,
                                                     onCheckedChange = { checked -> setPlaylistTrackSelected(choice, checked) })
                                                 Column(Modifier.weight(1f)) {
                                                     Text(track.name, style = MaterialTheme.typography.bodyMedium)
@@ -578,7 +591,20 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun normalizedPlaylistName(name: String): String =
+        name.trim().lowercase(java.util.Locale.ROOT)
+
+    private fun selectedPlaylistNames(excludingKey: String? = null): Set<String> =
+        playlistSelectionOrder.asSequence()
+            .filter { it.key != excludingKey }
+            .map { normalizedPlaylistName(it.name) }
+            .toSet()
+
     private fun setPlaylistTrackSelected(choice: PlaylistTrackChoice, selected: Boolean) {
+        if (selected && playlistSelectionOrder.any {
+                it.key != choice.key &&
+                    normalizedPlaylistName(it.name) == normalizedPlaylistName(choice.name)
+            }) return
         playlistSelection = if (selected) playlistSelection + choice.key else playlistSelection - choice.key
         playlistSelectionOrder = if (selected) {
             if (playlistSelectionOrder.any { it.key == choice.key }) playlistSelectionOrder
