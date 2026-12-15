@@ -977,7 +977,6 @@ class MainActivity : ComponentActivity() {
                 val menuOnOpenMore = remember(this@MainActivity) {
                     { navigateTo(5); refreshTemporaryCacheInfo() }
                 }
-                val menuOnSwipeToReader = remember(this@MainActivity) { { navigateTo(1) } }
                 val listRotaryBehavior = RotaryScrollableDefaults.behavior(
                     scrollableState = wearListState
                 )
