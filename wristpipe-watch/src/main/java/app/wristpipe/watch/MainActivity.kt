@@ -569,8 +569,7 @@ class MainActivity : ComponentActivity() {
     // Navigazione gerarchica: ogni schermata ha un solo genitore stabile.
     // Reader (1) e Playlist (4) sono schede sorelle raggiungibili dai due indicatori.
     private fun parentPage(page: Int): Int = when (page) {
-        1, 2, 3, 5 -> 0
-        4 -> 1
+        1, 2, 3, 4, 5 -> 0
         6, 7 -> 9
         8 -> 0
         9 -> 12
@@ -849,6 +848,32 @@ class MainActivity : ComponentActivity() {
                             .fillMaxWidth()
                             .transformedHeight(this, transformationSpec)
                     ) {
+                                Card(onClick = {
+                                    refreshLibrary()
+                                    requestRemoteLibrary()
+                                    navigateTo(4)
+                                }, modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
+                                    Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 3.dp),
+                                        verticalAlignment = Alignment.CenterVertically) {
+                                        WearIconBadge("list-music", Color(0xFF77E2D2), Color(0x33317E79))
+                                        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                                            Text("PLAYLIST", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                            Text("${savedPlaylists.size} playlist salvate", fontSize = 12.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        WearOutlineIcon("chevron-right", MaterialTheme.colorScheme.onSurfaceVariant, Modifier.size(16.dp))
+                                    }
+                                }
+                            }
+                }
+}
+                            item {
+                    val itemTransformation = SurfaceTransformation(transformationSpec)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec)
+                    ) {
 
                                 Card(onClick = { navigateTo(5); refreshTemporaryCacheInfo() }, modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
                                     Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 3.dp),
@@ -964,7 +989,15 @@ class MainActivity : ComponentActivity() {
                                         val showBufferingWave =
                                             (remoteTransferPending && (isPlaying || !playerPrepared)) ||
                                                 (isPlaying && isBuffering)
-                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                                        Row(
+                                            modifier = Modifier.clip(CircleShape).clickable {
+                                                cacheParentPage = 1
+                                                refreshTemporaryCacheInfo()
+                                                navigateTo(10)
+                                            }.padding(horizontal = 7.dp, vertical = 2.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.Center
+                                        ) {
                                             if (showBufferingWave) {
                                                 WearBufferingWave(
                                                     tint = if (remoteReconnectInProgress) Color(0xFFFFB45C) else Color(0xFF72DFFF),
@@ -1727,6 +1760,46 @@ class MainActivity : ComponentActivity() {
                 }
 }
                             val cacheFiles = temporaryCacheFilesState
+                            val cacheTransferInProgress = remotePlayingName != null &&
+                                !remoteTransferFinalized && remoteExpectedSize > 0L
+                            if (cacheTransferInProgress) {
+                                item {
+                                    val received = remoteReceivedBytes.coerceIn(0L, remoteExpectedSize)
+                                    val progress = (received.toFloat() / remoteExpectedSize.toFloat()).coerceIn(0f, 1f)
+                                    val percent = (progress * 100f).toInt().coerceIn(0, 100)
+                                    val itemTransformation = SurfaceTransformation(transformationSpec)
+                                    Box(
+                                        modifier = Modifier.fillMaxWidth().transformedHeight(this, transformationSpec)
+                                    ) {
+                                        Card(modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
+                                            Column(
+                                                Modifier.fillMaxWidth().padding(10.dp),
+                                                verticalArrangement = Arrangement.spacedBy(5.dp)
+                                            ) {
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    WearOutlineIcon("download", MaterialTheme.colorScheme.primary, Modifier.size(16.dp))
+                                                    Text("TRASFERIMENTO IN CORSO", modifier = Modifier.padding(start = 6.dp),
+                                                        fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                                                        color = MaterialTheme.colorScheme.primary)
+                                                }
+                                                Text(remotePlayingName ?: "Audio dal Phone", fontSize = 13.sp,
+                                                    fontWeight = FontWeight.SemiBold, maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis)
+                                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                                    Text("$percent%", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                                    Text("${formatSize(received)} / ${formatSize(remoteExpectedSize)}",
+                                                        fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                }
+                                                Box(Modifier.fillMaxWidth().height(7.dp).clip(CircleShape)
+                                                    .background(Color(0x553B6E9D))) {
+                                                    Box(Modifier.fillMaxWidth(progress).height(7.dp).clip(CircleShape)
+                                                        .background(Color(0xFF38C8F4)))
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                             item {
                                 Row(
                                     modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 5.dp),
@@ -1739,7 +1812,7 @@ class MainActivity : ComponentActivity() {
                                         color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                                 }
                             }
-                            if (cacheFiles.isEmpty()) {
+                            if (cacheFiles.isEmpty() && !cacheTransferInProgress) {
                                 item {
                     val itemTransformation = SurfaceTransformation(transformationSpec)
                     Box(
