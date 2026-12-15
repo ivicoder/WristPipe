@@ -345,9 +345,14 @@ private fun WearOutlineIcon(name: String, tint: Color, modifier: Modifier = Modi
 }
 
 @Composable
-private fun WearIconBadge(glyph: String, tint: Color, container: Color) {
-    Box(Modifier.size(34.dp).clip(CircleShape).background(container), contentAlignment = Alignment.Center) {
-        WearOutlineIcon(glyph, tint, Modifier.size(19.dp))
+private fun WearIconBadge(
+    glyph: String,
+    tint: Color,
+    container: Color,
+    size: androidx.compose.ui.unit.Dp = 34.dp
+) {
+    Box(Modifier.size(size).clip(CircleShape).background(container), contentAlignment = Alignment.Center) {
+        WearOutlineIcon(glyph, tint, Modifier.size(size * 0.56f))
     }
 }
 
@@ -866,7 +871,7 @@ class MainActivity : ComponentActivity() {
                     ) {
 
                                 Card(onClick = { navigateTo(1) }, modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
-                                    Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 3.dp),
+                                    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 1.dp),
                                         verticalAlignment = Alignment.CenterVertically) {
                                         Box(
                                             Modifier.size(34.dp).clip(CircleShape)
@@ -876,11 +881,11 @@ class MainActivity : ComponentActivity() {
                                         ) {
                                             WearOutlineIcon("play", Color(0xFF72DFFF), Modifier.size(19.dp))
                                         }
-                                        Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                                            Text("LETTORE", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                        Column(Modifier.weight(1f).padding(start = 4.dp)) {
+                                            Text("LETTORE", fontSize = 14.sp, fontWeight = FontWeight.Bold)
                                             Text(remotePlayingName ?: playingName ?: "Apri il lettore",
                                                 modifier = Modifier.fillMaxWidth().height(16.dp).basicMarquee(iterations = Int.MAX_VALUE),
-                                                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 maxLines = 1, overflow = TextOverflow.Clip)
                                         }
                                     }
@@ -898,9 +903,9 @@ class MainActivity : ComponentActivity() {
 
                                 Card(onClick = { refreshLibrary(); navigateTo(2) },
                                     modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
-                                    Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 3.dp),
+                                    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 1.dp),
                                         verticalAlignment = Alignment.CenterVertically) {
-                                        Box(Modifier.size(34.dp).clickable {
+                                        Box(Modifier.size(27.dp).clickable {
                                             refreshLibrary()
                                             val queue = tracks.map { PlaylistItem("watch", it.name, it.name, it.size) }
                                             if (queue.isEmpty()) {
@@ -914,11 +919,11 @@ class MainActivity : ComponentActivity() {
                                                 playPlaylistItem(0)
                                             }
                                         }, contentAlignment = Alignment.Center) {
-                                            WearIconBadge("music", Color(0xFF77E2D2), Color(0x33317E79))
+                                            WearIconBadge("music", Color(0xFF77E2D2), Color(0x33317E79), 27.dp)
                                         }
-                                        Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                                            Text("MUSICA WATCH", fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                                            Text("${tracks.size} brani", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Column(Modifier.weight(1f).padding(start = 4.dp)) {
+                                            Text("MUSICA WATCH", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                            Text("${tracks.size} brani", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                     }
                                 }
@@ -935,17 +940,17 @@ class MainActivity : ComponentActivity() {
 
                                 Card(onClick = { navigateTo(3) },
                                     modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
-                                    Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 3.dp),
+                                    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 1.dp),
                                         verticalAlignment = Alignment.CenterVertically) {
-                                        Box(Modifier.size(34.dp).clickable {
+                                        Box(Modifier.size(27.dp).clickable {
                                             playAllPhoneAfterLibrary = true
                                             requestRemoteLibrary()
                                         }, contentAlignment = Alignment.Center) {
-                                            WearIconBadge("smartphone", Color(0xFFC5B4FF), Color(0x334E3E91))
+                                            WearIconBadge("smartphone", Color(0xFFC5B4FF), Color(0x334E3E91), 27.dp)
                                         }
-                                        Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                                            Text("MUSICA PHONE", fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                                            Text("${remoteTracks.size} brani", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Column(Modifier.weight(1f).padding(start = 4.dp)) {
+                                            Text("MUSICA PHONE", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                            Text("${remoteTracks.size} brani", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                     }
                                 }
@@ -960,9 +965,9 @@ class MainActivity : ComponentActivity() {
                             .transformedHeight(this, transformationSpec)
                     ) {
                                 Card(onClick = { refreshLibrary(); requestRemoteLibrary(); navigateTo(11) }, modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
-                                    Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 3.dp),
+                                    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 1.dp),
                                         verticalAlignment = Alignment.CenterVertically) {
-                                        Box(Modifier.size(34.dp).clickable {
+                                        Box(Modifier.size(27.dp).clickable {
                                             clearPlaylistSelection()
                                             playlistNameInput = ""
                                             editingPlaylistId = null
@@ -973,10 +978,10 @@ class MainActivity : ComponentActivity() {
                                             requestRemoteLibrary()
                                             navigateTo(9)
                                         }, contentAlignment = Alignment.Center) {
-                                            WearIconBadge("list-music", Color(0xFF77E2D2), Color(0x33317E79))
+                                            WearIconBadge("list-music", Color(0xFF77E2D2), Color(0x33317E79), 27.dp)
                                         }
-                                        Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                                            Text("PLAYLIST", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                        Column(Modifier.weight(1f).padding(start = 4.dp)) {
+                                            Text("PLAYLIST", fontSize = 14.sp, fontWeight = FontWeight.Bold)
                                             Text("${savedPlaylists.size} playlist salvate", fontSize = 12.sp,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
@@ -994,11 +999,11 @@ class MainActivity : ComponentActivity() {
                     ) {
 
                                 Card(onClick = { navigateTo(5); refreshTemporaryCacheInfo() }, modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
-                                    Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 3.dp),
+                                    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 1.dp),
                                         verticalAlignment = Alignment.CenterVertically) {
-                                        WearIconBadge("more-horizontal", Color(0xFFD4DDF2), Color(0x33475A78))
-                                        Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                                            Text("ALTRO", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                        WearIconBadge("more-horizontal", Color(0xFFD4DDF2), Color(0x33475A78), 27.dp)
+                                        Column(Modifier.weight(1f).padding(start = 4.dp)) {
+                                            Text("ALTRO", fontSize = 14.sp, fontWeight = FontWeight.Bold)
                                             Text("Manutenzione e spazio sul Watch", fontSize = 12.sp,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
