@@ -405,6 +405,156 @@ private fun WearBufferingWave(tint: Color, modifier: Modifier = Modifier) {
     }
 }
 
+@Composable
+private fun WatchHomeMenu(
+    scaffoldPadding: PaddingValues,
+    readerSubtitle: String,
+    watchTrackCount: Int,
+    phoneTrackCount: Int,
+    playlistCount: Int,
+    phoneConnected: Boolean,
+    onOpenReader: () -> Unit,
+    onResetPlayer: () -> Unit,
+    onOpenWatchLibrary: () -> Unit,
+    onPlayAllWatch: () -> Unit,
+    onOpenPhoneLibrary: () -> Unit,
+    onPlayAllPhone: () -> Unit,
+    onOpenPlaylists: () -> Unit,
+    onCreatePlaylist: () -> Unit,
+    onOpenMore: () -> Unit,
+    onSwipeToReader: () -> Unit
+) {
+    Box(Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier.fillMaxSize()
+                .padding(horizontal = 10.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(
+                    top = scaffoldPadding.calculateTopPadding() + 8.dp,
+                    bottom = scaffoldPadding.calculateBottomPadding()
+                ),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            WearPageTitle("WRISTPIPE", "MUSICA AL POLSO")
+
+            Card(onClick = onOpenReader, modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 1.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        Modifier.size(34.dp).clip(CircleShape)
+                            .background(Color(0x333A8CCB))
+                            .clickable(onClick = onResetPlayer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        WearOutlineIcon("play", Color(0xFF72DFFF), Modifier.size(19.dp))
+                    }
+                    Column(Modifier.weight(1f).padding(start = 4.dp)) {
+                        Text("LETTORE", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        // Evita un marquee infinito nella schermata principale:
+                        // il titolo resta leggibile senza mantenere un'animazione continua.
+                        Text(
+                            readerSubtitle,
+                            modifier = Modifier.fillMaxWidth().height(16.dp),
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
+            Card(onClick = onOpenWatchLibrary, modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 1.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(Modifier.size(27.dp).clickable(onClick = onPlayAllWatch), contentAlignment = Alignment.Center) {
+                        WearIconBadge("music", Color(0xFF77E2D2), Color(0x33317E79), 27.dp)
+                    }
+                    Column(Modifier.weight(1f).padding(start = 4.dp)) {
+                        Text("MUSICA WATCH", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text("$watchTrackCount brani", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+
+            Card(onClick = onOpenPhoneLibrary, modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 1.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(Modifier.size(27.dp).clickable(onClick = onPlayAllPhone), contentAlignment = Alignment.Center) {
+                        WearIconBadge("smartphone", Color(0xFFC5B4FF), Color(0x334E3E91), 27.dp)
+                    }
+                    Column(Modifier.weight(1f).padding(start = 4.dp)) {
+                        Text("MUSICA PHONE", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text("$phoneTrackCount brani", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+
+            Card(onClick = onOpenPlaylists, modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 1.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(Modifier.size(27.dp).clickable(onClick = onCreatePlaylist), contentAlignment = Alignment.Center) {
+                        WearIconBadge("list-music", Color(0xFF77E2D2), Color(0x33317E79), 27.dp)
+                    }
+                    Column(Modifier.weight(1f).padding(start = 4.dp)) {
+                        Text("PLAYLIST", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text("$playlistCount playlist salvate", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    WearOutlineIcon("chevron-right", MaterialTheme.colorScheme.onSurfaceVariant, Modifier.size(16.dp))
+                }
+            }
+
+            Card(onClick = onOpenMore, modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 1.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    WearIconBadge("more-horizontal", Color(0xFFD4DDF2), Color(0x33475A78), 27.dp)
+                    Column(Modifier.weight(1f).padding(start = 4.dp)) {
+                        Text("ALTRO", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text("Manutenzione e spazio sul Watch", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    WearOutlineIcon("chevron-right", MaterialTheme.colorScheme.onSurfaceVariant, Modifier.size(16.dp))
+                }
+            }
+
+            WearPhoneConnectionIcon(phoneConnected)
+        }
+
+        // Lo swipe verso il lettore resta sul bordo destro, senza interferire
+        // con lo scroll verticale del contenuto.
+        Box(
+            Modifier.align(Alignment.CenterEnd)
+                .fillMaxHeight()
+                .width(18.dp)
+                .pointerInput(onSwipeToReader) {
+                    var horizontalDrag = 0f
+                    detectHorizontalDragGestures(
+                        onHorizontalDrag = { change, dragAmount ->
+                            horizontalDrag += dragAmount
+                            if (horizontalDrag < -16.dp.toPx()) {
+                                change.consume()
+                                onSwipeToReader()
+                            }
+                        },
+                        onDragEnd = { horizontalDrag = 0f },
+                        onDragCancel = { horizontalDrag = 0f }
+                    )
+                }
+        )
+    }
+}
+
+
 class MainActivity : ComponentActivity() {
     private var status by mutableStateOf("Pronta: invia un MP3 dal telefono.")
     private var currentPage by mutableStateOf(0)
@@ -817,172 +967,54 @@ class MainActivity : ComponentActivity() {
                         .background(MaterialTheme.colorScheme.background)
                 ) {
                     when (currentPage) {
-                        0 -> Box(Modifier.fillMaxSize()) {
-                            Column(
-                                modifier = Modifier.fillMaxSize()
-                                    .padding(horizontal = 10.dp)
-                                    .verticalScroll(rememberScrollState())
-                                    .padding(
-                                        top = scaffoldPadding.calculateTopPadding() + 8.dp,
-                                        bottom = scaffoldPadding.calculateBottomPadding()
-                                    ),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                WearPageTitle("WRISTPIPE", "MUSICA AL POLSO")
-
-                                Card(onClick = { navigateTo(1) }, modifier = Modifier.fillMaxWidth()) {
-                                    Row(
-                                        Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 1.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Box(
-                                            Modifier.size(34.dp).clip(CircleShape)
-                                                .background(Color(0x333A8CCB))
-                                                .clickable { resetPlayerFromMenu() },
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            WearOutlineIcon("play", Color(0xFF72DFFF), Modifier.size(19.dp))
-                                        }
-                                        Column(Modifier.weight(1f).padding(start = 4.dp)) {
-                                            Text("LETTORE", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                            Text(
-                                                remotePlayingName ?: playingName ?: "Apri il lettore",
-                                                modifier = Modifier.fillMaxWidth().height(16.dp).basicMarquee(iterations = Int.MAX_VALUE),
-                                                fontSize = 11.sp,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Clip
-                                            )
-                                        }
-                                    }
+                        0 -> WatchHomeMenu(
+                            scaffoldPadding = scaffoldPadding,
+                            readerSubtitle = remotePlayingName ?: playingName ?: "Apri il lettore",
+                            watchTrackCount = tracks.size,
+                            phoneTrackCount = remoteTracks.size,
+                            playlistCount = savedPlaylists.size,
+                            phoneConnected = phoneConnected,
+                            onOpenReader = { navigateTo(1) },
+                            onResetPlayer = { resetPlayerFromMenu() },
+                            onOpenWatchLibrary = { refreshLibrary(); navigateTo(2) },
+                            onPlayAllWatch = {
+                                refreshLibrary()
+                                val queue = tracks.map { PlaylistItem("watch", it.name, it.name, it.size) }
+                                if (queue.isEmpty()) {
+                                    status = "Nessun brano disponibile sul Watch."
+                                } else {
+                                    shuffleEnabled = false
+                                    activePlaylistQueue = queue
+                                    activePlaylistIndex = 0
+                                    status = "Riproduzione di tutti i brani Watch (${queue.size})."
+                                    navigateTo(1)
+                                    playPlaylistItem(0)
                                 }
-
-                                Card(onClick = { refreshLibrary(); navigateTo(2) }, modifier = Modifier.fillMaxWidth()) {
-                                    Row(
-                                        Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 1.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Box(Modifier.size(27.dp).clickable {
-                                            refreshLibrary()
-                                            val queue = tracks.map { PlaylistItem("watch", it.name, it.name, it.size) }
-                                            if (queue.isEmpty()) {
-                                                status = "Nessun brano disponibile sul Watch."
-                                            } else {
-                                                shuffleEnabled = false
-                                                activePlaylistQueue = queue
-                                                activePlaylistIndex = 0
-                                                status = "Riproduzione di tutti i brani Watch (${queue.size})."
-                                                navigateTo(1)
-                                                playPlaylistItem(0)
-                                            }
-                                        }, contentAlignment = Alignment.Center) {
-                                            WearIconBadge("music", Color(0xFF77E2D2), Color(0x33317E79), 27.dp)
-                                        }
-                                        Column(Modifier.weight(1f).padding(start = 4.dp)) {
-                                            Text("MUSICA WATCH", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                            Text("${tracks.size} brani", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        }
-                                    }
-                                }
-
-                                Card(onClick = { navigateTo(3) }, modifier = Modifier.fillMaxWidth()) {
-                                    Row(
-                                        Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 1.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Box(Modifier.size(27.dp).clickable {
-                                            playAllPhoneAfterLibrary = true
-                                            requestRemoteLibrary()
-                                        }, contentAlignment = Alignment.Center) {
-                                            WearIconBadge("smartphone", Color(0xFFC5B4FF), Color(0x334E3E91), 27.dp)
-                                        }
-                                        Column(Modifier.weight(1f).padding(start = 4.dp)) {
-                                            Text("MUSICA PHONE", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                            Text("${remoteTracks.size} brani", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        }
-                                    }
-                                }
-
-                                Card(
-                                    onClick = { refreshLibrary(); requestRemoteLibrary(); navigateTo(11) },
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Row(
-                                        Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 1.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Box(Modifier.size(27.dp).clickable {
-                                            clearPlaylistSelection()
-                                            playlistNameInput = ""
-                                            editingPlaylistId = null
-                                            playlistParentPage = 4
-                                            playlistShuffle = false
-                                            playlistStatus = "Seleziona brani dalle due librerie."
-                                            refreshLibrary()
-                                            requestRemoteLibrary()
-                                            navigateTo(9)
-                                        }, contentAlignment = Alignment.Center) {
-                                            WearIconBadge("list-music", Color(0xFF77E2D2), Color(0x33317E79), 27.dp)
-                                        }
-                                        Column(Modifier.weight(1f).padding(start = 4.dp)) {
-                                            Text("PLAYLIST", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                            Text(
-                                                "${savedPlaylists.size} playlist salvate",
-                                                fontSize = 12.sp,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                        WearOutlineIcon("chevron-right", MaterialTheme.colorScheme.onSurfaceVariant, Modifier.size(16.dp))
-                                    }
-                                }
-
-                                Card(
-                                    onClick = { navigateTo(5); refreshTemporaryCacheInfo() },
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Row(
-                                        Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 1.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        WearIconBadge("more-horizontal", Color(0xFFD4DDF2), Color(0x33475A78), 27.dp)
-                                        Column(Modifier.weight(1f).padding(start = 4.dp)) {
-                                            Text("ALTRO", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                            Text(
-                                                "Manutenzione e spazio sul Watch",
-                                                fontSize = 12.sp,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                        WearOutlineIcon("chevron-right", MaterialTheme.colorScheme.onSurfaceVariant, Modifier.size(16.dp))
-                                    }
-                                }
-
-                                WearPhoneConnectionIcon(phoneConnected)
-                            }
-
-                            // Lo swipe verso il lettore resta disponibile sul bordo destro:
-                            // il resto dello schermo è lasciato interamente al sistema di scroll verticale.
-                            Box(
-                                Modifier.align(Alignment.CenterEnd)
-                                    .fillMaxHeight()
-                                    .width(18.dp)
-                                    .pointerInput(currentPage) {
-                                        var horizontalDrag = 0f
-                                        detectHorizontalDragGestures(
-                                            onHorizontalDrag = { change, dragAmount ->
-                                                horizontalDrag += dragAmount
-                                                if (horizontalDrag < -16.dp.toPx()) {
-                                                    change.consume()
-                                                    navigateTo(1)
-                                                }
-                                            },
-                                            onDragEnd = { horizontalDrag = 0f },
-                                            onDragCancel = { horizontalDrag = 0f }
-                                        )
-                                    }
-                            )
-                        }
+                            },
+                            onOpenPhoneLibrary = { navigateTo(3) },
+                            onPlayAllPhone = {
+                                playAllPhoneAfterLibrary = true
+                                requestRemoteLibrary()
+                            },
+                            onOpenPlaylists = {
+                                refreshLibrary()
+                                requestRemoteLibrary()
+                                navigateTo(11)
+                            },
+                            onCreatePlaylist = {
+                                clearPlaylistSelection()
+                                playlistNameInput = ""
+                                editingPlaylistId = null
+                                playlistParentPage = 4
+                                playlistShuffle = false
+                                playlistStatus = "Seleziona brani dalle due librerie."
+                                refreshLibrary()
+                                requestRemoteLibrary()
+                                navigateTo(9)
+                            },
+                            onOpenMore = { navigateTo(5); refreshTemporaryCacheInfo() },
+                            onSwipeToReader = { navigateTo(1) }
+                        )
                         1 -> Box(
                             Modifier.fillMaxSize()
                                 .focusRequester(rotaryFocusRequester)
