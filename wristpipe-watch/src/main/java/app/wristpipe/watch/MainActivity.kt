@@ -17,7 +17,8 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -806,20 +807,38 @@ class MainActivity : ComponentActivity() {
                             state = wearListState,
                             modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp)
                                 .pointerInput(currentPage) {
-                                    var horizontalDrag = 0f
-                                    var swipeHandled = false
-                                    detectHorizontalDragGestures(
-                                        onHorizontalDrag = { change, dragAmount ->
-                                            change.consume()
-                                            horizontalDrag += dragAmount
-                                            if (!swipeHandled && horizontalDrag < -16.dp.toPx()) {
-                                                swipeHandled = true
-                                                navigateTo(1)
+                                    awaitEachGesture {
+                                        val down = awaitFirstDown(requireUnconsumed = false)
+                                        var totalX = 0f
+                                        var totalY = 0f
+                                        var directionDecided = false
+                                        var horizontalSwipe = false
+                                        while (true) {
+                                            val event = awaitPointerEvent()
+                                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                            if (!change.pressed) break
+                                            totalX += change.position.x - change.previousPosition.x
+                                            totalY += change.position.y - change.previousPosition.y
+
+                                            // La lista mantiene la priorità per i gesti verticali,
+                                            // anche quando il dito si muove leggermente in diagonale.
+                                            if (!directionDecided &&
+                                                (abs(totalX) > viewConfiguration.touchSlop ||
+                                                 abs(totalY) > viewConfiguration.touchSlop)) {
+                                                directionDecided = true
+                                                horizontalSwipe = abs(totalX) > abs(totalY) * 1.5f
+                                                if (!horizontalSwipe) break
                                             }
-                                        },
-                                        onDragEnd = { horizontalDrag = 0f; swipeHandled = false },
-                                        onDragCancel = { horizontalDrag = 0f; swipeHandled = false }
-                                    )
+
+                                            if (horizontalSwipe) {
+                                                change.consume()
+                                                if (totalX < -16.dp.toPx()) {
+                                                    navigateTo(1)
+                                                    break
+                                                }
+                                            }
+                                        }
+                                    }
                                 },
                             contentPadding = PaddingValues(
                                 top = scaffoldPadding.calculateTopPadding() + 8.dp,
