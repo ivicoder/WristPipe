@@ -487,28 +487,6 @@ class MainActivity : ComponentActivity() {
     private val audioManager by lazy { getSystemService(AUDIO_SERVICE) as AudioManager }
     private val rotaryFocusRequester = FocusRequester()
 
-    private fun loadCachedRemoteLibrary() {
-        // The last known Phone library is a small snapshot (the Phone list is capped).
-        // Load it immediately so the Watch never starts with an artificial zero count.
-        try {
-            val raw = getSharedPreferences("wristpipe_remote_library", MODE_PRIVATE)
-                .getString("tracks", null) ?: return
-            val root = JSONObject(raw)
-            val array = root.optJSONArray("tracks") ?: JSONArray()
-            val found = LinkedHashMap<String, RemoteMusicTrack>()
-            for (i in 0 until array.length()) {
-                val item = array.optJSONObject(i) ?: continue
-                val id = item.optString("id").trim()
-                val name = item.optString("name").trim()
-                if (id.isNotBlank() && name.isNotBlank() && !found.containsKey(id)) {
-                    found[id] = RemoteMusicTrack(id, name, item.optLong("size"))
-                }
-            }
-            remoteTracks = found.values.toList()
-        } catch (_: Exception) {
-            // A damaged cache must not prevent the live Phone refresh.
-        }
-    }
 
     private fun loadInitialLocalData() {
         val protectedCachePath = remoteTempFile?.absolutePath
@@ -545,10 +523,37 @@ class MainActivity : ComponentActivity() {
                 emptyList()
             }
 
+            // La snapshot Phone viene letta in background. Una risposta live già
+            // arrivata dal telefono ha sempre la precedenza sulla cache locale.
+            val loadedRemoteTracks = try {
+                val raw = getSharedPreferences("wristpipe_remote_library", MODE_PRIVATE)
+                    .getString("tracks", null)
+                if (raw.isNullOrBlank()) {
+                    emptyList()
+                } else {
+                    val array = JSONObject(raw).optJSONArray("tracks") ?: JSONArray()
+                    val found = LinkedHashMap<String, RemoteMusicTrack>()
+                    for (i in 0 until array.length()) {
+                        val item = array.optJSONObject(i) ?: continue
+                        val id = item.optString("id").trim()
+                        val name = item.optString("name").trim()
+                        if (id.isNotBlank() && name.isNotBlank() && !found.containsKey(id)) {
+                            found[id] = RemoteMusicTrack(id, name, item.optLong("size"))
+                        }
+                    }
+                    found.values.toList()
+                }
+            } catch (_: Exception) {
+                emptyList()
+            }
+
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 tracks = loadedTracks
                 savedPlaylists = loadedPlaylists
+                if (remoteTracks.isEmpty() && loadedRemoteTracks.isNotEmpty()) {
+                    remoteTracks = loadedRemoteTracks
+                }
                 temporaryCacheFilesState = remainingCacheFiles
                 temporaryCacheSize = loadedCacheSize
                 selectedTrack?.let { selected ->
@@ -2313,8 +2318,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        loadCachedRemoteLibrary()
-        loadInitialLocalData()
+        // I dati locali vengono caricati da onResume tramite backgroundExecutor.
     }
 
     override fun onResume() {
@@ -2323,10 +2327,8 @@ class MainActivity : ComponentActivity() {
         refreshPhoneConnection()
         connectionHandler.removeCallbacks(connectionMonitor)
         connectionHandler.postDelayed(connectionMonitor, 3000L)
-        pruneExpiredTemporaryCache()
-        refreshLibrary()
-        refreshSavedPlaylists()
-        refreshTemporaryCacheInfo()
+        // Scansione libreria, playlist e cache fuori dal thread UI.
+        loadInitialLocalData()
         updateVolumeLabel()
     }
 
