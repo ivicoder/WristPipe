@@ -750,7 +750,23 @@ class MainActivity : ComponentActivity() {
                     when (currentPage) {
                         0 -> LazyColumn(
                             state = wearListState,
-                            modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
+                            modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp)
+                                .pointerInput(currentPage) {
+                                    var horizontalDrag = 0f
+                                    var swipeHandled = false
+                                    detectHorizontalDragGestures(
+                                        onHorizontalDrag = { change, dragAmount ->
+                                            change.consume()
+                                            horizontalDrag += dragAmount
+                                            if (!swipeHandled && horizontalDrag > 16.dp.toPx()) {
+                                                swipeHandled = true
+                                                navigateTo(1)
+                                            }
+                                        },
+                                        onDragEnd = { horizontalDrag = 0f; swipeHandled = false },
+                                        onDragCancel = { horizontalDrag = 0f; swipeHandled = false }
+                                    )
+                                },
                             contentPadding = PaddingValues(
                                 top = scaffoldPadding.calculateTopPadding() + 8.dp,
                                 bottom = scaffoldPadding.calculateBottomPadding()
@@ -848,14 +864,22 @@ class MainActivity : ComponentActivity() {
                             .fillMaxWidth()
                             .transformedHeight(this, transformationSpec)
                     ) {
-                                Card(onClick = {
-                                    refreshLibrary()
-                                    requestRemoteLibrary()
-                                    navigateTo(4)
-                                }, modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
+                                Card(onClick = { refreshLibrary(); requestRemoteLibrary(); navigateTo(11) }, modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
                                     Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 3.dp),
                                         verticalAlignment = Alignment.CenterVertically) {
-                                        WearIconBadge("list-music", Color(0xFF77E2D2), Color(0x33317E79))
+                                        Box(Modifier.size(34.dp).clickable {
+                                            clearPlaylistSelection()
+                                            playlistNameInput = ""
+                                            editingPlaylistId = null
+                                            playlistParentPage = 4
+                                            playlistShuffle = false
+                                            playlistStatus = "Seleziona brani dalle due librerie."
+                                            refreshLibrary()
+                                            requestRemoteLibrary()
+                                            navigateTo(9)
+                                        }, contentAlignment = Alignment.Center) {
+                                            WearIconBadge("list-music", Color(0xFF77E2D2), Color(0x33317E79))
+                                        }
                                         Column(Modifier.weight(1f).padding(start = 10.dp)) {
                                             Text("PLAYLIST", fontSize = 15.sp, fontWeight = FontWeight.Bold)
                                             Text("${savedPlaylists.size} playlist salvate", fontSize = 12.sp,
@@ -913,32 +937,7 @@ class MainActivity : ComponentActivity() {
                                     true
                                 }
                                 .focusable()
-                                .pointerInput(currentPage) {
-                            var horizontalDrag = 0f
-                            var swipeHandled = false
-                            detectHorizontalDragGestures(
-                                onHorizontalDrag = { change, dragAmount ->
-                                    change.consume()
-                                    horizontalDrag += dragAmount
-                                    // Passa alla Playlist appena il gesto supera la soglia,
-                                    // senza attendere il rilascio del dito.
-                                    if (!swipeHandled && horizontalDrag < -16.dp.toPx()) {
-                                        swipeHandled = true
-                                        refreshLibrary()
-                                        requestRemoteLibrary()
-                                        navigateTo(4)
-                                    }
-                                },
-                                onDragEnd = {
-                                    horizontalDrag = 0f
-                                    swipeHandled = false
-                                },
-                                onDragCancel = {
-                                    horizontalDrag = 0f
-                                    swipeHandled = false
-                                }
-                            )
-                        }) {
+) {
                             albumArt?.let { art ->
                                 Image(
                                     bitmap = art,
@@ -1095,21 +1094,6 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
 
-                                    // Mantiene soltanto i due indicatori di navigazione in fondo al lettore.
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().height(12.dp),
-                                        horizontalArrangement = Arrangement.Center,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Box(Modifier.size(7.dp).clip(CircleShape)
-                                            .background(Color(0xFF72DFFF))
-                                            .clickable { currentPage = 1 })
-                                        Spacer(Modifier.size(10.dp))
-                                        Box(Modifier.size(7.dp).clip(CircleShape)
-                                            .background(Color.Transparent)
-                                            .border(1.dp, Color(0xFF72DFFF), CircleShape)
-                                            .clickable { refreshLibrary(); requestRemoteLibrary(); navigateTo(4) })
-                                    }
                                 }
                             }
                         }
@@ -1184,53 +1168,6 @@ class MainActivity : ComponentActivity() {
                                             WearOutlineIcon("chevron-right", MaterialTheme.colorScheme.primary, Modifier.size(16.dp))
                                         }
                                     }
-                                }
-                            }
-                            item {
-                                val itemTransformation = SurfaceTransformation(transformationSpec)
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .transformedHeight(this, transformationSpec)
-                                ) {
-                                    Card(onClick = {
-                                        cacheParentPage = 0
-                                        val transferIncomplete = pendingRemoteRequestId != null ||
-                                            (remotePlayingName != null && !remoteTransferFinalized)
-                                        if (transferIncomplete) {
-                                            navigateTo(8)
-                                        } else {
-                                            refreshTemporaryCacheInfo()
-                                            navigateTo(10)
-                                        }
-                                    }, modifier = Modifier.fillMaxWidth(), transformation = itemTransformation) {
-                                        Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 3.dp),
-                                            verticalAlignment = Alignment.CenterVertically) {
-                                            WearIconBadge("arrow-down-up", Color(0xFF77E2D2), Color(0x33317E79))
-                                            Column(Modifier.weight(1f).padding(start = 8.dp)) {
-                                                Text("TRASFERIMENTI", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                                Text("Stato download e buffering", fontSize = 11.sp,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            }
-                                            WearOutlineIcon("chevron-right", MaterialTheme.colorScheme.primary, Modifier.size(16.dp))
-                                        }
-                                    }
-                                }
-                            }
-                            item {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 5.dp),
-                                    horizontalArrangement = Arrangement.Center,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Box(Modifier.size(7.dp).clip(CircleShape)
-                                        .background(Color.Transparent)
-                                        .border(1.dp, Color(0xFF72DFFF), CircleShape)
-                                        .clickable { navigateTo(1) })
-                                    Spacer(Modifier.size(9.dp))
-                                    Box(Modifier.size(7.dp).clip(CircleShape)
-                                        .background(Color(0xFF72DFFF))
-                                        .clickable { currentPage = 4 })
                                 }
                             }
 
