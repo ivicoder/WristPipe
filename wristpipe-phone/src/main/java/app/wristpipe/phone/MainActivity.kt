@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.google.android.gms.tasks.Tasks
 import com.google.android.gms.wearable.ChannelClient
@@ -172,6 +173,19 @@ class MainActivity : ComponentActivity() {
         refreshPhoneTracks()
         loadCachedWatchLibrary()
         setContent {
+            // Derive selection indexes once per selection change, not once per visible track.
+            val selectedPlaylistKeys = remember(playlistSelectionOrder) {
+                playlistSelectionOrder.mapTo(LinkedHashSet()) { it.key }
+            }
+            val selectedPlaylistNameSet = remember(playlistSelectionOrder) {
+                playlistSelectionOrder.map { normalizedPlaylistName(it.name) }
+                    .filter { it.isNotBlank() }
+                    .toSet()
+            }
+            // Playlist JSON is parsed only when the backing string changes.
+            val currentPlaylists = remember(playlistsJson) {
+                try { JSONArray(playlistsJson) } catch (_: Exception) { JSONArray() }
+            }
             MaterialTheme(
                 colorScheme = darkColorScheme(
                     primary = Color(0xFF9AAEFF),
@@ -235,7 +249,6 @@ class MainActivity : ComponentActivity() {
                                     color = MaterialTheme.colorScheme.primary)
                                 Text(playlistSummary, style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                val currentPlaylists = try { JSONArray(playlistsJson) } catch (_: Exception) { JSONArray() }
                                 for (i in 0 until currentPlaylists.length()) {
                                     val playlist = currentPlaylists.optJSONObject(i) ?: continue
                                     Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -289,7 +302,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }, modifier = Modifier.weight(1f)) { Text("BRANI WATCH") }
                                 }
-                                Text("${playlistSelection.size} brani selezionati", style = MaterialTheme.typography.labelMedium)
+                                Text("${selectedPlaylistKeys.size} brani selezionati", style = MaterialTheme.typography.labelMedium)
                                 if (playlistSelectionOrder.isNotEmpty()) {
                                     Text("ORDINE PLAYLIST · tieni premuto e trascina", style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.primary)
@@ -351,9 +364,8 @@ class MainActivity : ComponentActivity() {
                                     } else {
                                         watchTracks.forEach { track ->
                                             val key = playlistSelectionKey("watch", track.id)
-                                            val chosen = playlistSelection.contains(key)
-                                            val duplicateName = !chosen && selectedPlaylistNames(excludingKey = key)
-                                                .contains(normalizedPlaylistName(track.name))
+                                            val chosen = selectedPlaylistKeys.contains(key)
+                                            val duplicateName = !chosen && selectedPlaylistNameSet.contains(normalizedPlaylistName(track.name))
                                             val choice = PlaylistTrackChoice(key, "watch", track.id, track.name, track.size)
                                             val canSelect = chosen || !duplicateName
                                             Row(
@@ -395,8 +407,7 @@ class MainActivity : ComponentActivity() {
                                         phoneTracks.forEach { track ->
                                             val key = playlistSelectionKey("phone", track.id)
                                             val chosen = playlistSelection.contains(key)
-                                            val duplicateName = !chosen && selectedPlaylistNames(excludingKey = key)
-                                                .contains(normalizedPlaylistName(track.name))
+                                            val duplicateName = !chosen && selectedPlaylistNameSet.contains(normalizedPlaylistName(track.name))
                                             val choice = PlaylistTrackChoice(key, "phone", track.id, track.name, track.size)
                                             val canSelect = chosen || !duplicateName
                                             Row(
@@ -423,7 +434,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 }
-                                Button(onClick = ::createPhonePlaylist, enabled = playlistSelection.isNotEmpty(),
+                                Button(onClick = ::createPhonePlaylist, enabled = selectedPlaylistKeys.isNotEmpty(),
                                     modifier = Modifier.fillMaxWidth()) { Text(if (editingPlaylistId == null) "Crea e sincronizza playlist" else "Salva modifiche e sincronizza") }
                                 if (editingPlaylistId != null) OutlinedButton(onClick = {
                                         editingPlaylistId = null
