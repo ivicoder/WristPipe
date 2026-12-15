@@ -2398,23 +2398,34 @@ class MainActivity : ComponentActivity() {
             refreshTemporaryCacheInfo()
             return
         }
-        try {
-            val library = File(filesDir, "music").apply { mkdirs() }
-            val safeName = File(trackName).name.replace(Regex("[^A-Za-z0-9._ -]"), "_")
-                .ifBlank { "audio.mp3" }
-            var destination = File(library, safeName)
-            if (destination.exists()) destination = File(library, System.currentTimeMillis().toString() + "_" + safeName)
-            source.copyTo(destination, overwrite = false)
-            // Once saved offline, remove its temporary cache copy and metadata.
-            try { source.delete() } catch (_: Exception) { }
-            try { cacheMetadataFile(source).delete() } catch (_: Exception) { }
-            try { cacheCompletionTimestampFile(source).delete() } catch (_: Exception) { }
-            if (remoteTempFile == source) remoteTempFile = null
-            refreshLibrary()
-            refreshTemporaryCacheInfo()
-            status = "Brano salvato nella libreria Watch: ${destination.name}"
-        } catch (error: Exception) {
-            status = "Salvataggio sul Watch non riuscito: ${error.localizedMessage}"
+        // Copying a large audio file can take long enough to block Compose input.
+        // Keep file I/O off the UI thread and publish the result only when complete.
+        backgroundExecutor.execute {
+            try {
+                require(source.exists()) { "Il file temporaneo non è più disponibile." }
+                val library = File(filesDir, "music").apply { mkdirs() }
+                val safeName = File(trackName).name.replace(Regex("[^A-Za-z0-9._ -]"), "_")
+                    .ifBlank { "audio.mp3" }
+                var destination = File(library, safeName)
+                if (destination.exists()) {
+                    destination = File(library, System.currentTimeMillis().toString() + "_" + safeName)
+                }
+                source.copyTo(destination, overwrite = false)
+                // Once saved offline, remove its temporary cache copy and metadata.
+                try { source.delete() } catch (_: Exception) { }
+                try { cacheMetadataFile(source).delete() } catch (_: Exception) { }
+                try { cacheCompletionTimestampFile(source).delete() } catch (_: Exception) { }
+                runOnUiThread {
+                    if (remoteTempFile == source) remoteTempFile = null
+                    refreshLibrary()
+                    refreshTemporaryCacheInfo()
+                    status = "Brano salvato nella libreria Watch: ${destination.name}"
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    status = "Salvataggio sul Watch non riuscito: ${error.localizedMessage}"
+                }
+            }
         }
     }
 
