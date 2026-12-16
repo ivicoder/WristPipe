@@ -9,6 +9,10 @@ import android.media.MediaPlayer
 import android.media.MediaDataSource
 import android.media.MediaMetadataRetriever
 import android.os.Build
+import android.content.pm.PackageManager
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import androidx.core.app.NotificationManagerCompat
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -616,6 +620,14 @@ private fun WatchHomeMenu(
 }
 
 class MainActivity : ComponentActivity() {
+    private val notificationPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            WristPipeDiagnosticLog.append(
+                this,
+                "NOTIFICATION_PERMISSION_RESULT",
+                "granted=$granted notificationsEnabled=${NotificationManagerCompat.from(this).areNotificationsEnabled()}"
+            )
+        }
     private var status by mutableStateOf("Pronta: invia un MP3 dal telefono.")
     private var currentPage by mutableStateOf(1)
     private var offer by mutableStateOf<IncomingOffer?>(null)
@@ -1036,6 +1048,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        logAndRequestNotificationPermission()
         WristPipeDiagnosticLog.append(this, "ACTIVITY_CREATE", "savedState=${savedInstanceState != null}")
         try {
             val screenFilter = android.content.IntentFilter().apply {
@@ -3810,6 +3823,28 @@ class MainActivity : ComponentActivity() {
                     albumName = loadedAlbum
                 }
             }
+        }
+    }
+
+    private fun logAndRequestNotificationPermission() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            WristPipeDiagnosticLog.append(this, "NOTIFICATION_PERMISSION_STATE", "required=false api=${Build.VERSION.SDK_INT}")
+            return
+        }
+
+        val granted = ContextCompat.checkSelfPermission(
+            this,
+            android.Manifest.permission.POST_NOTIFICATIONS
+        ) == PackageManager.PERMISSION_GRANTED
+        val notificationsEnabled = NotificationManagerCompat.from(this).areNotificationsEnabled()
+        WristPipeDiagnosticLog.append(
+            this,
+            "NOTIFICATION_PERMISSION_STATE",
+            "required=true granted=$granted notificationsEnabled=$notificationsEnabled api=${Build.VERSION.SDK_INT}"
+        )
+
+        if (!granted) {
+            notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
         }
     }
 
