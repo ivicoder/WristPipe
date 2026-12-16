@@ -998,7 +998,6 @@ class MainActivity : ComponentActivity() {
                     clearBatteryRequestTimeout()
                 }
             }
-activity duplicate export handler
             PLAYLIST_SYNC_PATH -> Handler(Looper.getMainLooper()).postDelayed({ refreshSavedPlaylists() }, 250L)
             REMOTE_LIBRARY_RESPONSE -> receiveRemoteLibrary(event.data)
             REMOTE_PLAY_READY -> receiveRemotePlayReady(event.data)
