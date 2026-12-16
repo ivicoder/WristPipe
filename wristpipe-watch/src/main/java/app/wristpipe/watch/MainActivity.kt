@@ -17,6 +17,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -607,7 +608,7 @@ private fun WatchHomeMenu(
 
 class MainActivity : ComponentActivity() {
     private var status by mutableStateOf("Pronta: invia un MP3 dal telefono.")
-    private var currentPage by mutableStateOf(0)
+    private var currentPage by mutableStateOf(1)
     private var offer by mutableStateOf<IncomingOffer?>(null)
     private var tracks by mutableStateOf<List<MusicTrack>>(emptyList())
     private var remoteTracks by mutableStateOf<List<RemoteMusicTrack>>(emptyList())
@@ -655,6 +656,9 @@ class MainActivity : ComponentActivity() {
     private var cacheCountdownTick by mutableStateOf(System.currentTimeMillis())
     private var progressiveAudioSource: ProgressiveAudioDataSource? = null
     private var selectedTrack by mutableStateOf<MusicTrack?>(null)
+    // Keeps the library origin independent from the physical file used for playback.
+    private var activePlaybackSource by mutableStateOf("watch")
+    private var activePhoneTrackId by mutableStateOf<String?>(null)
     private var pendingDelete by mutableStateOf<MusicTrack?>(null)
     private var playingName by mutableStateOf<String?>(null)
     private var playerPrepared by mutableStateOf(false)
@@ -1073,9 +1077,9 @@ class MainActivity : ComponentActivity() {
                                 )
                         )
                         .pointerInput(currentPage) {
-                            // Unico gesto orizzontale: dal menu al lettore.
-                            // La direzione verticale resta alla LazyColumn.
-                            if (currentPage == 0) {
+                            // Dallo swipe sinistra sul lettore si apre il menu principale.
+                            // I gesti verticali e i tocchi sui controlli restano ai componenti figli.
+                            if (currentPage == 1) {
                                 awaitEachGesture {
                                     val down = awaitFirstDown(requireUnconsumed = false)
                                     var totalX = 0f
@@ -1100,7 +1104,7 @@ class MainActivity : ComponentActivity() {
                                         if (horizontalSwipe) {
                                             change.consume()
                                             if (totalX < -16.dp.toPx()) {
-                                                navigateTo(1)
+                                                navigateTo(0)
                                                 break
                                             }
                                         }
@@ -1217,25 +1221,68 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
 
-                                    // Scorciatoie separate e compatte, sopra i controlli di riproduzione.
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center,
-                                        verticalAlignment = Alignment.CenterVertically) {
-                                        Box(Modifier.size(30.dp).clip(CircleShape)
-                                            .background(if (shuffleEnabled) Color(0xFF087FAE) else Color(0x553B6E9D))
-                                            .clickable { shuffleEnabled = !shuffleEnabled }, contentAlignment = Alignment.Center) {
-                                            WearOutlineIcon("shuffle", if (shuffleEnabled) Color(0xFF72F0FF) else Color(0xFFB8D7EA), Modifier.size(17.dp))
+                                    // Scorciatoie compatte: Phone, shuffle, reset (tap/doppio tap),
+                                    // playlist e Watch. Phone/Watch riprendono lo stile della lente.
+                                    Row(
+                                        Modifier.fillMaxWidth().height(30.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Box(
+                                            Modifier.weight(1f).fillMaxHeight()
+                                                .clickable {
+                                                    requestRemoteLibrary(showStatus = false)
+                                                    navigateTo(3)
+                                                },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            WearOutlineIcon("smartphone", Color(0xFF72DFFF), Modifier.size(14.dp))
                                         }
-                                        Spacer(Modifier.size(16.dp))
-                                        Box(Modifier.size(30.dp).clip(CircleShape).background(Color(0x553B6E9D))
-                                            .clickable(enabled = playerPrepared) { restartCurrentTrack() },
-                                            contentAlignment = Alignment.Center) {
-                                            WearOutlineIcon("rotate-ccw", if (playerPrepared) Color(0xFFB8D7EA) else Color(0x557A8FA3), Modifier.size(17.dp))
+                                        Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                                            Box(
+                                                Modifier.size(26.dp).clip(CircleShape)
+                                                    .background(if (shuffleEnabled) Color(0xFF087FAE) else Color(0x553B6E9D))
+                                                    .clickable { shuffleEnabled = !shuffleEnabled },
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                WearOutlineIcon("shuffle", if (shuffleEnabled) Color(0xFF72F0FF) else Color(0xFFB8D7EA), Modifier.size(17.dp))
+                                            }
                                         }
-                                        Spacer(Modifier.size(16.dp))
-                                        Box(Modifier.size(30.dp).clip(CircleShape).background(Color(0x553B6E9D))
-                                            .clickable { refreshLibrary(); requestRemoteLibrary(); navigateTo(4) },
-                                            contentAlignment = Alignment.Center) {
-                                            WearOutlineIcon("list-music", Color(0xFF72E5FF), Modifier.size(17.dp))
+                                        Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                                            Box(
+                                                Modifier.size(26.dp).clip(CircleShape)
+                                                    .background(Color(0x553B6E9D))
+                                                    .combinedClickable(
+                                                        enabled = playerPrepared,
+                                                        onClick = { restartCurrentTrack() },
+                                                        onDoubleClick = { restartPlaybackFromBeginning() }
+                                                    ),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                WearOutlineIcon(
+                                                    "rotate-ccw",
+                                                    if (playerPrepared) Color(0xFFB8D7EA) else Color(0x557A8FA3),
+                                                    Modifier.size(17.dp)
+                                                )
+                                            }
+                                        }
+                                        Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                                            Box(
+                                                Modifier.size(26.dp).clip(CircleShape).background(Color(0x553B6E9D))
+                                                    .clickable { refreshLibrary(); requestRemoteLibrary(); navigateTo(4) },
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                WearOutlineIcon("list-music", Color(0xFF72E5FF), Modifier.size(17.dp))
+                                            }
+                                        }
+                                        Box(
+                                            Modifier.weight(1f).fillMaxHeight()
+                                                .clickable {
+                                                    refreshLibrary()
+                                                    navigateTo(2)
+                                                },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            WearOutlineIcon("watch", Color(0xFF72DFFF), Modifier.size(14.dp))
                                         }
                                     }
 
@@ -1303,6 +1350,74 @@ class MainActivity : ComponentActivity() {
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         WearOutlineIcon("search", Color(0xFF72DFFF), Modifier.size(14.dp))
+                                    }
+                                }
+                            }
+                        }
+                        2 -> LazyColumn(
+                            state = wearListState,
+                            modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
+                            contentPadding = scaffoldPadding,
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            item { WearPageTitle("MUSICA WATCH", "I file restano sullo smartwatch") }
+                            item {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    WearOutlineIcon("watch", Color(0xFF72DFFF), Modifier.size(16.dp))
+                                    Spacer(Modifier.size(6.dp))
+                                    Text(
+                                        "\${tracks.size} brani",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            if (tracks.isEmpty()) {
+                                item {
+                                    Card(onClick = { refreshLibrary() }, modifier = Modifier.fillMaxWidth()) {
+                                        Text(
+                                            "Nessun brano offline sul Watch. Tocca per aggiornare.",
+                                            modifier = Modifier.fillMaxWidth().padding(10.dp),
+                                            fontSize = 12.sp,
+                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                        )
+                                    }
+                                }
+                            } else {
+                                items(tracks, key = { "watch-library-\${it.name}" }) { track ->
+                                    Card(
+                                        onClick = {
+                                            playTrack(track)
+                                            navigateTo(1)
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 5.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            WearOutlineIcon("music", Color(0xFF72DFFF), Modifier.size(16.dp))
+                                            Column(Modifier.weight(1f).padding(start = 7.dp)) {
+                                                Text(
+                                                    track.name,
+                                                    fontSize = 12.sp,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    formatSize(track.size),
+                                                    fontSize = 10.sp,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            WearOutlineIcon("play", MaterialTheme.colorScheme.primary, Modifier.size(16.dp))
+                                        }
                                     }
                                 }
                             }
@@ -2789,6 +2904,8 @@ class MainActivity : ComponentActivity() {
     private fun playPlaylistItem(index: Int) {
         val item = activePlaylistQueue.getOrNull(index) ?: return
         activePlaylistIndex = index
+        activePlaybackSource = "playlist"
+        activePhoneTrackId = item.id.takeIf { item.source == "phone" }
         if (item.source == "watch") {
             val local = tracks.firstOrNull { it.name == item.id || it.name == item.name }
             if (local == null) {
@@ -3070,14 +3187,19 @@ class MainActivity : ComponentActivity() {
             .lowercase(java.util.Locale.ROOT)
 
     private fun playRemoteTrack(track: RemoteMusicTrack, fromPlaylist: Boolean = false) {
-        if (!fromPlaylist) { activePlaylistQueue = emptyList(); activePlaylistIndex = -1 }
+        if (!fromPlaylist) {
+            activePlaylistQueue = emptyList()
+            activePlaylistIndex = -1
+            activePlaybackSource = "phone"
+            activePhoneTrackId = track.id
+        }
         // Prefer the Watch's permanent offline copy before consulting temporary cache or requesting transfer.
         refreshLibrary()
         val offlineName = canonicalLibraryName(track.name)
         val offlineMatch = tracks.firstOrNull { canonicalLibraryName(it.name) == offlineName }
         if (offlineMatch != null) {
             status = "Brano già salvato offline sul Watch. Riproduzione locale…"
-            playTrack(offlineMatch, fromPlaylist = fromPlaylist)
+            playTrack(offlineMatch, fromPlaylist = fromPlaylist, source = "phone")
             return
         }
         releasePlayer()
@@ -3411,9 +3533,16 @@ class MainActivity : ComponentActivity() {
             }
             player.setOnCompletionListener {
                 if (mediaPlayer === player) {
-                    if (activePlaylistQueue.isNotEmpty()) { if (shuffleEnabled) playNext() else advancePlaylist() }
-                    else if (shuffleEnabled) playNext()
-                    else { releasePlayer(); status = "Riproduzione remota terminata." }
+                    if (activePlaylistQueue.isNotEmpty()) {
+                        if (shuffleEnabled) playNext() else advancePlaylist()
+                    } else if (activePlaybackSource == "phone") {
+                        playNextPhoneTrackOrFinish()
+                    } else if (shuffleEnabled) {
+                        playNext()
+                    } else {
+                        releasePlayer()
+                        status = "Riproduzione remota terminata."
+                    }
                 }
             }
             player.setOnErrorListener { _, what, extra ->
@@ -3449,9 +3578,16 @@ class MainActivity : ComponentActivity() {
             }
             player.setOnCompletionListener {
                 if (mediaPlayer === player) {
-                    if (activePlaylistQueue.isNotEmpty()) { if (shuffleEnabled) playNext() else advancePlaylist() }
-                    else if (shuffleEnabled) playNext()
-                    else { releasePlayer(); status = "Riproduzione remota terminata." }
+                    if (activePlaylistQueue.isNotEmpty()) {
+                        if (shuffleEnabled) playNext() else advancePlaylist()
+                    } else if (activePlaybackSource == "phone") {
+                        playNextPhoneTrackOrFinish()
+                    } else if (shuffleEnabled) {
+                        playNext()
+                    } else {
+                        releasePlayer()
+                        status = "Riproduzione remota terminata."
+                    }
                 }
             }
             player.setOnErrorListener { _, what, extra ->
@@ -3609,6 +3745,51 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun restartPlaybackFromBeginning() {
+        // Una playlist attiva (anche mista) conserva il proprio ordine/ciclo corrente.
+        if (activePlaylistQueue.isNotEmpty()) {
+            playPlaylistItem(0)
+            return
+        }
+
+        // Per una riproduzione avviata direttamente da una libreria, ricostruisce
+        // la coda della relativa sorgente e riparte dal primo brano disponibile.
+        val source = activePlaybackSource
+        val queue = when (source) {
+            "phone" -> remoteTracks.map {
+                PlaylistItem("phone", it.id, it.name, it.size)
+            }
+            "watch" -> {
+                refreshLibrary()
+                tracks.map { PlaylistItem("watch", it.name, it.name, it.size) }
+            }
+            else -> {
+                restartCurrentTrack()
+                return
+            }
+        }
+
+        if (queue.isEmpty()) {
+            status = if (source == "phone") {
+                requestRemoteLibrary(showStatus = false)
+                "Libreria Phone non disponibile. Richiedo l'elenco aggiornato."
+            } else {
+                "Nessun brano disponibile sul Watch."
+            }
+            return
+        }
+
+        shuffleEnabled = false
+        activePlaylistQueue = queue
+        activePlaylistIndex = 0
+        status = if (source == "phone") {
+            "Ripartenza dalla prima canzone Phone."
+        } else {
+            "Ripartenza dalla prima canzone Watch."
+        }
+        playPlaylistItem(0)
+    }
+
     private fun restartCurrentTrack() {
         val current = mediaPlayer ?: return
         if (!playerPrepared) return
@@ -3640,8 +3821,13 @@ class MainActivity : ComponentActivity() {
         playTrack(track)
     }
 
-    private fun playTrack(track: MusicTrack, fromPlaylist: Boolean = false) {
-        if (!fromPlaylist) { activePlaylistQueue = emptyList(); activePlaylistIndex = -1 }
+    private fun playTrack(track: MusicTrack, fromPlaylist: Boolean = false, source: String = "watch") {
+        if (!fromPlaylist) {
+            activePlaylistQueue = emptyList()
+            activePlaylistIndex = -1
+            activePlaybackSource = source
+            if (source != "phone") activePhoneTrackId = null
+        }
         releasePlayer()
         if (!requestAudioFocus()) {
             status = "Impossibile ottenere il controllo audio."
@@ -3675,6 +3861,7 @@ class MainActivity : ComponentActivity() {
             created.setOnCompletionListener {
                 if (mediaPlayer === created) {
                     if (activePlaylistQueue.isNotEmpty()) { if (shuffleEnabled) playNext() else advancePlaylist(); return@setOnCompletionListener }
+                    if (activePlaybackSource == "phone") { playNextPhoneTrackOrFinish(); return@setOnCompletionListener }
                     if (shuffleEnabled) { playNext(); return@setOnCompletionListener }
                     val currentIndex = tracks.indexOfFirst { it.name == track.name }
                     val next = tracks.getOrNull(currentIndex + 1)
@@ -3698,6 +3885,22 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun playNextPhoneTrackOrFinish() {
+        val currentPhoneId = remotePlayingId ?: activePhoneTrackId
+        val index = remoteTracks.indexOfFirst { it.id == currentPhoneId }
+        val next = if (shuffleEnabled) {
+            remoteTracks.filter { it.id != currentPhoneId }.randomOrNull()
+        } else {
+            if (index < 0) remoteTracks.firstOrNull() else remoteTracks.getOrNull(index + 1)
+        }
+        if (next == null) {
+            releasePlayer()
+            status = "Riproduzione Phone terminata."
+        } else {
+            playRemoteTrack(next)
+        }
+    }
+
     private fun playNext() {
         if (activePlaylistQueue.isNotEmpty()) {
             if (shuffleEnabled) {
@@ -3706,9 +3909,10 @@ class MainActivity : ComponentActivity() {
             } else advancePlaylist()
             return
         }
-        if (remotePlayingName != null) {
-            val index = remoteTracks.indexOfFirst { it.id == remotePlayingId }
-            val next = if (shuffleEnabled) remoteTracks.filter { it.id != remotePlayingId }.randomOrNull()
+        if (activePlaybackSource == "phone") {
+            val currentPhoneId = remotePlayingId ?: activePhoneTrackId
+            val index = remoteTracks.indexOfFirst { it.id == currentPhoneId }
+            val next = if (shuffleEnabled) remoteTracks.filter { it.id != currentPhoneId }.randomOrNull()
                 else if (index < 0) remoteTracks.firstOrNull() else remoteTracks.getOrNull(index + 1)
             if (next == null) status = "Fine della libreria remota." else playRemoteTrack(next)
             return
@@ -3726,8 +3930,9 @@ class MainActivity : ComponentActivity() {
             current.seekTo(0)
             return
         }
-        if (remotePlayingName != null) {
-            val index = remoteTracks.indexOfFirst { it.id == remotePlayingId }
+        if (activePlaybackSource == "phone") {
+            val currentPhoneId = remotePlayingId ?: activePhoneTrackId
+            val index = remoteTracks.indexOfFirst { it.id == currentPhoneId }
             val previous = if (index > 0) remoteTracks[index - 1] else null
             if (previous != null) playRemoteTrack(previous) else current?.seekTo(0)
             return
@@ -3768,6 +3973,8 @@ class MainActivity : ComponentActivity() {
         remoteTrackDurationMs = 0
         activePlaylistQueue = emptyList()
         activePlaylistIndex = -1
+        activePlaybackSource = "watch"
+        activePhoneTrackId = null
         shuffleEnabled = false
         resetBufferingState()
         playbackPositionMs = 0
