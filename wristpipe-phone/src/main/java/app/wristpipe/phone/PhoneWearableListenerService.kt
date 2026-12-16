@@ -1,5 +1,7 @@
 package app.wristpipe.phone
 
+import app.wristpipe.WristPipeDiagnosticLog
+
 import android.net.Uri
 import android.media.MediaMetadataRetriever
 import android.app.Notification
@@ -108,8 +110,10 @@ class PhoneWearableListenerService : WearableListenerService() {
     }
 
     override fun onMessageReceived(event: MessageEvent) {
+        WristPipeDiagnosticLog.append(this, "PHONE_MESSAGE_RECEIVED", "path=${event.path} source=${event.sourceNodeId}")
         when (event.path) {
             SERVICE_BATTERY_REQUEST -> {
+                WristPipeDiagnosticLog.append(this, "BATTERY_REQUEST_RECEIVED", "source=${event.sourceNodeId}")
                 val battery = registerReceiver(
                     null,
                     android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED)
@@ -117,11 +121,21 @@ class PhoneWearableListenerService : WearableListenerService() {
                 val level = battery?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) ?: -1
                 val scale = battery?.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, -1) ?: -1
                 val percent = if (level >= 0 && scale > 0) (level * 100 / scale).coerceIn(0, 100) else -1
-                val response = JSONObject().put("level", percent)
+                WristPipeDiagnosticLog.append(this, "BATTERY_VALUE_READ", "level=$level scale=$scale percent=$percent")
+                val response = JSONObject().put("level", percent).toString().toByteArray(Charsets.UTF_8)
                 Wearable.getMessageClient(this).sendMessage(
-                    event.sourceNodeId, SERVICE_BATTERY_RESPONSE,
-                    response.toString().toByteArray(Charsets.UTF_8)
-                )
+                    event.sourceNodeId, SERVICE_BATTERY_RESPONSE, response
+                ).addOnSuccessListener {
+                    WristPipeDiagnosticLog.append(this, "BATTERY_RESPONSE_SENT", "destination=${event.sourceNodeId} percent=$percent bytes=${response.size}")
+                }.addOnFailureListener { error ->
+                    WristPipeDiagnosticLog.append(this, "BATTERY_RESPONSE_SEND_FAILED", "error=${error.javaClass.simpleName}")
+                }
+            }
+            "/wristpipe/diagnostics/watch/response" -> {
+                val content = String(event.data, Charsets.UTF_8)
+                WristPipeDiagnosticLog.append(this, "WATCH_DIAGNOSTIC_LOG_RECEIVED", "bytes=${event.data.size}")
+                getSharedPreferences("wristpipe_diagnostics", MODE_PRIVATE).edit()
+                    .putString("watch_log", content).apply()
             }
             SERVICE_LIBRARY_REQUEST -> {
                 val nodeId = event.sourceNodeId
@@ -354,6 +368,8 @@ class PhoneWearableListenerService : WearableListenerService() {
         val requestKey = requestId
         if (!activeRequests.add(requestKey)) return
         beginForegroundTransfer(request.optString("name", "brano audio"))
+        WristPipeDiagnosticLog.append(this, "AUDIO_SEND_BEGIN",
+            "request=$requestId node=$nodeId offset=$offset")
         var channel: com.google.android.gms.wearable.ChannelClient.Channel? = null
         try {
             val track = listPhoneMusic().firstOrNull { it.id == documentId }
@@ -389,13 +405,21 @@ class PhoneWearableListenerService : WearableListenerService() {
                         }
                         val buffer = ByteArray(SERVICE_BUFFER_SIZE)
                         var sent = offset
+                        var lastLogged = sent
                         while (true) {
                             val count = source.read(buffer)
                             if (count < 0) break
                             output.write(buffer, 0, count)
                             sent += count
+                            if (sent - lastLogged >= 4L * 1024L * 1024L) {
+                                WristPipeDiagnosticLog.append(this@PhoneWearableListenerService, "AUDIO_BYTES_SENT",
+                                    "request=$requestId sent=$sent total=${track.size}")
+                                lastLogged = sent
+                            }
                         }
                         output.flush()
+                        WristPipeDiagnosticLog.append(this@PhoneWearableListenerService, "AUDIO_SEND_COMPLETE",
+                            "request=$requestId sent=$sent total=${track.size}")
                         require(sent == track.size) {
                             "Trasferimento incompleto: " + sent + " di " + track.size + " byte."
                         }
@@ -403,6 +427,8 @@ class PhoneWearableListenerService : WearableListenerService() {
                 }
             }
         } catch (error: Exception) {
+            WristPipeDiagnosticLog.append(this, "AUDIO_SEND_ERROR",
+                "request=$requestId sentNode=$nodeId error=${error.javaClass.simpleName} message=${error.localizedMessage ?: "none"}")
             try { channel?.let { Wearable.getChannelClient(this).close(it) } } catch (_: Exception) { }
             try {
                 val failed = JSONObject()
