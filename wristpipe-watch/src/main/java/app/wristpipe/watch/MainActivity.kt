@@ -1009,6 +1009,8 @@ activity duplicate export handler
 
     private val channelCallback = object : ChannelClient.ChannelCallback() {
         override fun onChannelOpened(channel: ChannelClient.Channel) {
+            WristPipeDiagnosticLog.append(this@MainActivity, "CHANNEL_OPENED",
+                "path=${channel.path} page=$currentPage playing=$isPlaying")
             if (channel.path.startsWith(REMOTE_CHANNEL_PREFIX)) {
                 val requestId = channel.path.removePrefix(REMOTE_CHANNEL_PREFIX)
                 if (requestId != pendingRemoteRequestId) { Wearable.getChannelClient(this@MainActivity).close(channel); return }
