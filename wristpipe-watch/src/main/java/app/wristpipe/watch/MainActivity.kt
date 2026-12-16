@@ -1241,20 +1241,39 @@ class MainActivity : ComponentActivity() {
                                 )
                         )
                         .pointerInput(currentPage) {
-                            // Il riconoscimento orizzontale usa direttamente il touch slop
-                            // di Compose: i tap sui controlli figli non vengono ritardati
-                            // da un recognizer manuale che osserva ogni evento del puntatore.
+                            // Swipe sinistro dal lettore al menu. La soglia breve rende
+                            // la gesture più pronta; la direzione viene distinta dagli scroll verticali.
                             if (currentPage == 1) {
-                                var swipeHandled = false
-                                detectHorizontalDragGestures(
-                                    onHorizontalDrag = { change, dragAmount ->
-                                        if (!swipeHandled && dragAmount < 0f) {
-                                            swipeHandled = true
-                                            navigateTo(0)
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(requireUnconsumed = false)
+                                    var totalX = 0f
+                                    var totalY = 0f
+                                    var directionDecided = false
+                                    var horizontalSwipe = false
+                                    while (true) {
+                                        val event = awaitPointerEvent()
+                                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                        if (!change.pressed) break
+                                        totalX += change.position.x - change.previousPosition.x
+                                        totalY += change.position.y - change.previousPosition.y
+
+                                        if (!directionDecided &&
+                                            (abs(totalX) > 4.dp.toPx() ||
+                                             abs(totalY) > 4.dp.toPx())) {
+                                            directionDecided = true
+                                            horizontalSwipe = abs(totalX) > abs(totalY) * 1.2f
+                                            if (!horizontalSwipe) break
                                         }
-                                        change.consume()
+
+                                        if (horizontalSwipe) {
+                                            change.consume()
+                                            if (totalX < -8.dp.toPx()) {
+                                                navigateTo(0)
+                                                break
+                                            }
+                                        }
                                     }
-                                )
+                                }
                             }
                         }
                 ) {
@@ -1353,10 +1372,7 @@ class MainActivity : ComponentActivity() {
                                     // Scorciatoie compatte: Phone, shuffle, reset (tap/doppio tap),
                                     // playlist e Watch. Phone/Watch riprendono lo stile della lente.
                                     Row(
-                                        // La fascia scorciatoie usa tutta la larghezza utile
-                                        // del display: i target Phone/Watch non restano compressi
-                                        // dai margini laterali del contenuto del lettore.
-                                        Modifier.requiredWidth(playerAvailableWidth).offset(x = -sideInset).height(48.dp),
+                                        Modifier.fillMaxWidth().height(40.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Box(
