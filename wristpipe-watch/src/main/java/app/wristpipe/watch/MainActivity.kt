@@ -2697,6 +2697,15 @@ class MainActivity : ComponentActivity() {
         // I dati locali vengono caricati da onResume tramite backgroundExecutor.
     }
 
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra("app.wristpipe.watch.OPEN_READER", false)) {
+            WristPipeDiagnosticLog.append(this, "ONGOING_ACTIVITY_TAPPED", "playing=$isPlaying pageBefore=$currentPage")
+            navigateTo(1)
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         activityResumed = true
