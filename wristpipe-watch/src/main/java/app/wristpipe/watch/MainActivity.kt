@@ -4096,7 +4096,6 @@ class MainActivity : ComponentActivity() {
         playbackProgressFraction = 0f
         artistName = null
         albumName = null
-        albumArt = null
         playerPrepared = false
         isPlaying = false
     }
