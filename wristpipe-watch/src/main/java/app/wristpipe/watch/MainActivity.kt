@@ -1288,6 +1288,7 @@ class MainActivity : ComponentActivity() {
                             Box(Modifier.fillMaxSize().background(Color.Black))
                             BoxWithConstraints(Modifier.fillMaxSize()) {
                                 val compactPlayer = maxHeight < 250.dp
+                                val playerAvailableWidth = maxWidth
                                 val playbackProgress = playbackProgressFraction
                                 val playbackPercent = if (playbackDurationMs > 0) {
                                     (playbackProgress * 100f).toInt().coerceIn(0, 100)
@@ -1355,7 +1356,7 @@ class MainActivity : ComponentActivity() {
                                         // La fascia scorciatoie usa tutta la larghezza utile
                                         // del display: i target Phone/Watch non restano compressi
                                         // dai margini laterali del contenuto del lettore.
-                                        Modifier.requiredWidth(maxWidth).offset(x = -sideInset).height(48.dp),
+                                        Modifier.requiredWidth(playerAvailableWidth).offset(x = -sideInset).height(48.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Box(
