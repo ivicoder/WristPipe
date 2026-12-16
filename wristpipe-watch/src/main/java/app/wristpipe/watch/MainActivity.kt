@@ -1145,7 +1145,7 @@ class MainActivity : ComponentActivity() {
                                         Row(
                                             modifier = Modifier.clip(CircleShape).clickable {
                                                 openCache()
-                                            }.padding(horizontal = 7.dp, vertical = 2.dp),
+                                            }.padding(horizontal = 7.dp, vertical = 1.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.Center
                                         ) {
@@ -1395,16 +1395,17 @@ class MainActivity : ComponentActivity() {
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Row(
-                                            Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 3.dp),
+                                            Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 1.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             WearOutlineIcon("music", Color(0xFF72DFFF), Modifier.size(16.dp))
                                             Column(Modifier.weight(1f).padding(start = 7.dp)) {
                                                 Text(
                                                     track.name,
+                                                    modifier = Modifier.fillMaxWidth().basicMarquee(iterations = 2),
                                                     fontSize = 12.sp,
-                                                    maxLines = 2,
-                                                    overflow = TextOverflow.Ellipsis
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Clip
                                                 )
                                                 Text(
                                                     formatSize(track.size),
@@ -1487,7 +1488,7 @@ class MainActivity : ComponentActivity() {
                                                         ) {
                                                             Text(
                                                                 playlist.optString("name", "Playlist"),
-                                                                modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE),
+                                                                modifier = Modifier.fillMaxWidth().basicMarquee(iterations = 2),
                                                                 fontSize = 13.sp,
                                                                 fontWeight = FontWeight.Bold,
                                                                 maxLines = 1,
@@ -1523,7 +1524,7 @@ class MainActivity : ComponentActivity() {
                                                                 val source = trackItem.optString("source")
                                                                 val haptic = LocalHapticFeedback.current
                                                                 Row(
-                                                                    Modifier.fillMaxWidth().padding(horizontal = 3.dp, vertical = 2.dp)
+                                                                    Modifier.fillMaxWidth().padding(horizontal = 3.dp, vertical = 1.dp)
                                                                          .pointerInput(playlistId, index) {
                                                                              var accumulated = 0f
                                                                              var currentIndex = index
@@ -1631,10 +1632,10 @@ class MainActivity : ComponentActivity() {
                                         enabled = chosen || !duplicateName, modifier = Modifier.fillMaxWidth().graphicsLayer {
                                         alpha = if (duplicateName) 0.38f else 1f
                                     }) {
-                                        Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
                                             WearOutlineIcon(if (chosen) "check-circle" else "circle", MaterialTheme.colorScheme.primary, Modifier.size(17.dp))
-                                            Text(track.name, modifier = Modifier.weight(1f).padding(start = 7.dp),
-                                                fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                            Text(track.name, modifier = Modifier.weight(1f).padding(start = 7.dp).basicMarquee(iterations = 2),
+                                                fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Clip)
                                             WearOutlineIcon("play", MaterialTheme.colorScheme.primary, Modifier.size(17.dp).clickable { playTrack(track); navigateTo(1) })
                                         }
                                     }
@@ -1712,10 +1713,10 @@ class MainActivity : ComponentActivity() {
                                         enabled = chosen || !duplicateName, modifier = Modifier.fillMaxWidth().graphicsLayer {
                                         alpha = if (duplicateName) 0.38f else 1f
                                     }) {
-                                        Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
                                             WearOutlineIcon(if (chosen) "check-circle" else "circle", MaterialTheme.colorScheme.primary, Modifier.size(17.dp))
                                             Column(Modifier.weight(1f).padding(start = 7.dp)) {
-                                                Text(track.name, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                Text(track.name, modifier = Modifier.fillMaxWidth().basicMarquee(iterations = 2), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Clip)
                                                 Text(formatSize(track.size), fontSize = 12.sp,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
@@ -1872,7 +1873,7 @@ class MainActivity : ComponentActivity() {
                                         val cachedFile = remoteCacheFile(track)
                                         val cacheAvailable = !offlineAvailable &&
                                             track.size > 0L && cachedFile.exists() && cachedFile.length() == track.size
-                                        Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
                                             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
                                                 WearIconBadge("smartphone", Color(0xFFC5B4FF), Color(0x334E3E91))
                                                 if (offlineAvailable) {
@@ -1882,7 +1883,7 @@ class MainActivity : ComponentActivity() {
                                                 }
                                             }
                                             Column(Modifier.weight(1f).padding(start = 7.dp)) {
-                                                Text(track.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                Text(track.name, modifier = Modifier.fillMaxWidth().basicMarquee(iterations = 2), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Clip)
                                                 Text(formatSize(track.size), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
                                             WearOutlineIcon("play", MaterialTheme.colorScheme.primary, Modifier.size(16.dp))
@@ -2160,8 +2161,8 @@ class MainActivity : ComponentActivity() {
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             WearOutlineIcon(if (chosen) "check-circle" else "circle", MaterialTheme.colorScheme.primary, Modifier.size(17.dp))
-                                            Text(track.name, modifier = Modifier.weight(1f).padding(start = 6.dp),
-                                                fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                            Text(track.name, modifier = Modifier.weight(1f).padding(start = 6.dp).basicMarquee(iterations = 2),
+                                                fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Clip)
                                         }
                                     }
                                 
@@ -2219,12 +2220,12 @@ class MainActivity : ComponentActivity() {
                                                         selected = !chosen
                                                     )
                                                 }
-                                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                                                .padding(horizontal = 6.dp, vertical = 1.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             WearOutlineIcon(if (chosen) "check-circle" else "circle", MaterialTheme.colorScheme.primary, Modifier.size(17.dp))
                                             Column(Modifier.weight(1f).padding(start = 6.dp)) {
-                                                Text(track.name, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                Text(track.name, modifier = Modifier.fillMaxWidth().basicMarquee(iterations = 2), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Clip)
                                                 Text(formatSize(track.size), fontSize = 11.sp,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
@@ -2404,10 +2405,10 @@ class MainActivity : ComponentActivity() {
                     ) {
  
                                     Card(onClick = { playTrack(track); navigateTo(1) }, modifier = Modifier.fillMaxWidth()) {
-                                        Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
                                             WearOutlineIcon(if (playingName == track.name && isPlaying) "audio-lines" else "music", MaterialTheme.colorScheme.primary, Modifier.size(17.dp), animated = playingName == track.name && isPlaying)
                                             Column(Modifier.weight(1f).padding(start = 7.dp)) {
-                                                Text(track.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                Text(track.name, modifier = Modifier.fillMaxWidth().basicMarquee(iterations = 2), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Clip)
                                                 Text(formatSize(track.size), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
                                             Box(Modifier.size(34.dp).clip(CircleShape)
