@@ -1371,7 +1371,7 @@ class MainActivity : ComponentActivity() {
                                     WearOutlineIcon("watch", Color(0xFF72DFFF), Modifier.size(16.dp))
                                     Spacer(Modifier.size(6.dp))
                                     Text(
-                                        "\${tracks.size} brani",
+                                        "${tracks.size} brani",
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1390,7 +1390,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             } else {
-                                items(tracks, key = { "watch-library-\${it.name}" }) { track ->
+                                items(tracks, key = { "watch-library-${it.name}" }) { track ->
                                     Card(
                                         onClick = {
                                             playTrack(track)
