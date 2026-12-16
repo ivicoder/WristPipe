@@ -961,20 +961,21 @@ class MainActivity : ComponentActivity() {
                 // tutte le card del menu solo perché sono state create nuove lambda.
                 val menuOnOpenReader = remember(this@MainActivity) { { navigateTo(1) } }
                 val menuOnResetPlayer = remember(this@MainActivity) { { resetPlayerFromMenu() } }
-                val menuOnOpenWatchLibrary = remember(this@MainActivity) { { refreshLibrary(); openMainTab(2) } }
+                val menuOnOpenWatchLibrary = remember(this@MainActivity) { { openMainTab(2); refreshLibraryAsync() } }
                 val menuOnPlayAllWatch = remember(this@MainActivity) {
                     {
-                        refreshLibrary()
-                        val queue = tracks.map { PlaylistItem("watch", it.name, it.name, it.size) }
-                        if (queue.isEmpty()) {
-                            status = "Nessun brano disponibile sul Watch."
-                        } else {
-                            shuffleEnabled = false
-                            activePlaylistQueue = queue
-                            activePlaylistIndex = 0
-                            status = "Riproduzione di tutti i brani Watch (${queue.size})."
-                            navigateTo(1)
-                            playPlaylistItem(0)
+                        refreshLibraryAsync {
+                            val queue = tracks.map { PlaylistItem("watch", it.name, it.name, it.size) }
+                            if (queue.isEmpty()) {
+                                status = "Nessun brano disponibile sul Watch."
+                            } else {
+                                shuffleEnabled = false
+                                activePlaylistQueue = queue
+                                activePlaylistIndex = 0
+                                status = "Riproduzione di tutti i brani Watch (" + queue.size + ")."
+                                navigateTo(1)
+                                playPlaylistItem(0)
+                            }
                         }
                     }
                 }
@@ -983,7 +984,7 @@ class MainActivity : ComponentActivity() {
                     { playAllPhoneAfterLibrary = true; requestRemoteLibrary() }
                 }
                 val menuOnOpenPlaylists = remember(this@MainActivity) {
-                    { refreshLibrary(); requestRemoteLibrary(); openSavedPlaylists() }
+                    { openSavedPlaylists(); refreshLibraryAsync(); requestRemoteLibrary() }
                 }
                 val menuOnCreatePlaylist = remember(this@MainActivity) {
                     {
@@ -1242,14 +1243,14 @@ class MainActivity : ComponentActivity() {
                                     // Scorciatoie compatte: Phone, shuffle, reset (tap/doppio tap),
                                     // playlist e Watch. Phone/Watch riprendono lo stile della lente.
                                     Row(
-                                        Modifier.fillMaxWidth().height(30.dp),
+                                        Modifier.fillMaxWidth().height(40.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Box(
                                             Modifier.weight(1f).fillMaxHeight()
                                                 .clickable {
-                                                    requestRemoteLibrary(showStatus = false)
                                                     openMainTab(3)
+                                                    requestRemoteLibrary(showStatus = false)
                                                 },
                                             contentAlignment = Alignment.Center
                                         ) {
@@ -1257,7 +1258,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                         Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
                                             Box(
-                                                Modifier.size(30.dp).clip(CircleShape)
+                                                Modifier.size(40.dp).clip(CircleShape)
                                                     .background(if (shuffleEnabled) Color(0xFF087FAE) else Color(0x553B6E9D))
                                                     .clickable { shuffleEnabled = !shuffleEnabled },
                                                 contentAlignment = Alignment.Center
@@ -1267,7 +1268,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                         Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
                                             Box(
-                                                Modifier.size(30.dp).clip(CircleShape)
+                                                Modifier.size(40.dp).clip(CircleShape)
                                                     .background(Color(0x553B6E9D))
                                                     .combinedClickable(
                                                         enabled = playerPrepared,
@@ -1285,8 +1286,8 @@ class MainActivity : ComponentActivity() {
                                         }
                                         Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
                                             Box(
-                                                Modifier.size(30.dp).clip(CircleShape).background(Color(0x553B6E9D))
-                                                    .clickable { refreshLibrary(); requestRemoteLibrary(); openMainTab(4) },
+                                                Modifier.size(40.dp).clip(CircleShape).background(Color(0x553B6E9D))
+                                                    .clickable { openMainTab(4); refreshLibraryAsync(); requestRemoteLibrary() },
                                                 contentAlignment = Alignment.Center
                                             ) {
                                                 WearOutlineIcon("list-music", Color(0xFF72E5FF), Modifier.size(17.dp))
@@ -1295,8 +1296,8 @@ class MainActivity : ComponentActivity() {
                                         Box(
                                             Modifier.weight(1f).fillMaxHeight()
                                                 .clickable {
-                                                    refreshLibrary()
                                                     openMainTab(2)
+                                                    refreshLibraryAsync()
                                                 },
                                             contentAlignment = Alignment.Center
                                         ) {
@@ -1307,7 +1308,7 @@ class MainActivity : ComponentActivity() {
                                     // Il Play è ancorato al centro geometrico del display; precedente e successivo sono laterali.
                                     Box(Modifier.fillMaxWidth().height(72.dp)) {
                                         Box(Modifier.align(Alignment.CenterStart).padding(start = 8.dp)
-                                            .size(36.dp).clip(CircleShape).background(Color(0x663B6E9D))
+                                            .size(40.dp).clip(CircleShape).background(Color(0x663B6E9D))
                                             .clickable(enabled = playerPrepared) { playPrevious() },
                                             contentAlignment = Alignment.Center) {
                                             WearOutlineIcon("skip-back", Color.White, Modifier.size(17.dp))
@@ -1339,7 +1340,7 @@ class MainActivity : ComponentActivity() {
                                             }
                                         }
                                         Box(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp)
-                                            .size(36.dp).clip(CircleShape).background(Color(0x663B6E9D))
+                                            .size(40.dp).clip(CircleShape).background(Color(0x663B6E9D))
                                             .clickable(enabled = if (remotePlayingName != null) remoteTracks.isNotEmpty() else tracks.isNotEmpty()) { playNext() },
                                             contentAlignment = Alignment.Center) {
                                             WearOutlineIcon("skip-forward", Color.White, Modifier.size(17.dp))
@@ -3740,6 +3741,27 @@ class MainActivity : ComponentActivity() {
         selectedTrack?.let { selected ->
             selectedTrack = tracks.firstOrNull { it.name == selected.name }
             if (selectedTrack == null) pendingDelete = null
+        }
+    }
+
+    // Aggiorna la libreria fuori dal thread UI, così il cambio scheda resta immediato.
+    private fun refreshLibraryAsync(onComplete: (() -> Unit)? = null) {
+        backgroundExecutor.execute {
+            val library = File(filesDir, "music")
+            if (!library.exists()) library.mkdirs()
+            val loadedTracks = library.listFiles()
+                ?.filter { it.isFile && it.extension.lowercase() in setOf("mp3", "m4a") }
+                ?.map { MusicTrack(it) }
+                ?.sortedBy { it.name.lowercase() }
+                ?: emptyList()
+            runOnUiThread {
+                tracks = loadedTracks
+                selectedTrack?.let { selected ->
+                    selectedTrack = loadedTracks.firstOrNull { it.name == selected.name }
+                    if (selectedTrack == null) pendingDelete = null
+                }
+                onComplete?.invoke()
+            }
         }
     }
 
