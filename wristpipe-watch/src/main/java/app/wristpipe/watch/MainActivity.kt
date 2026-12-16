@@ -1361,12 +1361,16 @@ class MainActivity : ComponentActivity() {
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Box(
-                                        Modifier.size(40.dp).clip(CircleShape)
-                                            .background(Color(0x553B6E9D))
-                                            .clickable(onClick = menuOnPlayAllWatch),
+                                        Modifier.size(44.dp).clickable(onClick = menuOnPlayAllWatch),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        WearOutlineIcon("play", Color(0xFF72DFFF), Modifier.size(19.dp))
+                                        Box(
+                                            Modifier.size(34.dp).clip(CircleShape)
+                                                .background(Color(0x553B6E9D)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            WearOutlineIcon("play", Color(0xFF72DFFF), Modifier.size(18.dp))
+                                        }
                                     }
                                 }
                             }
@@ -1375,7 +1379,7 @@ class MainActivity : ComponentActivity() {
                                     Card(onClick = { refreshLibrary() }, modifier = Modifier.fillMaxWidth()) {
                                         Text(
                                             "Nessun brano offline sul Watch. Tocca per aggiornare.",
-                                            modifier = Modifier.fillMaxWidth().padding(10.dp),
+                                            modifier = Modifier.fillMaxWidth().padding(8.dp),
                                             fontSize = 12.sp,
                                             textAlign = androidx.compose.ui.text.style.TextAlign.Center
                                         )
@@ -1391,7 +1395,7 @@ class MainActivity : ComponentActivity() {
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Row(
-                                            Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 5.dp),
+                                            Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 3.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             WearOutlineIcon("music", Color(0xFF72DFFF), Modifier.size(16.dp))
@@ -1432,12 +1436,16 @@ class MainActivity : ComponentActivity() {
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Box(
-                                            Modifier.size(40.dp).clip(CircleShape)
-                                                .background(Color(0x33317E65))
-                                                .clickable(onClick = menuOnCreatePlaylist),
+                                            Modifier.size(44.dp).clickable(onClick = menuOnCreatePlaylist),
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            WearOutlineIcon("plus", Color(0xFF8EE6C2), Modifier.size(20.dp))
+                                            Box(
+                                                Modifier.size(34.dp).clip(CircleShape)
+                                                    .background(Color(0x33317E65)),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                WearOutlineIcon("plus", Color(0xFF8EE6C2), Modifier.size(18.dp))
+                                            }
                                         }
                                     }
                                 }
@@ -1470,7 +1478,7 @@ class MainActivity : ComponentActivity() {
                                                 
                                         ) {
                                             Card(modifier = Modifier.fillMaxWidth()) {
-                                                Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                Column(Modifier.fillMaxWidth().padding(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                                         Column(
                                                             modifier = Modifier.weight(1f).clickable {
@@ -1479,11 +1487,11 @@ class MainActivity : ComponentActivity() {
                                                         ) {
                                                             Text(
                                                                 playlist.optString("name", "Playlist"),
-                                                                modifier = Modifier.fillMaxWidth(),
+                                                                modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE),
                                                                 fontSize = 13.sp,
                                                                 fontWeight = FontWeight.Bold,
                                                                 maxLines = 1,
-                                                                overflow = TextOverflow.Ellipsis
+                                                                overflow = TextOverflow.Clip
                                                             )
                                                             Text(
                                                                 "${playlistTracks.length()} brani",
@@ -1623,7 +1631,7 @@ class MainActivity : ComponentActivity() {
                                         enabled = chosen || !duplicateName, modifier = Modifier.fillMaxWidth().graphicsLayer {
                                         alpha = if (duplicateName) 0.38f else 1f
                                     }) {
-                                        Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                                             WearOutlineIcon(if (chosen) "check-circle" else "circle", MaterialTheme.colorScheme.primary, Modifier.size(17.dp))
                                             Text(track.name, modifier = Modifier.weight(1f).padding(start = 7.dp),
                                                 fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -1704,7 +1712,7 @@ class MainActivity : ComponentActivity() {
                                         enabled = chosen || !duplicateName, modifier = Modifier.fillMaxWidth().graphicsLayer {
                                         alpha = if (duplicateName) 0.38f else 1f
                                     }) {
-                                        Row(Modifier.fillMaxWidth().padding(7.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                                             WearOutlineIcon(if (chosen) "check-circle" else "circle", MaterialTheme.colorScheme.primary, Modifier.size(17.dp))
                                             Column(Modifier.weight(1f).padding(start = 7.dp)) {
                                                 Text(track.name, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -1758,7 +1766,7 @@ class MainActivity : ComponentActivity() {
                     ) {
 
                                 Card(modifier = Modifier.fillMaxWidth()) {
-                                    Column(Modifier.fillMaxWidth().padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                                    Column(Modifier.fillMaxWidth().padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                         Text("STATO ATTUALE", fontSize = 12.sp, fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.primary)
@@ -1819,12 +1827,16 @@ class MainActivity : ComponentActivity() {
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Box(
-                                        Modifier.size(40.dp).clip(CircleShape)
-                                            .background(Color(0x553B6E9D))
-                                            .clickable(onClick = menuOnPlayAllPhone),
+                                        Modifier.size(44.dp).clickable(onClick = menuOnPlayAllPhone),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        WearOutlineIcon("play", Color(0xFFC5B4FF), Modifier.size(19.dp))
+                                        Box(
+                                            Modifier.size(34.dp).clip(CircleShape)
+                                                .background(Color(0x553B6E9D)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            WearOutlineIcon("play", Color(0xFFC5B4FF), Modifier.size(18.dp))
+                                        }
                                     }
                                 }
                             }
@@ -1838,7 +1850,7 @@ class MainActivity : ComponentActivity() {
                     ) {
 
                                     Card(onClick = { requestRemoteLibrary() }, modifier = Modifier.fillMaxWidth()) {
-                                        Text("Aggiorna libreria remota", modifier = Modifier.fillMaxWidth().padding(10.dp), fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                        Text("Aggiorna libreria remota", modifier = Modifier.fillMaxWidth().padding(8.dp), fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                     }
                                 
                 }
@@ -1860,7 +1872,7 @@ class MainActivity : ComponentActivity() {
                                         val cachedFile = remoteCacheFile(track)
                                         val cacheAvailable = !offlineAvailable &&
                                             track.size > 0L && cachedFile.exists() && cachedFile.length() == track.size
-                                        Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                                             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
                                                 WearIconBadge("smartphone", Color(0xFFC5B4FF), Color(0x334E3E91))
                                                 if (offlineAvailable) {
@@ -1951,7 +1963,7 @@ class MainActivity : ComponentActivity() {
                             }
                             item {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 5.dp),
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 3.dp),
                                     horizontalArrangement = Arrangement.Center,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
@@ -1971,7 +1983,7 @@ class MainActivity : ComponentActivity() {
                     ) {
 
                                     Card(modifier = Modifier.fillMaxWidth()) {
-                                        Column(Modifier.fillMaxWidth().padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Column(Modifier.fillMaxWidth().padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                             WearOutlineIcon("clock", MaterialTheme.colorScheme.primary, Modifier.size(26.dp))
                                             Text("Cache vuota", fontSize = 14.sp, fontWeight = FontWeight.Bold)
                                             Text("I brani riprodotti dal telefono compariranno qui.",
@@ -1999,7 +2011,7 @@ class MainActivity : ComponentActivity() {
                                         pendingCacheActionFile = null
                                         pendingCacheAction = ""
                                     }, modifier = Modifier.fillMaxWidth()) {
-                                        Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Column(Modifier.fillMaxWidth().padding(7.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                             Text(cacheName, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                                             Text("${formatSize(cacheFile.length())} · scadenza tra $remaining",
                                                 fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -2031,7 +2043,7 @@ class MainActivity : ComponentActivity() {
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Row(
-                                        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp),
+                                        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         WearIconBadge("trash-2", Color(0xFFFF9AA8), Color(0x335D2632))
@@ -2068,7 +2080,7 @@ class MainActivity : ComponentActivity() {
                             
                     ) {
                         Card(modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.fillMaxWidth().padding(9.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Column(Modifier.fillMaxWidth().padding(7.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 BasicTextField(
                                     value = playlistNameInput,
                                     onValueChange = { playlistNameInput = it },
@@ -2144,7 +2156,7 @@ class MainActivity : ComponentActivity() {
                                                         selected = !chosen
                                                     )
                                                 }
-                                                .padding(horizontal = 7.dp, vertical = 4.dp),
+                                                .padding(horizontal = 7.dp, vertical = 2.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             WearOutlineIcon(if (chosen) "check-circle" else "circle", MaterialTheme.colorScheme.primary, Modifier.size(17.dp))
@@ -2207,7 +2219,7 @@ class MainActivity : ComponentActivity() {
                                                         selected = !chosen
                                                     )
                                                 }
-                                                .padding(horizontal = 6.dp, vertical = 3.dp),
+                                                .padding(horizontal = 6.dp, vertical = 2.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             WearOutlineIcon(if (chosen) "check-circle" else "circle", MaterialTheme.colorScheme.primary, Modifier.size(17.dp))
@@ -2256,31 +2268,31 @@ class MainActivity : ComponentActivity() {
                                     ) {
                                         Row(horizontalArrangement = Arrangement.spacedBy(7.dp),
                                             verticalAlignment = Alignment.CenterVertically) {
-                                            Box(Modifier.size(38.dp).clip(CircleShape)
-                                                .background(MaterialTheme.colorScheme.surfaceContainer)
-                                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
-                                                .clickable(enabled = playlistSelection.isNotEmpty()) { playSelectedTracks() },
-                                                contentAlignment = Alignment.Center) {
-                                                WearOutlineIcon("play", MaterialTheme.colorScheme.primary, Modifier.size(19.dp))
+                                            Box(Modifier.size(44.dp).clickable(enabled = playlistSelection.isNotEmpty()) { playSelectedTracks() }, contentAlignment = Alignment.Center) {
+                                                Box(Modifier.size(34.dp).clip(CircleShape)
+                                                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                                                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+                                                    contentAlignment = Alignment.Center) {
+                                                    WearOutlineIcon("play", MaterialTheme.colorScheme.primary, Modifier.size(19.dp))
+                                                }
                                             }
-                                            Box(Modifier.size(38.dp).clip(CircleShape)
-                                                .background(MaterialTheme.colorScheme.surfaceContainer)
-                                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
-                                                .clickable(enabled = playlistSelection.isNotEmpty()) { createPlaylist() },
-                                                contentAlignment = Alignment.Center) {
-                                                WearOutlineIcon("save", MaterialTheme.colorScheme.primary, Modifier.size(19.dp))
+                                            Box(Modifier.size(44.dp).clickable(enabled = playlistSelection.isNotEmpty()) { createPlaylist() }, contentAlignment = Alignment.Center) {
+                                                Box(Modifier.size(34.dp).clip(CircleShape)
+                                                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                                                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+                                                    contentAlignment = Alignment.Center) {
+                                                    WearOutlineIcon("save", MaterialTheme.colorScheme.primary, Modifier.size(19.dp))
+                                                }
                                             }
-                                            Box(Modifier.size(38.dp).clip(CircleShape)
-                                                .background(MaterialTheme.colorScheme.surfaceContainer)
-                                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
-                                                .clickable { currentPage = 9 },
-                                                contentAlignment = Alignment.Center) {
-                                                WearOutlineIcon("arrow-left", MaterialTheme.colorScheme.primary, Modifier.size(19.dp))
+                                            Box(Modifier.size(44.dp).clickable { currentPage = 9 }, contentAlignment = Alignment.Center) {
+                                                Box(Modifier.size(34.dp).clip(CircleShape)
+                                                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                                                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+                                                    contentAlignment = Alignment.Center) {
+                                                    WearOutlineIcon("arrow-left", MaterialTheme.colorScheme.primary, Modifier.size(19.dp))
+                                                }
                                             }
-                                            Box(Modifier.size(38.dp).clip(CircleShape)
-                                                .background(MaterialTheme.colorScheme.surfaceContainer)
-                                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
-                                                .clickable {
+                                            Box(Modifier.size(44.dp).clickable {
                                                     clearPlaylistSelection()
                                                     playlistNameInput = ""
                                                     playlistShuffle = false
@@ -2288,7 +2300,12 @@ class MainActivity : ComponentActivity() {
                                                     playlistStatus = "Seleziona brani dalle due librerie."
                                                     currentPage = playlistParentPage
                                                 }, contentAlignment = Alignment.Center) {
-                                                WearOutlineIcon("log-out", MaterialTheme.colorScheme.primary, Modifier.size(19.dp))
+                                                Box(Modifier.size(34.dp).clip(CircleShape)
+                                                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                                                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+                                                    contentAlignment = Alignment.Center) {
+                                                    WearOutlineIcon("log-out", MaterialTheme.colorScheme.primary, Modifier.size(19.dp))
+                                                }
                                             }
                                         }
                                     }
@@ -2310,14 +2327,14 @@ class MainActivity : ComponentActivity() {
                                         color = MaterialTheme.colorScheme.error)
                                     Row(horizontalArrangement = Arrangement.spacedBy(28.dp),
                                         verticalAlignment = Alignment.CenterVertically) {
-                                        Box(Modifier.size(44.dp).clip(CircleShape)
+                                        Box(Modifier.size(40.dp).clip(CircleShape)
                                             .background(MaterialTheme.colorScheme.surfaceContainer)
                                             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
                                             .clickable { pendingDelete = null; selectedTrack = null; currentPage = 2 },
                                             contentAlignment = Alignment.Center) {
                                             WearOutlineIcon("x", MaterialTheme.colorScheme.error, Modifier.size(21.dp))
                                         }
-                                        Box(Modifier.size(44.dp).clip(CircleShape)
+                                        Box(Modifier.size(40.dp).clip(CircleShape)
                                             .background(MaterialTheme.colorScheme.surfaceContainer)
                                             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
                                             .clickable { pendingDelete?.let { deleteTrack(it) }; currentPage = 2 },
@@ -2367,7 +2384,7 @@ class MainActivity : ComponentActivity() {
                     ) {
 
                                     Card(modifier = Modifier.fillMaxWidth()) {
-                                        Column(Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Column(Modifier.fillMaxWidth().padding(9.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                             WearOutlineIcon("music", MaterialTheme.colorScheme.primary, Modifier.size(25.dp))
                                             Text("Libreria vuota", fontSize = 16.sp, fontWeight = FontWeight.Bold)
                                             Text("Invia un MP3 dal telefono", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -2387,7 +2404,7 @@ class MainActivity : ComponentActivity() {
                     ) {
  
                                     Card(onClick = { playTrack(track); navigateTo(1) }, modifier = Modifier.fillMaxWidth()) {
-                                        Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                                             WearOutlineIcon(if (playingName == track.name && isPlaying) "audio-lines" else "music", MaterialTheme.colorScheme.primary, Modifier.size(17.dp), animated = playingName == track.name && isPlaying)
                                             Column(Modifier.weight(1f).padding(start = 7.dp)) {
                                                 Text(track.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
