@@ -701,6 +701,14 @@ class MainActivity : ComponentActivity() {
     private var albumName by mutableStateOf<String?>(null)
     private var listenerRegistered = false
     private var channelCallbackRegistered = false
+    private val screenStateReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context?, intent: android.content.Intent?) {
+            val action = intent?.action ?: return
+            WristPipeDiagnosticLog.append(this@MainActivity, "DISPLAY_STATE",
+                "action=$action page=$currentPage playing=$isPlaying pos=$playbackPositionMs")
+        }
+    }
+    private var screenStateReceiverRegistered = false
     private var focusHeld = false
     private var audioFocusRequested = false
     private var resumeAfterFocusGain = false
@@ -898,6 +906,8 @@ class MainActivity : ComponentActivity() {
             if (buffering == null) {
                 false
             } else {
+                WristPipeDiagnosticLog.append(this, "MEDIAPLAYER_INFO",
+                    "what=$what extra=$extra buffering=$buffering")
                 runOnUiThread {
                     if (mediaPlayer === source) {
                         playerInfoBuffering = buffering
@@ -1035,6 +1045,17 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WristPipeDiagnosticLog.append(this, "ACTIVITY_CREATE", "savedState=${savedInstanceState != null}")
+        try {
+            val screenFilter = android.content.IntentFilter().apply {
+                addAction(android.content.Intent.ACTION_SCREEN_OFF)
+                addAction(android.content.Intent.ACTION_SCREEN_ON)
+            }
+            @Suppress("DEPRECATION")
+            registerReceiver(screenStateReceiver, screenFilter)
+            screenStateReceiverRegistered = true
+        } catch (error: Exception) {
+            WristPipeDiagnosticLog.append(this, "DISPLAY_RECEIVER_REGISTER_FAILED", error.javaClass.simpleName)
+        }
         // La schermata viene composta subito; scansione libreria/cache e lettura playlist
         // partono in background per evitare blocchi all'apertura dell'app.
         updateVolumeLabel()
@@ -2737,6 +2758,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         WristPipeDiagnosticLog.append(this, "LIFECYCLE_DESTROY", "changingConfig=${isChangingConfigurations} finishing=$isFinishing page=$currentPage playing=$isPlaying pos=$playbackPositionMs")
+        if (screenStateReceiverRegistered) {
+            try { unregisterReceiver(screenStateReceiver) } catch (_: Exception) { }
+            screenStateReceiverRegistered = false
+        }
         activityResumed = false
         connectionHandler.removeCallbacks(connectionMonitor)
         clearRemoteRequestTimeout()
@@ -3424,6 +3449,8 @@ class MainActivity : ComponentActivity() {
         val watchdog = Runnable {
             if (pendingRemoteRequestId != requestId || activeRemoteChannel == null) return@Runnable
             if (remoteReceivedBytes <= observedBytes) {
+                WristPipeDiagnosticLog.append(this, "AUDIO_CHANNEL_STALLED",
+                    "request=$requestId bytes=$remoteReceivedBytes observed=$observedBytes")
                 val stale = activeRemoteChannel
                 activeRemoteChannel = null
                 try { stale?.let { Wearable.getChannelClient(this).close(it) } } catch (_: Exception) { }
