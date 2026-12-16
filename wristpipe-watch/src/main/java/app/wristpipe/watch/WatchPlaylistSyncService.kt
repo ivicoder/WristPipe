@@ -5,6 +5,7 @@ import app.wristpipe.WristPipeDiagnosticLog
 import com.google.android.gms.wearable.MessageEvent
 import com.google.android.gms.wearable.Wearable
 import com.google.android.gms.wearable.WearableListenerService
+import com.google.android.gms.tasks.Tasks
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -21,14 +22,20 @@ class WatchPlaylistSyncService : WearableListenerService() {
     override fun onMessageReceived(event: MessageEvent) {
         when (event.path) {
             "/wristpipe/diagnostics/watch/request" -> {
-                WristPipeDiagnosticLog.append(this, "DIAGNOSTIC_EXPORT_REQUEST_RECEIVED", "source=${event.sourceNodeId}")
-                val payload = WristPipeDiagnosticLog.read(this).toByteArray(Charsets.UTF_8)
-                Wearable.getMessageClient(this).sendMessage(
-                    event.sourceNodeId, "/wristpipe/diagnostics/watch/response", payload
-                ).addOnSuccessListener {
-                    WristPipeDiagnosticLog.append(this, "DIAGNOSTIC_EXPORT_RESPONSE_SENT", "bytes=${payload.size}")
-                }.addOnFailureListener { error ->
-                    WristPipeDiagnosticLog.append(this, "DIAGNOSTIC_EXPORT_RESPONSE_FAILED", error.javaClass.simpleName)
+                WristPipeDiagnosticLog.append(this, "DIAGNOSTIC_EXPORT_REQUEST_RECEIVED",
+                    "source=${event.sourceNodeId} requestBytes=${event.data.size}")
+                try {
+                    val payload = WristPipeDiagnosticLog.read(this).toByteArray(Charsets.UTF_8)
+                    WristPipeDiagnosticLog.append(this, "DIAGNOSTIC_EXPORT_RESPONSE_PREPARED",
+                        "destination=${event.sourceNodeId} bytes=${payload.size}")
+                    Tasks.await(Wearable.getMessageClient(this).sendMessage(
+                        event.sourceNodeId, "/wristpipe/diagnostics/watch/response", payload
+                    ))
+                    WristPipeDiagnosticLog.append(this, "DIAGNOSTIC_EXPORT_RESPONSE_SENT",
+                        "destination=${event.sourceNodeId} bytes=${payload.size}")
+                } catch (error: Exception) {
+                    WristPipeDiagnosticLog.append(this, "DIAGNOSTIC_EXPORT_RESPONSE_FAILED",
+                        "error=${error.javaClass.simpleName} message=${error.localizedMessage ?: "none"}")
                 }
             }
             WATCH_PLAYLIST_SYNC_PATH -> {
