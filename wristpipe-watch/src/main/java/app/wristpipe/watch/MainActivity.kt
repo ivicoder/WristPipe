@@ -626,6 +626,7 @@ class MainActivity : ComponentActivity() {
     private var listenerRegistered = false
     private var channelCallbackRegistered = false
     private var focusHeld = false
+    private var audioFocusRequested = false
     private var resumeAfterFocusGain = false
     private var ducked = false
     private val executor = Executors.newSingleThreadExecutor()
@@ -3445,13 +3446,11 @@ class MainActivity : ComponentActivity() {
                     val preparedDuration = try { ready.duration.coerceAtLeast(0) } catch (_: Exception) { 0 }
                     playbackDurationMs = preparedDuration.takeIf { it > 0 } ?: remoteTrackDurationMs
                     playbackProgressFraction = 0f
-                    if (requestAudioFocus()) {
-                        ready.start()
-                        isPlaying = true
-                        status = "Riproduzione dal telefono · buffer progressivo attivo."
-                    } else {
-                        status = "Buffer pronto. Attendo disponibilità audio."
-                    }
+                    startPreparedPlayback(
+                        ready,
+                        "Riproduzione dal telefono · buffer progressivo attivo.",
+                        "Buffer pronto. Attendo disponibilità audio."
+                    )
                     updateVolumeLabel()
                 }
             }
@@ -3492,11 +3491,7 @@ class MainActivity : ComponentActivity() {
             player.setOnPreparedListener { ready ->
                 if (mediaPlayer === ready) {
                     playerPrepared = true
-                    if (requestAudioFocus()) {
-                        ready.start()
-                        isPlaying = true
-                        status = "Riproduzione dalla cache."
-                    }
+                    startPreparedPlayback(ready, "Riproduzione dalla cache.")
                     updateVolumeLabel()
                 }
             }
@@ -3596,6 +3591,32 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun startPreparedPlayback(
+        player: MediaPlayer,
+        playingMessage: String,
+        waitingMessage: String = "Audio in attesa della disponibilità del sistema."
+    ) {
+        if (mediaPlayer !== player) return
+        if (focusHeld) {
+            try {
+                player.start()
+                isPlaying = true
+                resumeAfterFocusGain = false
+                status = playingMessage
+            } catch (error: Exception) {
+                isPlaying = false
+                resumeAfterFocusGain = false
+                status = "Impossibile avviare la riproduzione: ${error.localizedMessage ?: "errore"}"
+            }
+        } else {
+            // Il brano è pronto, ma una chiamata o un'altra app sta usando l'audio.
+            // Verrà avviato soltanto dopo il successivo AUDIOFOCUS_GAIN.
+            resumeAfterFocusGain = true
+            isPlaying = false
+            status = waitingMessage
+        }
+    }
+
     private fun handleAudioFocusChange(change: Int) {
         when (change) {
             AudioManager.AUDIOFOCUS_GAIN -> {
@@ -3604,30 +3625,27 @@ class MainActivity : ComponentActivity() {
                     mediaPlayer?.setVolume(1f, 1f)
                     ducked = false
                 }
+                // Se il focus torna prima che MediaPlayer termini la preparazione,
+                // il flag resta attivo e startPreparedPlayback avvierà il brano appena pronto.
                 if (resumeAfterFocusGain && playerPrepared) {
-                    mediaPlayer?.start()
-                    isPlaying = true
-                    status = "Riproduzione ripresa."
+                    mediaPlayer?.let { startPreparedPlayback(it, "Riproduzione ripresa.") }
                 }
-                resumeAfterFocusGain = false
             }
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
-                resumeAfterFocusGain = isPlaying
-                mediaPlayer?.pause()
-                isPlaying = false
-                status = "Riproduzione sospesa temporaneamente."
-            }
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
-                if (playerPrepared && isPlaying) {
-                    mediaPlayer?.setVolume(0.25f, 0.25f)
-                    ducked = true
-                }
+                resumeAfterFocusGain = isPlaying || (mediaPlayer != null && !playerPrepared)
+                focusHeld = false
+                try { if (isPlaying) mediaPlayer?.pause() } catch (_: Exception) { }
+                isPlaying = false
+                ducked = false
+                status = "Riproduzione sospesa per una chiamata o un audio prioritario."
             }
             AudioManager.AUDIOFOCUS_LOSS -> {
                 resumeAfterFocusGain = false
-                mediaPlayer?.pause()
-                isPlaying = false
                 focusHeld = false
+                try { mediaPlayer?.pause() } catch (_: Exception) { }
+                isPlaying = false
+                ducked = false
                 status = "Audio interrotto da un'altra app."
             }
         }
@@ -3636,6 +3654,7 @@ class MainActivity : ComponentActivity() {
     private fun requestAudioFocus(): Boolean {
         val result = audioManager.requestAudioFocus(audioFocusRequest)
         focusHeld = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        audioFocusRequested = focusHeld
         return focusHeld
     }
 
@@ -3680,6 +3699,7 @@ class MainActivity : ComponentActivity() {
         if (isPlaying) {
             current.pause()
             isPlaying = false
+            resumeAfterFocusGain = false
             status = "Riproduzione in pausa."
         } else if (requestAudioFocus()) {
             current.start()
@@ -3753,6 +3773,7 @@ class MainActivity : ComponentActivity() {
             if (isPlaying) {
                 mediaPlayer?.pause()
                 isPlaying = false
+                resumeAfterFocusGain = false
                 status = "Riproduzione in pausa."
             } else if (requestAudioFocus()) {
                 mediaPlayer?.start()
@@ -3797,9 +3818,7 @@ class MainActivity : ComponentActivity() {
             created.setOnPreparedListener { ready ->
                 if (mediaPlayer === ready) {
                     playerPrepared = true
-                    ready.start()
-                    isPlaying = true
-                    status = "Riproduzione avviata."
+                    startPreparedPlayback(ready, "Riproduzione avviata.")
                     updateVolumeLabel()
                 }
             }
@@ -3934,9 +3953,10 @@ class MainActivity : ComponentActivity() {
         try { progressiveAudioSource?.close() } catch (_: Exception) { }
         progressiveAudioSource = null
         resetBufferingState()
-        if (focusHeld) {
+        if (audioFocusRequested) {
             try { audioManager.abandonAudioFocusRequest(audioFocusRequest) } catch (_: Exception) { }
         }
+        audioFocusRequested = false
         focusHeld = false
         resumeAfterFocusGain = false
         ducked = false
