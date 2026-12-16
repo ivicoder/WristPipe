@@ -40,6 +40,7 @@ private const val SERVICE_PLAYLIST_DELETED_KEY = "wristpipe_playlist_deleted_ids
 private const val SERVICE_ACCEPT = "/wristpipe/transfer/accept"
 private const val SERVICE_TRANSFER_STATUS = "/wristpipe/transfer/status"
 private const val SERVICE_BUFFER_SIZE = 512 * 1024
+private const val ACTION_KEEP_TRANSFER_ALIVE = "app.wristpipe.phone.KEEP_TRANSFER_ALIVE"
 
 /** Handles Data Layer requests independently of the companion Activity lifecycle. */
 class PhoneWearableListenerService : WearableListenerService() {
@@ -52,6 +53,7 @@ class PhoneWearableListenerService : WearableListenerService() {
 
     override fun onCreate() {
         super.onCreate()
+        WristPipeDiagnosticLog.append(this, "PHONE_SERVICE_CREATE")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 notificationChannelId,
@@ -59,6 +61,25 @@ class PhoneWearableListenerService : WearableListenerService() {
                 NotificationManager.IMPORTANCE_LOW
             ).apply { description = "Mantiene attivo il trasferimento audio verso lo smartwatch." }
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        }
+    }
+
+    override fun onStartCommand(intent: android.content.Intent?, flags: Int, startId: Int): Int {
+        WristPipeDiagnosticLog.append(this, "PHONE_SERVICE_START_COMMAND",
+            "startId=$startId action=${intent?.action ?: "none"}")
+        return START_NOT_STICKY
+    }
+
+    private fun keepTransferServiceStarted() {
+        val intent = android.content.Intent(this, PhoneWearableListenerService::class.java)
+            .setAction(ACTION_KEEP_TRANSFER_ALIVE)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent)
+            else startService(intent)
+            WristPipeDiagnosticLog.append(this, "PHONE_SERVICE_START_REQUESTED")
+        } catch (error: Exception) {
+            WristPipeDiagnosticLog.append(this, "PHONE_SERVICE_START_FAILED",
+                "error=${error.javaClass.simpleName} message=${error.localizedMessage ?: "none"}")
         }
     }
 
@@ -99,6 +120,8 @@ class PhoneWearableListenerService : WearableListenerService() {
                 @Suppress("DEPRECATION")
                 stopForeground(true)
             }
+            WristPipeDiagnosticLog.append(this, "PHONE_TRANSFER_IDLE_STOP_REQUESTED")
+            stopSelf()
         }
     }
 
@@ -109,7 +132,8 @@ class PhoneWearableListenerService : WearableListenerService() {
             try { transferWakeLock?.let { if (it.isHeld) it.release() } } catch (_: Exception) { }
             transferWakeLock = null
         }
-        WristPipeDiagnosticLog.append(this, "PHONE_SERVICE_DESTROY", "active=" + activeRequests.size)
+        WristPipeDiagnosticLog.append(this, "PHONE_SERVICE_DESTROY",
+            "active=${activeRequests.size} executorShutdown=${transferExecutor.isShutdown} executorTerminated=${transferExecutor.isTerminated}")
         super.onDestroy()
     }
 
@@ -148,6 +172,7 @@ class PhoneWearableListenerService : WearableListenerService() {
             SERVICE_PLAY_REQUEST -> {
                 val nodeId = event.sourceNodeId
                 val payload = event.data.copyOf()
+                keepTransferServiceStarted()
                 beginForegroundTransfer("brano audio")
                 transferExecutor.execute { sendRemoteTrack(nodeId, payload) }
             }
@@ -157,6 +182,7 @@ class PhoneWearableListenerService : WearableListenerService() {
             SERVICE_ACCEPT -> {
                 val nodeId = event.sourceNodeId
                 val payload = event.data.copyOf()
+                keepTransferServiceStarted()
                 beginForegroundTransfer("file audio")
                 transferExecutor.execute { sendOfflineTransfer(nodeId, payload) }
             }
