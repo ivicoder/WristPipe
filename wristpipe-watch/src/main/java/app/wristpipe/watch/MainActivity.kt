@@ -2699,6 +2699,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         activityResumed = true
+        if (isPlaying && currentPage != 1) navigateTo(1)
         WristPipeDiagnosticLog.append(this, "LIFECYCLE_RESUME", "page=$currentPage playing=$isPlaying pos=$playbackPositionMs")
         refreshPhoneConnection()
         if (currentPage == 0) refreshMenuBatteryStatus()
@@ -2736,11 +2737,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         WristPipeDiagnosticLog.append(this, "LIFECYCLE_STOP", "page=$currentPage playing=$isPlaying pos=$playbackPositionMs")
-        if (listenerRegistered) {
+        val keepWearableCallbacks = isPlaying || pendingRemoteRequestId != null
+        if (listenerRegistered && !keepWearableCallbacks) {
             Wearable.getMessageClient(this).removeListener(messageListener)
             listenerRegistered = false
         }
-        if (channelCallbackRegistered) {
+        if (channelCallbackRegistered && !keepWearableCallbacks) {
             Wearable.getChannelClient(this).unregisterChannelCallback(channelCallback)
             channelCallbackRegistered = false
         }
@@ -3304,6 +3306,7 @@ class MainActivity : ComponentActivity() {
             .lowercase(java.util.Locale.ROOT)
 
     private fun playRemoteTrack(track: RemoteMusicTrack, fromPlaylist: Boolean = false) {
+        ensurePlaybackServiceRunning()
         if (!fromPlaylist) {
             activePlaylistQueue = emptyList()
             activePlaylistIndex = -1
@@ -3646,6 +3649,7 @@ class MainActivity : ComponentActivity() {
             resetBufferingState()
             installBufferingListener(player)
             player.setAudioAttributes(mediaAudioAttributes)
+            player.setWakeMode(applicationContext, android.os.PowerManager.PARTIAL_WAKE_LOCK)
             player.setDataSource(source)
             player.setOnPreparedListener { ready ->
                 if (mediaPlayer === ready) {
@@ -3697,6 +3701,7 @@ class MainActivity : ComponentActivity() {
             resetBufferingState()
             installBufferingListener(player)
             player.setAudioAttributes(mediaAudioAttributes)
+            player.setWakeMode(applicationContext, android.os.PowerManager.PARTIAL_WAKE_LOCK)
             player.setDataSource(file.absolutePath)
             player.setOnPreparedListener { ready ->
                 if (mediaPlayer === ready) {
@@ -3785,12 +3790,23 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun ensurePlaybackServiceRunning() {
+        val intent = android.content.Intent(this, WatchPlaybackService::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent)
+        else startService(intent)
+    }
+
+    private fun stopPlaybackService() {
+        try { stopService(android.content.Intent(this, WatchPlaybackService::class.java)) } catch (_: Exception) { }
+    }
+
     private fun startPreparedPlayback(
         player: MediaPlayer,
         playingMessage: String,
         waitingMessage: String = "Audio in attesa della disponibilità del sistema."
     ) {
         if (mediaPlayer !== player) return
+        ensurePlaybackServiceRunning()
         if (focusHeld) {
             try {
                 player.start()
@@ -4007,6 +4023,7 @@ class MainActivity : ComponentActivity() {
             resetBufferingState()
             installBufferingListener(created)
             created.setAudioAttributes(mediaAudioAttributes)
+            created.setWakeMode(applicationContext, android.os.PowerManager.PARTIAL_WAKE_LOCK)
             created.setDataSource(track.file.absolutePath)
             created.setOnPreparedListener { ready ->
                 if (mediaPlayer === ready) {
@@ -4151,6 +4168,7 @@ class MainActivity : ComponentActivity() {
         if (audioFocusRequested) {
             try { audioManager.abandonAudioFocusRequest(audioFocusRequest) } catch (_: Exception) { }
         }
+        stopPlaybackService()
         audioFocusRequested = false
         focusHeld = false
         resumeAfterFocusGain = false
