@@ -168,7 +168,6 @@ private fun WearPageTitle(title: String, subtitle: String? = null) {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         val titleIcon = when {
-            title.contains("PLAYLIST SALVATE") -> "list"
             title.contains("PLAYLIST") -> "list-music"
             title.contains("WATCH") -> "watch"
             title.contains("TELEFONO") -> "smartphone"
@@ -413,57 +412,20 @@ private fun WearBufferingWave(tint: Color, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun WatchMenuReaderCard(
-    readerSubtitle: String,
-    onOpenReader: () -> Unit,
-    onResetPlayer: () -> Unit
-) {
-    Card(onClick = onOpenReader, modifier = Modifier.fillMaxWidth()) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 1.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                Modifier.size(34.dp).clip(CircleShape)
-                    .background(Color(0x333A8CCB))
-                    .clickable(onClick = onResetPlayer),
-                contentAlignment = Alignment.Center
-            ) {
-                WearOutlineIcon("play", Color(0xFF72DFFF), Modifier.size(19.dp))
-            }
-            Column(Modifier.weight(1f).padding(start = 4.dp)) {
-                Text("LETTORE", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    readerSubtitle,
-                    modifier = Modifier.fillMaxWidth().height(16.dp),
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun WatchMenuLibraryCard(
     title: String,
     subtitle: String,
     icon: String,
     iconTint: Color,
     iconBackground: Color,
-    onOpen: () -> Unit,
-    onPlayAll: () -> Unit
+    onOpen: () -> Unit
 ) {
     Card(onClick = onOpen, modifier = Modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 1.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(Modifier.size(27.dp).clickable(onClick = onPlayAll), contentAlignment = Alignment.Center) {
-                WearIconBadge(icon, iconTint, iconBackground, 27.dp)
-            }
+            WearIconBadge(icon, iconTint, iconBackground, 27.dp)
             Column(Modifier.weight(1f).padding(start = 4.dp)) {
                 Text(title, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 Text(subtitle, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -475,21 +437,18 @@ private fun WatchMenuLibraryCard(
 @Composable
 private fun WatchMenuPlaylistCard(
     playlistCount: Int,
-    onOpenPlaylists: () -> Unit,
-    onCreatePlaylist: () -> Unit
+    onOpenPlaylists: () -> Unit
 ) {
     Card(onClick = onOpenPlaylists, modifier = Modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 1.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(Modifier.size(27.dp).clickable(onClick = onCreatePlaylist), contentAlignment = Alignment.Center) {
-                WearIconBadge("list-music", Color(0xFF77E2D2), Color(0x33317E79), 27.dp)
-            }
+            WearIconBadge("list-music", Color(0xFF77E2D2), Color(0x33317E79), 27.dp)
             Column(Modifier.weight(1f).padding(start = 4.dp)) {
                 Text("PLAYLIST", fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    "$playlistCount playlist salvate",
+                    "$playlistCount playlist",
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -500,20 +459,15 @@ private fun WatchMenuPlaylistCard(
 }
 
 @Composable
-private fun WatchMenuMoreCard(onOpenMore: () -> Unit) {
-    Card(onClick = onOpenMore, modifier = Modifier.fillMaxWidth()) {
+private fun WatchMenuCacheCard(onOpenCache: () -> Unit) {
+    Card(onClick = onOpenCache, modifier = Modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 1.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            WearIconBadge("more-horizontal", Color(0xFFD4DDF2), Color(0x33475A78), 27.dp)
+            WearIconBadge("clock", Color(0xFFFFCF78), Color(0x335E4B26), 27.dp)
             Column(Modifier.weight(1f).padding(start = 4.dp)) {
-                Text("ALTRO", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    "Manutenzione e spazio sul Watch",
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Text("CACHE", fontSize = 14.sp, fontWeight = FontWeight.Bold)
             }
             WearOutlineIcon("chevron-right", MaterialTheme.colorScheme.onSurfaceVariant, Modifier.size(16.dp))
         }
@@ -524,20 +478,14 @@ private fun WatchMenuMoreCard(onOpenMore: () -> Unit) {
 private fun WatchHomeMenu(
     scaffoldPadding: PaddingValues,
     listState: LazyListState,
-    readerSubtitle: String,
     watchTrackCount: Int,
     phoneTrackCount: Int,
     playlistCount: Int,
     phoneConnected: Boolean,
-    onOpenReader: () -> Unit,
-    onResetPlayer: () -> Unit,
     onOpenWatchLibrary: () -> Unit,
-    onPlayAllWatch: () -> Unit,
     onOpenPhoneLibrary: () -> Unit,
-    onPlayAllPhone: () -> Unit,
     onOpenPlaylists: () -> Unit,
-    onCreatePlaylist: () -> Unit,
-    onOpenMore: () -> Unit
+    onOpenCache: () -> Unit
 ) {
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
@@ -554,14 +502,6 @@ private fun WatchHomeMenu(
                 WearPageTitle("WRISTPIPE", "MUSICA AL POLSO")
             }
 
-            item(key = "menu-reader", contentType = "menu-card") {
-                WatchMenuReaderCard(
-                    readerSubtitle = readerSubtitle,
-                    onOpenReader = onOpenReader,
-                    onResetPlayer = onResetPlayer
-                )
-            }
-
             item(key = "menu-watch-library", contentType = "menu-card") {
                 WatchMenuLibraryCard(
                     title = "MUSICA WATCH",
@@ -569,8 +509,7 @@ private fun WatchHomeMenu(
                     icon = "music",
                     iconTint = Color(0xFF77E2D2),
                     iconBackground = Color(0x33317E79),
-                    onOpen = onOpenWatchLibrary,
-                    onPlayAll = onPlayAllWatch
+                    onOpen = onOpenWatchLibrary
                 )
             }
 
@@ -581,28 +520,25 @@ private fun WatchHomeMenu(
                     icon = "smartphone",
                     iconTint = Color(0xFFC5B4FF),
                     iconBackground = Color(0x334E3E91),
-                    onOpen = onOpenPhoneLibrary,
-                    onPlayAll = onPlayAllPhone
+                    onOpen = onOpenPhoneLibrary
                 )
             }
 
             item(key = "menu-playlists", contentType = "menu-card") {
                 WatchMenuPlaylistCard(
                     playlistCount = playlistCount,
-                    onOpenPlaylists = onOpenPlaylists,
-                    onCreatePlaylist = onCreatePlaylist
+                    onOpenPlaylists = onOpenPlaylists
                 )
             }
 
-            item(key = "menu-more", contentType = "menu-card") {
-                WatchMenuMoreCard(onOpenMore = onOpenMore)
+            item(key = "menu-cache", contentType = "menu-card") {
+                WatchMenuCacheCard(onOpenCache = onOpenCache)
             }
 
             item(key = "menu-phone-status", contentType = "menu-status") {
                 WearPhoneConnectionIcon(phoneConnected)
             }
         }
-
     }
 }
 
@@ -619,10 +555,10 @@ class MainActivity : ComponentActivity() {
         get() = playlistSelectionEntries.keys
     private var playlistNameInput by mutableStateOf("")
     private var editingPlaylistId by mutableStateOf<String?>(null)
-    private var playlistParentPage by mutableStateOf(4)
-    private var cacheParentPage by mutableStateOf(5)
+    private var playlistParentPage by mutableStateOf(11)
+    private var cacheParentPage by mutableStateOf(0)
     private var mainTabsParentPage by mutableStateOf(1)
-    private var savedPlaylistsParentPage by mutableStateOf(4)
+    private var savedPlaylistsParentPage by mutableStateOf(1)
     private var pendingPlaylistDeleteId by mutableStateOf<String?>(null)
     private var expandedPlaylistId by mutableStateOf<String?>(null)
     private var draggingPlaylistTrackIndex by mutableStateOf<Int?>(null)
@@ -825,7 +761,7 @@ class MainActivity : ComponentActivity() {
 
     // Le schede principali ricordano se sono state aperte dal lettore o dal menu.
     private fun parentPage(page: Int): Int = when (page) {
-        2, 3, 4, 5, 8 -> mainTabsParentPage
+        2, 3, 8 -> mainTabsParentPage
         6, 7 -> 9
         9 -> 12
         10 -> cacheParentPage
@@ -959,8 +895,6 @@ class MainActivity : ComponentActivity() {
                 val wearListState = wearListStates[currentPage.coerceIn(wearListStates.indices)]
                 // Callback stabili: un cambio di stato in Activity non invalida
                 // tutte le card del menu solo perché sono state create nuove lambda.
-                val menuOnOpenReader = remember(this@MainActivity) { { navigateTo(1) } }
-                val menuOnResetPlayer = remember(this@MainActivity) { { resetPlayerFromMenu() } }
                 val menuOnOpenWatchLibrary = remember(this@MainActivity) { { openMainTab(2); refreshLibraryAsync() } }
                 val menuOnPlayAllWatch = remember(this@MainActivity) {
                     {
@@ -999,8 +933,8 @@ class MainActivity : ComponentActivity() {
                         navigateTo(9)
                     }
                 }
-                val menuOnOpenMore = remember(this@MainActivity) {
-                    { openMainTab(5); refreshTemporaryCacheInfo() }
+                val menuOnOpenCache = remember(this@MainActivity) {
+                    { openCache() }
                 }
                 val listRotaryBehavior = RotaryScrollableDefaults.behavior(
                     scrollableState = wearListState
@@ -1138,20 +1072,14 @@ class MainActivity : ComponentActivity() {
                         0 -> WatchHomeMenu(
                             scaffoldPadding = scaffoldPadding,
                             listState = wearListStates[0],
-                            readerSubtitle = remotePlayingName ?: playingName ?: "Apri il lettore",
                             watchTrackCount = tracks.size,
                             phoneTrackCount = remoteTracks.size,
                             playlistCount = savedPlaylists.size,
                             phoneConnected = phoneConnected,
-                            onOpenReader = menuOnOpenReader,
-                            onResetPlayer = menuOnResetPlayer,
                             onOpenWatchLibrary = menuOnOpenWatchLibrary,
-                            onPlayAllWatch = menuOnPlayAllWatch,
                             onOpenPhoneLibrary = menuOnOpenPhoneLibrary,
-                            onPlayAllPhone = menuOnPlayAllPhone,
                             onOpenPlaylists = menuOnOpenPlaylists,
-                            onCreatePlaylist = menuOnCreatePlaylist,
-                            onOpenMore = menuOnOpenMore
+                            onOpenCache = menuOnOpenCache
                         )
                         1 -> Box(
                             Modifier.fillMaxSize()
@@ -1306,7 +1234,7 @@ class MainActivity : ComponentActivity() {
                                         ) {
                                             Box(
                                                 Modifier.size(40.dp)
-                                                    .clickable { openMainTab(4); refreshLibraryAsync(); requestRemoteLibrary() },
+                                                    .clickable { openSavedPlaylists(); refreshLibraryAsync(); requestRemoteLibrary() },
                                                 contentAlignment = Alignment.Center
                                             ) {
                                                 Box(
@@ -1405,21 +1333,41 @@ class MainActivity : ComponentActivity() {
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
-                            item { WearPageTitle("MUSICA WATCH", "I file restano sullo smartwatch") }
                             item {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp),
-                                    horizontalArrangement = Arrangement.Center,
-                                    verticalAlignment = Alignment.CenterVertically
+                                Column(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
-                                    WearOutlineIcon("watch", Color(0xFF72DFFF), Modifier.size(16.dp))
-                                    Spacer(Modifier.size(6.dp))
-                                    Text(
-                                        "${tracks.size} brani",
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                                    WearPageTitle("MUSICA WATCH")
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        WearOutlineIcon("watch", Color(0xFF72DFFF), Modifier.size(16.dp))
+                                        Spacer(Modifier.size(6.dp))
+                                        Text(
+                                            "${tracks.size} brani",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                            item {
+                                Box(
+                                    Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Box(
+                                        Modifier.size(40.dp).clip(CircleShape)
+                                            .background(Color(0x553B6E9D))
+                                            .clickable(onClick = menuOnPlayAllWatch),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        WearOutlineIcon("play", Color(0xFF72DFFF), Modifier.size(19.dp))
+                                    }
                                 }
                             }
                             if (tracks.isEmpty()) {
@@ -1466,81 +1414,6 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         }
-                        4 -> LazyColumn(
-                            state = wearListState,
-                            modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
-                            contentPadding = scaffoldPadding,
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            item {
-                                
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        
-                                ) {
-                                    WearPageTitle("PLAYLIST")
-                                }
-                            }
-                            item {
-                                
-                                Box(Modifier
-                                    .fillMaxWidth()) {
-                                    Card(onClick = { openSavedPlaylists() }, modifier = Modifier.fillMaxWidth()) {
-                                        Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                                            WearIconBadge("list", Color(0xFF77E2D2), Color(0x33317E79))
-                                            Column(Modifier.weight(1f).padding(start = 8.dp)) {
-                                                Text("PLAYLIST SALVATE", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                                Text("${savedPlaylists.size} playlist", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            }
-                                            WearOutlineIcon("chevron-right", MaterialTheme.colorScheme.primary, Modifier.size(17.dp))
-                                        }
-                                    }
-                                }
-                            }
-                            item {
-                                
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        
-                                ) {
-                                    Card(
-                                        onClick = {
-                                            clearPlaylistSelection()
-                                            playlistNameInput = ""
-                                            editingPlaylistId = null
-                                            playlistParentPage = 4
-                                            playlistShuffle = false
-                                            playlistStatus = "Seleziona brani dalle due librerie."
-                                            refreshLibrary()
-                                            requestRemoteLibrary()
-                                            navigateTo(9)
-                                        },
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Row(
-                                            Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 3.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            WearIconBadge("plus", Color(0xFF8EE6C2), Color(0x33317E65))
-                                            Column(Modifier.weight(1f).padding(start = 9.dp)) {
-                                                Text("NUOVA PLAYLIST", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                                Text(
-                                                    "Scegli brani Watch e Phone",
-                                                    fontSize = 11.sp,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
-                                            WearOutlineIcon("chevron-right", MaterialTheme.colorScheme.primary, Modifier.size(16.dp))
-                                        }
-                                    }
-                                }
-                            }
-
-
-                        }
                         11 -> LazyColumn(
                             state = wearListState,
                             modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
@@ -1548,7 +1421,27 @@ class MainActivity : ComponentActivity() {
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
-                            item { WearPageTitle("PLAYLIST SALVATE", "${savedPlaylists.size} playlist") }
+                            item {
+                                Column(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    WearPageTitle("PLAYLIST", "${savedPlaylists.size} playlist")
+                                    Box(
+                                        Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Box(
+                                            Modifier.size(40.dp).clip(CircleShape)
+                                                .background(Color(0x33317E65))
+                                                .clickable(onClick = menuOnCreatePlaylist),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            WearOutlineIcon("plus", Color(0xFF8EE6C2), Modifier.size(20.dp))
+                                        }
+                                    }
+                                }
+                            }
                                 if (savedPlaylists.isEmpty()) {
                                     item {
                                         
@@ -1586,11 +1479,11 @@ class MainActivity : ComponentActivity() {
                                                         ) {
                                                             Text(
                                                                 playlist.optString("name", "Playlist"),
-                                                                modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE),
+                                                                modifier = Modifier.fillMaxWidth(),
                                                                 fontSize = 13.sp,
                                                                 fontWeight = FontWeight.Bold,
                                                                 maxLines = 1,
-                                                                overflow = TextOverflow.Clip
+                                                                overflow = TextOverflow.Ellipsis
                                                             )
                                                             Text(
                                                                 "${playlistTracks.length()} brani",
@@ -1899,25 +1792,40 @@ class MainActivity : ComponentActivity() {
                             verticalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
                             item {
-                    
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            
-                    ) {
- WearPageTitle("MUSICA PHONE", "I file restano sul telefono") 
-                }
-}
-                            item {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp),
-                                    horizontalArrangement = Arrangement.Center,
-                                    verticalAlignment = Alignment.CenterVertically
+                                Column(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
-                                    WearOutlineIcon("music", Color(0xFFC5B4FF), Modifier.size(16.dp))
-                                    Spacer(Modifier.size(6.dp))
-                                    Text("${remoteTracks.size} brani", fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    WearPageTitle("MUSICA PHONE")
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        WearOutlineIcon("smartphone", Color(0xFFC5B4FF), Modifier.size(16.dp))
+                                        Spacer(Modifier.size(6.dp))
+                                        Text(
+                                            "${remoteTracks.size} brani",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                            item {
+                                Box(
+                                    Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Box(
+                                        Modifier.size(40.dp).clip(CircleShape)
+                                            .background(Color(0x553B6E9D))
+                                            .clickable(onClick = menuOnPlayAllPhone),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        WearOutlineIcon("play", Color(0xFFC5B4FF), Modifier.size(19.dp))
+                                    }
                                 }
                             }
                             if (remoteTracks.isEmpty()) {
@@ -1980,48 +1888,6 @@ class MainActivity : ComponentActivity() {
                             
                     ) {
  Card(onClick = { requestRemoteLibrary() }, modifier = Modifier.fillMaxWidth()) { Text("AGGIORNA ELENCO", modifier = Modifier.fillMaxWidth().padding(9.dp), fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center) } 
-                }
-}
-                        }
-                        5 -> LazyColumn(
-                            state = wearListState,
-                            modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
-                            contentPadding = scaffoldPadding,
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            item {
-                    
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            
-                    ) {
- WearPageTitle("GESTIONE SPAZIO") 
-                }
-}
-                            item {
-                    
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            
-                    ) {
-
-                                Card(onClick = { openCache() }, modifier = Modifier.fillMaxWidth()) {
-                                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
-                                        verticalAlignment = Alignment.CenterVertically) {
-                                        WearIconBadge("clock", Color(0xFFFFCF78), Color(0x335E4B26))
-                                        Column(Modifier.weight(1f).padding(start = 9.dp)) {
-                                            Text("CACHE", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                            Text("File in cache · ${formatSize(temporaryCacheSize)} occupati · Apri elenco",
-                                                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                        }
-                                        WearOutlineIcon("chevron-right", MaterialTheme.colorScheme.primary, Modifier.size(16.dp))
-                                    }
-                                }
-                            
                 }
 }
                         }
