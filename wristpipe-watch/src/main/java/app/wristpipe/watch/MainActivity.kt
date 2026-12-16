@@ -121,6 +121,7 @@ private const val PING_PATH = "/wristpipe/connection/ping"
 private const val PONG_PATH = "/wristpipe/connection/pong"
 private const val BATTERY_REQUEST_PATH = "/wristpipe/status/battery/request"
 private const val BATTERY_RESPONSE_PATH = "/wristpipe/status/battery/response"
+private const val PHONE_BATTERY_CACHE_TTL_MS = 30_000L
 private const val OFFER_PATH = "/wristpipe/transfer/offer"
 private const val ACCEPT_PATH = "/wristpipe/transfer/accept"
 private const val CHANNEL_PREFIX = "/wristpipe/transfer/data/"
@@ -491,10 +492,16 @@ private fun WatchMenuCacheCard(onOpenCache: () -> Unit) {
 
 @Composable
 private fun WatchBatteryStatusHeader(watchPercent: Int, phonePercent: Int) {
-    fun tintFor(percent: Int): Color = when {
-        percent < 0 -> MaterialTheme.colorScheme.onSurfaceVariant
-        percent <= 20 -> Color(0xFFFF7185)
-        percent <= 50 -> Color(0xFFFFCF78)
+    val watchTint = when {
+        watchPercent < 0 -> MaterialTheme.colorScheme.onSurfaceVariant
+        watchPercent <= 20 -> Color(0xFFFF7185)
+        watchPercent <= 50 -> Color(0xFFFFCF78)
+        else -> Color(0xFF77E2D2)
+    }
+    val phoneTint = when {
+        phonePercent < 0 -> MaterialTheme.colorScheme.onSurfaceVariant
+        phonePercent <= 20 -> Color(0xFFFF7185)
+        phonePercent <= 50 -> Color(0xFFFFCF78)
         else -> Color(0xFF77E2D2)
     }
     Row(
@@ -506,11 +513,11 @@ private fun WatchBatteryStatusHeader(watchPercent: Int, phonePercent: Int) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Start
         ) {
-            WearOutlineIcon("watch", tintFor(watchPercent), Modifier.size(15.dp))
+            WearOutlineIcon("watch", watchTint, Modifier.size(15.dp))
             Spacer(Modifier.width(3.dp))
             Text(if (watchPercent >= 0) "$watchPercent%" else "--%",
                 fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
-                color = tintFor(watchPercent), maxLines = 1)
+                color = watchTint, maxLines = 1)
         }
         Box(modifier = Modifier.size(27.dp), contentAlignment = Alignment.Center) {
             WearOutlineIcon("battery", MaterialTheme.colorScheme.primary, Modifier.fillMaxSize())
@@ -522,9 +529,9 @@ private fun WatchBatteryStatusHeader(watchPercent: Int, phonePercent: Int) {
         ) {
             Text(if (phonePercent >= 0) "$phonePercent%" else "--%",
                 fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
-                color = tintFor(phonePercent), maxLines = 1)
+                color = phoneTint, maxLines = 1)
             Spacer(Modifier.width(3.dp))
-            WearOutlineIcon("smartphone", tintFor(phonePercent), Modifier.size(15.dp))
+            WearOutlineIcon("smartphone", phoneTint, Modifier.size(15.dp))
         }
     }
 }
@@ -674,6 +681,7 @@ class MainActivity : ComponentActivity() {
     private var phoneConnected by mutableStateOf(false)
     private var watchBatteryPercent by mutableStateOf(-1)
     private var phoneBatteryPercent by mutableStateOf(-1)
+    private var lastPhoneBatteryUpdateAt = 0L
     private var activityResumed = false
     private var lastRemoteLibraryRequestAt = 0L
     private val connectionHandler = Handler(Looper.getMainLooper())
@@ -796,7 +804,6 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun requestPhoneBatteryStatus() {
-        phoneBatteryPercent = -1
         Wearable.getNodeClient(this).connectedNodes
             .addOnSuccessListener { nodes ->
                 nodes.forEach { node ->
@@ -809,8 +816,9 @@ class MainActivity : ComponentActivity() {
 
     private fun refreshMenuBatteryStatus() {
         watchBatteryPercent = readCurrentBatteryPercent()
-        phoneBatteryPercent = -1
-        if (listenerRegistered) requestPhoneBatteryStatus()
+        val cacheIsFresh = lastPhoneBatteryUpdateAt > 0L &&
+            SystemClock.elapsedRealtime() - lastPhoneBatteryUpdateAt < PHONE_BATTERY_CACHE_TTL_MS
+        if (!cacheIsFresh && listenerRegistered) requestPhoneBatteryStatus()
     }
 
     private fun refreshPhoneConnection() {
@@ -925,8 +933,10 @@ class MainActivity : ComponentActivity() {
                 try {
                     val response = JSONObject(String(event.data, Charsets.UTF_8))
                     phoneBatteryPercent = response.optInt("level", -1).takeIf { it in 0..100 } ?: -1
+                    lastPhoneBatteryUpdateAt = SystemClock.elapsedRealtime()
                 } catch (_: Exception) {
                     phoneBatteryPercent = -1
+                    lastPhoneBatteryUpdateAt = 0L
                 }
             }
             PLAYLIST_SYNC_PATH -> Handler(Looper.getMainLooper()).postDelayed({ refreshSavedPlaylists() }, 250L)
@@ -2648,7 +2658,7 @@ class MainActivity : ComponentActivity() {
             Wearable.getMessageClient(this).addListener(messageListener)
                 .addOnSuccessListener {
                     listenerRegistered = true
-                    if (activityResumed && currentPage == 0) requestPhoneBatteryStatus()
+                    if (activityResumed && currentPage == 0) refreshMenuBatteryStatus()
                     if (activityResumed) requestRemoteLibrary(showStatus = false, force = false)
                 }
                 .addOnFailureListener { error -> status = "Listener messaggi non disponibile: ${error.localizedMessage}" }
