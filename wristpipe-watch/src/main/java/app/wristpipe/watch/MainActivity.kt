@@ -316,6 +316,18 @@ private fun WearOutlineIcon(name: String, tint: Color, modifier: Modifier = Modi
             "skip-forward" -> { l(18f,5f,18f,19f); l(5f,6f,15f,12f); l(15f,12f,5f,18f) }
             "smartphone" -> { drawRoundRect(tint,p(6f,2f),androidx.compose.ui.geometry.Size(12*k,20*k),androidx.compose.ui.geometry.CornerRadius(2*k),style=Stroke(1.8f*k)); l(10f,19f,14f,19f,1.2f) }
             "battery" -> { drawRoundRect(tint,p(2f,6f),androidx.compose.ui.geometry.Size(18*k,12*k),androidx.compose.ui.geometry.CornerRadius(2*k),style=Stroke(1.8f*k)); drawRoundRect(tint,p(20f,9f),androidx.compose.ui.geometry.Size(2*k,6*k),androidx.compose.ui.geometry.CornerRadius(0.8f*k)); drawRoundRect(tint,p(5f,9f),androidx.compose.ui.geometry.Size(5*k,6*k),androidx.compose.ui.geometry.CornerRadius(0.8f*k)) }
+            "settings" -> {
+                c(12f,12f,4f)
+                c(12f,12f,8f)
+                l(12f,1.5f,12f,4f)
+                l(12f,20f,12f,22.5f)
+                l(1.5f,12f,4f,12f)
+                l(20f,12f,22.5f,12f)
+                l(4.6f,4.6f,6.4f,6.4f)
+                l(17.6f,17.6f,19.4f,19.4f)
+                l(17.6f,6.4f,19.4f,4.6f)
+                l(4.6f,19.4f,6.4f,17.6f)
+            }
             "watch" -> { drawRoundRect(tint,p(9f,1f),androidx.compose.ui.geometry.Size(6*k,22*k),androidx.compose.ui.geometry.CornerRadius(2*k),style=Stroke(1.6f*k)); drawRoundRect(tint,p(5f,5f),androidx.compose.ui.geometry.Size(14*k,14*k),androidx.compose.ui.geometry.CornerRadius(3*k),style=Stroke(1.8f*k)) }
             "music" -> { l(9f,17f,9f,5f); l(9f,5f,19f,3f); l(19f,3f,19f,15f); c(6.5f,18f,2.5f); c(16.5f,16f,2.5f) }
             "list" -> { l(9f,6f,21f,6f); l(9f,12f,21f,12f); l(9f,18f,21f,18f); c(4f,6f,0.8f); c(4f,12f,0.8f); c(4f,18f,0.8f) }
@@ -548,8 +560,11 @@ private fun WatchHomeMenu(
                     modifier = Modifier.fillMaxWidth().padding(top = 7.dp, bottom = 2.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text("WRISTPIPE", fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary, maxLines = 1)
+                    WearOutlineIcon(
+                        "settings",
+                        MaterialTheme.colorScheme.primary,
+                        Modifier.size(20.dp)
+                    )
                     WatchBatteryStatusHeader(watchBatteryPercent, phoneBatteryPercent)
                 }
             }
