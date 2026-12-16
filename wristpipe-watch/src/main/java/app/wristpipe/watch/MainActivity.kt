@@ -26,6 +26,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -45,6 +46,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -1238,39 +1241,20 @@ class MainActivity : ComponentActivity() {
                                 )
                         )
                         .pointerInput(currentPage) {
-                            // Dallo swipe sinistra sul lettore si apre il menu principale.
-                            // I gesti verticali e i tocchi sui controlli restano ai componenti figli.
+                            // Il riconoscimento orizzontale usa direttamente il touch slop
+                            // di Compose: i tap sui controlli figli non vengono ritardati
+                            // da un recognizer manuale che osserva ogni evento del puntatore.
                             if (currentPage == 1) {
-                                awaitEachGesture {
-                                    val down = awaitFirstDown(requireUnconsumed = false)
-                                    var totalX = 0f
-                                    var totalY = 0f
-                                    var directionDecided = false
-                                    var horizontalSwipe = false
-                                    while (true) {
-                                        val event = awaitPointerEvent()
-                                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                        if (!change.pressed) break
-                                        totalX += change.position.x - change.previousPosition.x
-                                        totalY += change.position.y - change.previousPosition.y
-
-                                        if (!directionDecided &&
-                                            (abs(totalX) > viewConfiguration.touchSlop ||
-                                             abs(totalY) > viewConfiguration.touchSlop)) {
-                                            directionDecided = true
-                                            horizontalSwipe = abs(totalX) > abs(totalY) * 1.5f
-                                            if (!horizontalSwipe) break
+                                var swipeHandled = false
+                                detectHorizontalDragGestures(
+                                    onHorizontalDrag = { change, dragAmount ->
+                                        if (!swipeHandled && dragAmount < 0f) {
+                                            swipeHandled = true
+                                            navigateTo(0)
                                         }
-
-                                        if (horizontalSwipe) {
-                                            change.consume()
-                                            if (totalX < -16.dp.toPx()) {
-                                                navigateTo(0)
-                                                break
-                                            }
-                                        }
+                                        change.consume()
                                     }
-                                }
+                                )
                             }
                         }
                 ) {
@@ -1368,7 +1352,10 @@ class MainActivity : ComponentActivity() {
                                     // Scorciatoie compatte: Phone, shuffle, reset (tap/doppio tap),
                                     // playlist e Watch. Phone/Watch riprendono lo stile della lente.
                                     Row(
-                                        Modifier.fillMaxWidth().height(40.dp),
+                                        // La fascia scorciatoie usa tutta la larghezza utile
+                                        // del display: i target Phone/Watch non restano compressi
+                                        // dai margini laterali del contenuto del lettore.
+                                        Modifier.requiredWidth(maxWidth).offset(x = -sideInset).height(48.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Box(
