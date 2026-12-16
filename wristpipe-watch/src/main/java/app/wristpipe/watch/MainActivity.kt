@@ -1561,10 +1561,10 @@ class MainActivity : ComponentActivity() {
                                                                     WearOutlineIcon(if (source == "watch") "watch" else "smartphone", MaterialTheme.colorScheme.primary, Modifier.size(14.dp))
                                                                     Text(
                                                                         trackItem.optString("name", "Brano"),
-                                                                        modifier = Modifier.weight(1f).padding(start = 7.dp),
+                                                                        modifier = Modifier.weight(1f).padding(start = 7.dp).basicMarquee(iterations = 2),
                                                                         fontSize = 11.sp,
-                                                                        maxLines = 2,
-                                                                        overflow = TextOverflow.Ellipsis
+                                                                        maxLines = 1,
+                                                                        overflow = TextOverflow.Clip
                                                                     )
                                                                 }
                                                             }
