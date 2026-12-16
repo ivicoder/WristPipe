@@ -9,8 +9,8 @@ import java.util.Locale
 /** Small bounded diagnostic journal used only while investigating Watch/Phone issues. */
 object WristPipeDiagnosticLog {
     private const val FILE_NAME = "wristpipe_diagnostics.log"
-    private const val MAX_BYTES = 256 * 1024
-    private const val KEEP_BYTES = 192 * 1024
+    private const val MAX_BYTES = 64 * 1024
+    private const val KEEP_BYTES = 48 * 1024
 
     @Synchronized
     fun append(context: Context, event: String, details: String = "") {
