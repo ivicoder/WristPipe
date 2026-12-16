@@ -5,16 +5,22 @@ import app.wristpipe.WristPipeDiagnosticLog
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import androidx.core.app.NotificationCompat
+import androidx.wear.ongoing.OngoingActivity
+import androidx.wear.ongoing.Status
 
 /**
- * Keeps the Watch playback session in the foreground while audio is playing or buffering.
- * The MediaPlayer remains controlled by MainActivity in this first migration step; the
- * foreground service protects the process while the Activity is stopped by the display.
+ * Keeps the Watch playback task visible while audio is playing or buffering.
+ *
+ * The player and remote stream are still owned by MainActivity in this migration
+ * step. The ongoing activity gives Wear OS a persistent, one-tap route back to
+ * the reader instead of relying on the Activity being resumed automatically.
  */
 class WatchPlaybackService : Service() {
 
@@ -26,7 +32,7 @@ class WatchPlaybackService : Service() {
                 "Riproduzione WristPipe",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Mantiene attiva la riproduzione audio sullo smartwatch."
+                description = "Mantiene accessibile la riproduzione audio sullo smartwatch."
                 setShowBadge(false)
             }
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
@@ -44,7 +50,7 @@ class WatchPlaybackService : Service() {
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
-        WristPipeDiagnosticLog.append(this, "PLAYBACK_SERVICE_STARTED", "startId=$startId")
+        WristPipeDiagnosticLog.append(this, "PLAYBACK_SERVICE_STARTED", "startId=$startId ongoingActivity=true")
         return START_NOT_STICKY
     }
 
@@ -56,23 +62,41 @@ class WatchPlaybackService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     private fun buildNotification(): Notification {
-        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Notification.Builder(this, CHANNEL_ID)
-        } else {
-            @Suppress("DEPRECATION")
-            Notification.Builder(this)
+        val openReaderIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(EXTRA_OPEN_READER, true)
         }
-        return builder
+        val openReaderPendingIntent = PendingIntent.getActivity(
+            this,
+            REQUEST_OPEN_READER,
+            openReaderIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_media_play)
             .setContentTitle("WristPipe")
-            .setContentText("Riproduzione audio attiva")
+            .setContentText("Riproduzione audio attiva · Tocca per aprire il lettore")
+            .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
+            .setContentIntent(openReaderPendingIntent)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+
+        val ongoingActivity = OngoingActivity.Builder(this, NOTIFICATION_ID, builder)
+            .setTouchIntent(openReaderPendingIntent)
+            .setStatus(
+                Status.Builder()
+                    .addTemplate("Riproduzione audio attiva")
+                    .build()
+            )
             .build()
+        ongoingActivity.apply(this)
+        return builder.build()
     }
 
     companion object {
         private const val CHANNEL_ID = "wristpipe_watch_playback"
         private const val NOTIFICATION_ID = 7321
+        private const val REQUEST_OPEN_READER = 7322
+        private const val EXTRA_OPEN_READER = "app.wristpipe.watch.OPEN_READER"
     }
 }
