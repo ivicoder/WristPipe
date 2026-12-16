@@ -525,6 +525,8 @@ private fun WatchHomeMenu(
     phoneTrackCount: Int,
     playlistCount: Int,
     phoneConnected: Boolean,
+    watchBatteryPercent: Int,
+    phoneBatteryPercent: Int,
     onOpenWatchLibrary: () -> Unit,
     onOpenPhoneLibrary: () -> Unit,
     onOpenPlaylists: () -> Unit,
