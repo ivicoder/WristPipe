@@ -1,5 +1,7 @@
 package app.wristpipe.watch
 
+import app.wristpipe.WristPipeDiagnosticLog
+
 import com.google.android.gms.wearable.MessageEvent
 import com.google.android.gms.wearable.Wearable
 import com.google.android.gms.wearable.WearableListenerService
@@ -18,6 +20,17 @@ private const val WATCH_LIBRARY_RESPONSE_PATH = "/wristpipe/playlist/library/res
 class WatchPlaylistSyncService : WearableListenerService() {
     override fun onMessageReceived(event: MessageEvent) {
         when (event.path) {
+            "/wristpipe/diagnostics/watch/request" -> {
+                WristPipeDiagnosticLog.append(this, "DIAGNOSTIC_EXPORT_REQUEST_RECEIVED", "source=${event.sourceNodeId}")
+                val payload = WristPipeDiagnosticLog.read(this).toByteArray(Charsets.UTF_8)
+                Wearable.getMessageClient(this).sendMessage(
+                    event.sourceNodeId, "/wristpipe/diagnostics/watch/response", payload
+                ).addOnSuccessListener {
+                    WristPipeDiagnosticLog.append(this, "DIAGNOSTIC_EXPORT_RESPONSE_SENT", "bytes=${payload.size}")
+                }.addOnFailureListener { error ->
+                    WristPipeDiagnosticLog.append(this, "DIAGNOSTIC_EXPORT_RESPONSE_FAILED", error.javaClass.simpleName)
+                }
+            }
             WATCH_PLAYLIST_SYNC_PATH -> {
                 mergePlaylists(event.data)
                 sendPlaylists(event.sourceNodeId)
