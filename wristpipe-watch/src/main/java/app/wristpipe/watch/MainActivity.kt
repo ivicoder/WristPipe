@@ -897,7 +897,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun installBufferingListener(player: MediaPlayer) {
-        player.setOnInfoListener { source, what, _ ->
+        player.setOnInfoListener { source, what, extra ->
             val buffering = when (what) {
                 MediaPlayer.MEDIA_INFO_BUFFERING_START -> true
                 MediaPlayer.MEDIA_INFO_BUFFERING_END -> false
