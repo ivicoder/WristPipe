@@ -1,5 +1,7 @@
 package app.wristpipe.phone
 
+import app.wristpipe.WristPipeDiagnosticLog
+
 import android.net.Uri
 import android.media.MediaMetadataRetriever
 import android.os.Bundle
@@ -115,6 +117,19 @@ class MainActivity : ComponentActivity() {
     private var editingPlaylistId by mutableStateOf<String?>(null)
     private var pendingPlaylistDeleteId by mutableStateOf<String?>(null)
     private val executor = Executors.newSingleThreadExecutor()
+    private var pendingDiagnosticExport = ""
+    private val diagnosticExportLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        if (uri != null) {
+            try {
+                contentResolver.openOutputStream(uri)?.use { it.write(pendingDiagnosticExport.toByteArray(Charsets.UTF_8)) }
+                status = "Registro diagnostico esportato."
+            } catch (error: Exception) {
+                status = "Esportazione diagnostica fallita: ${error.localizedMessage}"
+            }
+        } else {
+            status = "Esportazione diagnostica annullata."
+        }
+    }
 
     private val picker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) prepareTransfer(uri)
@@ -453,6 +468,9 @@ class MainActivity : ComponentActivity() {
                                 Text(status, style = MaterialTheme.typography.bodyMedium)
                                 OutlinedButton(onClick = ::sendPing, modifier = Modifier.fillMaxWidth()) {
                                     Text("Verifica connessione Watch")
+                                }
+                                OutlinedButton(onClick = ::exportDiagnostics, modifier = Modifier.fillMaxWidth()) {
+                                    Text("Esporta diagnostica Watch + Phone")
                                 }
                             }
                         }
@@ -794,6 +812,44 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         executor.shutdown()
         super.onDestroy()
+    }
+
+    private fun exportDiagnostics() {
+        status = "Raccolta diagnostica in corso…"
+        getSharedPreferences("wristpipe_diagnostics", MODE_PRIVATE).edit().remove("watch_log").apply()
+        WristPipeDiagnosticLog.append(this, "DIAGNOSTIC_EXPORT_STARTED")
+        Wearable.getNodeClient(this).connectedNodes
+            .addOnSuccessListener { nodes ->
+                if (nodes.isEmpty()) {
+                    WristPipeDiagnosticLog.append(this, "DIAGNOSTIC_EXPORT_NO_WATCH")
+                    pendingDiagnosticExport = "=== PHONE ===\n" + WristPipeDiagnosticLog.read(this) +
+                        "\n=== WATCH ===\nWatch non raggiungibile.\n"
+                    diagnosticExportLauncher.launch("wristpipe-diagnostics.txt")
+                    return@addOnSuccessListener
+                }
+                nodes.forEach { node ->
+                    Wearable.getMessageClient(this).sendMessage(
+                        node.id, "/wristpipe/diagnostics/watch/request", byteArrayOf(1)
+                    ).addOnSuccessListener {
+                        WristPipeDiagnosticLog.append(this, "DIAGNOSTIC_REQUEST_SENT", "node=${node.id}")
+                    }.addOnFailureListener { error ->
+                        WristPipeDiagnosticLog.append(this, "DIAGNOSTIC_REQUEST_FAILED", "error=${error.javaClass.simpleName}")
+                    }
+                }
+                Handler(Looper.getMainLooper()).postDelayed({
+                    val watchLog = getSharedPreferences("wristpipe_diagnostics", MODE_PRIVATE)
+                        .getString("watch_log", null)
+                    pendingDiagnosticExport = "=== PHONE ===\n" + WristPipeDiagnosticLog.read(this) +
+                        "\n=== WATCH ===\n" + (watchLog ?: "Nessuna risposta dal Watch. Apri WristPipe sul Watch e riprova.\n")
+                    diagnosticExportLauncher.launch("wristpipe-diagnostics.txt")
+                }, 2500L)
+            }
+            .addOnFailureListener { error ->
+                WristPipeDiagnosticLog.append(this, "DIAGNOSTIC_NODE_LOOKUP_FAILED", error.javaClass.simpleName)
+                pendingDiagnosticExport = "=== PHONE ===\n" + WristPipeDiagnosticLog.read(this) +
+                    "\n=== WATCH ===\nRicerca Watch fallita.\n"
+                diagnosticExportLauncher.launch("wristpipe-diagnostics.txt")
+            }
     }
 
     private fun sendPing() {
