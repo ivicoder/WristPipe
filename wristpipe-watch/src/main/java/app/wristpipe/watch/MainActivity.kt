@@ -1,5 +1,7 @@
 package app.wristpipe.watch
 
+import app.wristpipe.WristPipeDiagnosticLog
+
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
@@ -806,19 +808,30 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun requestPhoneBatteryStatus() {
-        if (!listenerRegistered || batteryRequestInFlight || batteryRequestAttempts >= 2) return
+        if (!listenerRegistered || batteryRequestInFlight || batteryRequestAttempts >= 2) {
+            WristPipeDiagnosticLog.append(this, "BATTERY_REQUEST_SKIPPED",
+                "listener=$listenerRegistered inFlight=$batteryRequestInFlight attempts=$batteryRequestAttempts")
+            return
+        }
         batteryRequestInFlight = true
         batteryRequestAttempts++
+        WristPipeDiagnosticLog.append(this, "BATTERY_REQUEST_BEGIN", "attempt=$batteryRequestAttempts")
         Wearable.getNodeClient(this).connectedNodes
             .addOnSuccessListener { nodes ->
+                WristPipeDiagnosticLog.append(this, "BATTERY_NODES_RESULT", "count=${nodes.size}")
                 if (nodes.isEmpty()) {
                     batteryRequestInFlight = false
+                    WristPipeDiagnosticLog.append(this, "BATTERY_NO_NODES")
                     return@addOnSuccessListener
                 }
                 nodes.forEach { node ->
                     Wearable.getMessageClient(this).sendMessage(
                         node.id, BATTERY_REQUEST_PATH, byteArrayOf(1)
-                    ).addOnFailureListener {
+                    ).addOnSuccessListener {
+                        WristPipeDiagnosticLog.append(this, "BATTERY_REQUEST_SENT", "node=${node.id}")
+                    }.addOnFailureListener { error ->
+                        WristPipeDiagnosticLog.append(this, "BATTERY_REQUEST_SEND_FAILED",
+                            "node=${node.id} error=${error.javaClass.simpleName}")
                         if (batteryRequestAttempts < 2 && currentPage == 0) {
                             batteryRequestInFlight = false
                             requestPhoneBatteryStatus()
@@ -829,6 +842,8 @@ class MainActivity : ComponentActivity() {
                 val timeout = Runnable {
                     batteryRequestTimeout = null
                     batteryRequestInFlight = false
+                    WristPipeDiagnosticLog.append(this, "BATTERY_RESPONSE_TIMEOUT",
+                        "attempts=$batteryRequestAttempts page=$currentPage resumed=$activityResumed")
                     if (currentPage == 0 && activityResumed && batteryRequestAttempts < 2) {
                         requestPhoneBatteryStatus()
                     }
@@ -836,8 +851,9 @@ class MainActivity : ComponentActivity() {
                 batteryRequestTimeout = timeout
                 Handler(Looper.getMainLooper()).postDelayed(timeout, PHONE_BATTERY_RESPONSE_TIMEOUT_MS)
             }
-            .addOnFailureListener {
+            .addOnFailureListener { error ->
                 batteryRequestInFlight = false
+                WristPipeDiagnosticLog.append(this, "BATTERY_NODES_FAILED", error.javaClass.simpleName)
             }
     }
 
@@ -961,13 +977,26 @@ class MainActivity : ComponentActivity() {
                 try {
                     val response = JSONObject(String(event.data, Charsets.UTF_8))
                     phoneBatteryPercent = response.optInt("level", -1).takeIf { it in 0..100 } ?: -1
+                    WristPipeDiagnosticLog.append(this, "BATTERY_RESPONSE_RECEIVED", "level=$phoneBatteryPercent bytes=${event.data.size}")
                     batteryRequestInFlight = false
                     batteryRequestAttempts = 0
                     clearBatteryRequestTimeout()
-                } catch (_: Exception) {
+                } catch (error: Exception) {
+                    WristPipeDiagnosticLog.append(this, "BATTERY_RESPONSE_PARSE_FAILED", error.javaClass.simpleName)
                     phoneBatteryPercent = -1
                     batteryRequestInFlight = false
                     clearBatteryRequestTimeout()
+                }
+            }
+            "/wristpipe/diagnostics/watch/request" -> {
+                WristPipeDiagnosticLog.append(this, "DIAGNOSTIC_EXPORT_REQUEST_RECEIVED")
+                val payload = WristPipeDiagnosticLog.read(this).toByteArray(Charsets.UTF_8)
+                Wearable.getMessageClient(this).sendMessage(
+                    event.sourceNodeId, "/wristpipe/diagnostics/watch/response", payload
+                ).addOnSuccessListener {
+                    WristPipeDiagnosticLog.append(this, "DIAGNOSTIC_EXPORT_RESPONSE_SENT", "bytes=${payload.size}")
+                }.addOnFailureListener { error ->
+                    WristPipeDiagnosticLog.append(this, "DIAGNOSTIC_EXPORT_RESPONSE_FAILED", error.javaClass.simpleName)
                 }
             }
             PLAYLIST_SYNC_PATH -> Handler(Looper.getMainLooper()).postDelayed({ refreshSavedPlaylists() }, 250L)
@@ -1005,6 +1034,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WristPipeDiagnosticLog.append(this, "ACTIVITY_CREATE", "savedState=${savedInstanceState != null}")
         // La schermata viene composta subito; scansione libreria/cache e lettura playlist
         // partono in background per evitare blocchi all'apertura dell'app.
         updateVolumeLabel()
@@ -2657,6 +2687,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         activityResumed = true
+        WristPipeDiagnosticLog.append(this, "LIFECYCLE_RESUME", "page=$currentPage playing=$isPlaying pos=$playbackPositionMs")
         refreshPhoneConnection()
         if (currentPage == 0) refreshMenuBatteryStatus()
         connectionHandler.removeCallbacks(connectionMonitor)
@@ -2667,6 +2698,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        WristPipeDiagnosticLog.append(this, "LIFECYCLE_PAUSE", "page=$currentPage playing=$isPlaying pos=$playbackPositionMs")
         activityResumed = false
         connectionHandler.removeCallbacks(connectionMonitor)
         super.onPause()
@@ -2691,6 +2723,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        WristPipeDiagnosticLog.append(this, "LIFECYCLE_STOP", "page=$currentPage playing=$isPlaying pos=$playbackPositionMs")
         if (listenerRegistered) {
             Wearable.getMessageClient(this).removeListener(messageListener)
             listenerRegistered = false
@@ -2703,6 +2736,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        WristPipeDiagnosticLog.append(this, "LIFECYCLE_DESTROY", "changingConfig=${isChangingConfigurations} finishing=$isFinishing page=$currentPage playing=$isPlaying pos=$playbackPositionMs")
         activityResumed = false
         connectionHandler.removeCallbacks(connectionMonitor)
         clearRemoteRequestTimeout()
@@ -3462,10 +3496,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun receiveRemoteAudioChannel(channel: ChannelClient.Channel, requestId: String) {
+        WristPipeDiagnosticLog.append(this, "AUDIO_CHANNEL_RECEIVE_BEGIN", "request=$requestId expected=$remoteExpectedSize")
         var source: ProgressiveAudioDataSource? = null
         var temp: File? = null
         try {
             val channelInput = Tasks.await(Wearable.getChannelClient(this).getInputStream(channel))
+            WristPipeDiagnosticLog.append(this, "AUDIO_CHANNEL_INPUT_OPEN", "request=$requestId")
             val safeExtension = File(remotePlayingName ?: "audio.mp3").extension.lowercase()
                 .takeIf { it in setOf("mp3", "m4a") } ?: "audio"
             val cacheKey = MessageDigest.getInstance("SHA-256")
@@ -3515,6 +3551,13 @@ class MainActivity : ComponentActivity() {
                     val now = SystemClock.elapsedRealtime()
                     if (remoteReceivedBytes - lastReportedBytes >= PROGRESS_UPDATE_BYTES ||
                         now - lastReportAt >= PROGRESS_UPDATE_MS) {
+                        if (remoteReceivedBytes - lastReportedBytes >= 4L * 1024L * 1024L ||
+                            now - lastReportAt >= 5_000L) {
+                            WristPipeDiagnosticLog.append(this, "AUDIO_BYTES_RECEIVED",
+                                "request=$requestId received=$remoteReceivedBytes expected=$remoteExpectedSize")
+                            lastReportedBytes = remoteReceivedBytes
+                            lastReportAt = now
+                        }
                         val progress = remoteReceivedBytes
                         val total = remoteExpectedSize
                         runOnUiThread {
@@ -3534,6 +3577,8 @@ class MainActivity : ComponentActivity() {
                 "Canale chiuso a " + totalReceived + " di " + remoteExpectedSize + " byte."
             }
             activeSource.finish()
+            WristPipeDiagnosticLog.append(this, "AUDIO_CHANNEL_RECEIVE_COMPLETE",
+                "request=$requestId received=${activeSource.availableBytes()} expected=$remoteExpectedSize")
             val finalCache = File(cacheDir, "wristpipe_remote_" + cacheKey + "." + safeExtension)
             if (finalCache.exists()) finalCache.delete()
             val partial = temp!!
@@ -3560,6 +3605,8 @@ class MainActivity : ComponentActivity() {
                 }
             }
         } catch (error: Exception) {
+            WristPipeDiagnosticLog.append(this, "AUDIO_CHANNEL_RECEIVE_ERROR",
+                "request=$requestId error=${error.javaClass.simpleName} message=${error.localizedMessage ?: "none"} received=$remoteReceivedBytes")
             if (requestId == pendingRemoteRequestId) {
                 scheduleRemoteRetry(requestId, error.localizedMessage ?: "Canale audio interrotto.")
             } else {
@@ -3588,6 +3635,8 @@ class MainActivity : ComponentActivity() {
                     val preparedDuration = try { ready.duration.coerceAtLeast(0) } catch (_: Exception) { 0 }
                     playbackDurationMs = preparedDuration.takeIf { it > 0 } ?: remoteTrackDurationMs
                     playbackProgressFraction = 0f
+                    WristPipeDiagnosticLog.append(this, "MEDIAPLAYER_PREPARED",
+                        "remote=true duration=$playbackDurationMs")
                     startPreparedPlayback(
                         ready,
                         "Riproduzione dal telefono · buffer progressivo attivo.",
@@ -3611,6 +3660,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
             player.setOnErrorListener { _, what, extra ->
+                WristPipeDiagnosticLog.append(this, "MEDIAPLAYER_ERROR", "remote=true what=$what extra=$extra pos=$playbackPositionMs bytes=$remoteReceivedBytes")
                 status = "Errore lettore remoto ($what/$extra)."
                 releasePlayer()
                 true
@@ -4073,6 +4123,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun releasePlayer() {
+        WristPipeDiagnosticLog.append(this, "PLAYER_RELEASE",
+            "page=$currentPage playing=$isPlaying prepared=$playerPrepared pos=$playbackPositionMs bytes=$remoteReceivedBytes")
         try { mediaPlayer?.release() } catch (_: Exception) { }
         mediaPlayer = null
         try { progressiveAudioSource?.close() } catch (_: Exception) { }
