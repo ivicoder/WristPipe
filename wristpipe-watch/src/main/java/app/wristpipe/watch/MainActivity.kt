@@ -3306,7 +3306,6 @@ class MainActivity : ComponentActivity() {
             .lowercase(java.util.Locale.ROOT)
 
     private fun playRemoteTrack(track: RemoteMusicTrack, fromPlaylist: Boolean = false) {
-        ensurePlaybackServiceRunning()
         if (!fromPlaylist) {
             activePlaylistQueue = emptyList()
             activePlaylistIndex = -1
@@ -3323,7 +3322,8 @@ class MainActivity : ComponentActivity() {
             return
         }
         releasePlayer()
-        if (!requestAudioFocus()) { status = "Impossibile ottenere il controllo audio."; return }
+        ensurePlaybackServiceRunning()
+        if (!requestAudioFocus()) { stopPlaybackService(); status = "Impossibile ottenere il controllo audio."; return }
         val cached = remoteCacheFile(track)
         remoteReconnectInProgress = false
         if (cached.exists() && cached.length() == track.size && track.size > 0L) {
@@ -3681,10 +3681,23 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
-            player.setOnErrorListener { _, what, extra ->
-                WristPipeDiagnosticLog.append(this, "MEDIAPLAYER_ERROR", "remote=true what=$what extra=$extra pos=$playbackPositionMs bytes=$remoteReceivedBytes")
-                status = "Errore lettore remoto ($what/$extra)."
-                releasePlayer()
+            player.setOnErrorListener { failedPlayer, what, extra ->
+                if (mediaPlayer === failedPlayer) {
+                    val resumePosition = try { failedPlayer.currentPosition.coerceAtLeast(0) } catch (_: Exception) { playbackPositionMs }
+                    WristPipeDiagnosticLog.append(this, "MEDIAPLAYER_ERROR", "remote=true what=$what extra=$extra pos=$resumePosition bytes=$remoteReceivedBytes")
+                    playbackPositionMs = resumePosition
+                    try { failedPlayer.release() } catch (_: Exception) { }
+                    mediaPlayer = null
+                    playerPrepared = false
+                    isPlaying = false
+                    if (pendingRemoteRequestId != null && progressiveAudioSource != null) {
+                        status = "Lettore in recupero. Mantengo il buffer e riprovo il collegamento…"
+                        scheduleRemoteRetry(pendingRemoteRequestId!!, "Il lettore remoto ha interrotto la lettura.")
+                    } else {
+                        status = "Errore lettore remoto ($what/$extra)."
+                        releasePlayer()
+                    }
+                }
                 true
             }
             player.prepareAsync()
