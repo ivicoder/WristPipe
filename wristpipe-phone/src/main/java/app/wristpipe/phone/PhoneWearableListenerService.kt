@@ -21,6 +21,8 @@ import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
+private const val SERVICE_BATTERY_REQUEST = "/wristpipe/status/battery/request"
+private const val SERVICE_BATTERY_RESPONSE = "/wristpipe/status/battery/response"
 private const val SERVICE_LIBRARY_REQUEST = "/wristpipe/remote/library/request"
 private const val SERVICE_LIBRARY_RESPONSE = "/wristpipe/remote/library/response"
 private const val SERVICE_PLAY_REQUEST = "/wristpipe/remote/play/request"
@@ -107,6 +109,20 @@ class PhoneWearableListenerService : WearableListenerService() {
 
     override fun onMessageReceived(event: MessageEvent) {
         when (event.path) {
+            SERVICE_BATTERY_REQUEST -> {
+                val battery = registerReceiver(
+                    null,
+                    android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED)
+                )
+                val level = battery?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) ?: -1
+                val scale = battery?.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, -1) ?: -1
+                val percent = if (level >= 0 && scale > 0) (level * 100 / scale).coerceIn(0, 100) else -1
+                val response = JSONObject().put("level", percent)
+                Wearable.getMessageClient(this).sendMessage(
+                    event.sourceNodeId, SERVICE_BATTERY_RESPONSE,
+                    response.toString().toByteArray(Charsets.UTF_8)
+                )
+            }
             SERVICE_LIBRARY_REQUEST -> {
                 val nodeId = event.sourceNodeId
                 transferExecutor.execute { sendRemoteLibrary(nodeId) }
