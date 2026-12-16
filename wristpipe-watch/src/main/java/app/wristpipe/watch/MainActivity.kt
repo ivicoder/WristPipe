@@ -621,6 +621,8 @@ class MainActivity : ComponentActivity() {
     private var editingPlaylistId by mutableStateOf<String?>(null)
     private var playlistParentPage by mutableStateOf(4)
     private var cacheParentPage by mutableStateOf(5)
+    private var mainTabsParentPage by mutableStateOf(1)
+    private var savedPlaylistsParentPage by mutableStateOf(4)
     private var pendingPlaylistDeleteId by mutableStateOf<String?>(null)
     private var expandedPlaylistId by mutableStateOf<String?>(null)
     private var draggingPlaylistTrackIndex by mutableStateOf<Int?>(null)
@@ -821,15 +823,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    // Navigazione gerarchica: ogni schermata ha un solo genitore stabile.
-    // Reader (1) e Playlist (4) sono schede sorelle raggiungibili dai due indicatori.
+    // Le schede principali ricordano se sono state aperte dal lettore o dal menu.
     private fun parentPage(page: Int): Int = when (page) {
-        1, 2, 3, 4, 5 -> 0
+        2, 3, 4, 5, 8 -> mainTabsParentPage
         6, 7 -> 9
-        8 -> 0
         9 -> 12
         10 -> cacheParentPage
-        11 -> 4
+        11 -> savedPlaylistsParentPage
         12 -> playlistParentPage
         13 -> 2
         else -> 0
@@ -839,8 +839,28 @@ class MainActivity : ComponentActivity() {
         if (currentPage != page) currentPage = page
     }
 
+    private fun openMainTab(page: Int) {
+        mainTabsParentPage = currentPage
+        navigateTo(page)
+    }
+
+    private fun openSavedPlaylists() {
+        savedPlaylistsParentPage = currentPage
+        navigateTo(11)
+    }
+
+    private fun openCache() {
+        cacheParentPage = currentPage
+        refreshTemporaryCacheInfo()
+        navigateTo(10)
+    }
+
     private fun goBack() {
-        if (currentPage != 0) currentPage = parentPage(currentPage)
+        when (currentPage) {
+            0 -> navigateTo(1) // Dal menu, Indietro torna al lettore.
+            1 -> finish()      // Dal lettore, Indietro esce dall'app.
+            else -> navigateTo(parentPage(currentPage))
+        }
     }
 
     private val mediaAudioAttributes = AudioAttributes.Builder()
@@ -941,7 +961,7 @@ class MainActivity : ComponentActivity() {
                 // tutte le card del menu solo perché sono state create nuove lambda.
                 val menuOnOpenReader = remember(this@MainActivity) { { navigateTo(1) } }
                 val menuOnResetPlayer = remember(this@MainActivity) { { resetPlayerFromMenu() } }
-                val menuOnOpenWatchLibrary = remember(this@MainActivity) { { refreshLibrary(); navigateTo(2) } }
+                val menuOnOpenWatchLibrary = remember(this@MainActivity) { { refreshLibrary(); openMainTab(2) } }
                 val menuOnPlayAllWatch = remember(this@MainActivity) {
                     {
                         refreshLibrary()
@@ -958,19 +978,19 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
-                val menuOnOpenPhoneLibrary = remember(this@MainActivity) { { navigateTo(3) } }
+                val menuOnOpenPhoneLibrary = remember(this@MainActivity) { { openMainTab(3) } }
                 val menuOnPlayAllPhone = remember(this@MainActivity) {
                     { playAllPhoneAfterLibrary = true; requestRemoteLibrary() }
                 }
                 val menuOnOpenPlaylists = remember(this@MainActivity) {
-                    { refreshLibrary(); requestRemoteLibrary(); navigateTo(11) }
+                    { refreshLibrary(); requestRemoteLibrary(); openSavedPlaylists() }
                 }
                 val menuOnCreatePlaylist = remember(this@MainActivity) {
                     {
                         clearPlaylistSelection()
                         playlistNameInput = ""
                         editingPlaylistId = null
-                        playlistParentPage = 4
+                        playlistParentPage = currentPage
                         playlistShuffle = false
                         playlistStatus = "Seleziona brani dalle due librerie."
                         refreshLibrary()
@@ -979,7 +999,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 val menuOnOpenMore = remember(this@MainActivity) {
-                    { navigateTo(5); refreshTemporaryCacheInfo() }
+                    { openMainTab(5); refreshTemporaryCacheInfo() }
                 }
                 val listRotaryBehavior = RotaryScrollableDefaults.behavior(
                     scrollableState = wearListState
@@ -1005,7 +1025,7 @@ class MainActivity : ComponentActivity() {
                                 navigateTo(10)
                             }
                         }
-                        BackHandler(enabled = currentPage != 0) {
+                        BackHandler(enabled = true) {
                             goBack()
                         }
                 LaunchedEffect(currentPage) {
@@ -1195,9 +1215,7 @@ class MainActivity : ComponentActivity() {
                                                 (isPlaying && isBuffering)
                                         Row(
                                             modifier = Modifier.clip(CircleShape).clickable {
-                                                cacheParentPage = 1
-                                                refreshTemporaryCacheInfo()
-                                                navigateTo(10)
+                                                openCache()
                                             }.padding(horizontal = 7.dp, vertical = 2.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.Center
@@ -1231,7 +1249,7 @@ class MainActivity : ComponentActivity() {
                                             Modifier.weight(1f).fillMaxHeight()
                                                 .clickable {
                                                     requestRemoteLibrary(showStatus = false)
-                                                    navigateTo(3)
+                                                    openMainTab(3)
                                                 },
                                             contentAlignment = Alignment.Center
                                         ) {
@@ -1268,7 +1286,7 @@ class MainActivity : ComponentActivity() {
                                         Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
                                             Box(
                                                 Modifier.size(30.dp).clip(CircleShape).background(Color(0x553B6E9D))
-                                                    .clickable { refreshLibrary(); requestRemoteLibrary(); navigateTo(4) },
+                                                    .clickable { refreshLibrary(); requestRemoteLibrary(); openMainTab(4) },
                                                 contentAlignment = Alignment.Center
                                             ) {
                                                 WearOutlineIcon("list-music", Color(0xFF72E5FF), Modifier.size(17.dp))
@@ -1278,7 +1296,7 @@ class MainActivity : ComponentActivity() {
                                             Modifier.weight(1f).fillMaxHeight()
                                                 .clickable {
                                                     refreshLibrary()
-                                                    navigateTo(2)
+                                                    openMainTab(2)
                                                 },
                                             contentAlignment = Alignment.Center
                                         ) {
@@ -1443,7 +1461,7 @@ class MainActivity : ComponentActivity() {
                                 
                                 Box(Modifier
                                     .fillMaxWidth()) {
-                                    Card(onClick = { navigateTo(11) }, modifier = Modifier.fillMaxWidth()) {
+                                    Card(onClick = { openSavedPlaylists() }, modifier = Modifier.fillMaxWidth()) {
                                         Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                                             WearIconBadge("list", Color(0xFF77E2D2), Color(0x33317E79))
                                             Column(Modifier.weight(1f).padding(start = 8.dp)) {
@@ -1964,7 +1982,7 @@ class MainActivity : ComponentActivity() {
                             
                     ) {
 
-                                Card(onClick = { cacheParentPage = 5; refreshTemporaryCacheInfo(); navigateTo(10) }, modifier = Modifier.fillMaxWidth()) {
+                                Card(onClick = { openCache() }, modifier = Modifier.fillMaxWidth()) {
                                     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
                                         verticalAlignment = Alignment.CenterVertically) {
                                         WearIconBadge("clock", Color(0xFFFFCF78), Color(0x335E4B26))
@@ -1975,27 +1993,6 @@ class MainActivity : ComponentActivity() {
                                                 maxLines = 2, overflow = TextOverflow.Ellipsis)
                                         }
                                         WearOutlineIcon("chevron-right", MaterialTheme.colorScheme.primary, Modifier.size(16.dp))
-                                    }
-                                }
-                            
-                }
-}
-                            item {
-                    
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            
-                    ) {
-
-                                Card(onClick = { showClearCacheConfirmation = true }, modifier = Modifier.fillMaxWidth()) {
-                                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically) {
-                                        WearIconBadge("trash-2", Color(0xFFFF9AA8), Color(0x335D2632))
-                                        Column(Modifier.weight(1f).padding(start = 9.dp)) {
-                                            Text("SVUOTA CACHE", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                        }
-                                        WearOutlineIcon("chevron-right", MaterialTheme.colorScheme.onSurfaceVariant, Modifier.size(16.dp))
                                     }
                                 }
                             
@@ -2135,6 +2132,23 @@ class MainActivity : ComponentActivity() {
                                 
                 }
 }
+                            }
+                            item {
+                                Card(
+                                    onClick = { showClearCacheConfirmation = true },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        WearIconBadge("trash-2", Color(0xFFFF9AA8), Color(0x335D2632))
+                                        Column(Modifier.weight(1f).padding(start = 9.dp)) {
+                                            Text("SVUOTA CACHE", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                        WearOutlineIcon("chevron-right", MaterialTheme.colorScheme.onSurfaceVariant, Modifier.size(16.dp))
+                                    }
+                                }
                             }
                         }
                         9 -> LazyColumn(
@@ -2977,7 +2991,7 @@ class MainActivity : ComponentActivity() {
         playlistNameInput = ""
         playlistShuffle = false
         editingPlaylistId = null
-        currentPage = 4
+        currentPage = playlistParentPage
     }
 
     private fun moveSavedPlaylistTrack(playlistId: String, from: Int, to: Int): Boolean {
