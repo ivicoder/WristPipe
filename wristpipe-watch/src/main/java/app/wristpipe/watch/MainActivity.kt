@@ -1239,7 +1239,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                         Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
                                             Box(
-                                                Modifier.size(26.dp).clip(CircleShape)
+                                                Modifier.size(30.dp).clip(CircleShape)
                                                     .background(if (shuffleEnabled) Color(0xFF087FAE) else Color(0x553B6E9D))
                                                     .clickable { shuffleEnabled = !shuffleEnabled },
                                                 contentAlignment = Alignment.Center
@@ -1249,7 +1249,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                         Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
                                             Box(
-                                                Modifier.size(26.dp).clip(CircleShape)
+                                                Modifier.size(30.dp).clip(CircleShape)
                                                     .background(Color(0x553B6E9D))
                                                     .combinedClickable(
                                                         enabled = playerPrepared,
@@ -1267,7 +1267,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                         Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
                                             Box(
-                                                Modifier.size(26.dp).clip(CircleShape).background(Color(0x553B6E9D))
+                                                Modifier.size(30.dp).clip(CircleShape).background(Color(0x553B6E9D))
                                                     .clickable { refreshLibrary(); requestRemoteLibrary(); navigateTo(4) },
                                                 contentAlignment = Alignment.Center
                                             ) {
