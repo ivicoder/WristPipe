@@ -998,17 +998,7 @@ class MainActivity : ComponentActivity() {
                     clearBatteryRequestTimeout()
                 }
             }
-            "/wristpipe/diagnostics/watch/request" -> {
-                WristPipeDiagnosticLog.append(this, "DIAGNOSTIC_EXPORT_REQUEST_RECEIVED")
-                val payload = WristPipeDiagnosticLog.read(this).toByteArray(Charsets.UTF_8)
-                Wearable.getMessageClient(this).sendMessage(
-                    event.sourceNodeId, "/wristpipe/diagnostics/watch/response", payload
-                ).addOnSuccessListener {
-                    WristPipeDiagnosticLog.append(this, "DIAGNOSTIC_EXPORT_RESPONSE_SENT", "bytes=${payload.size}")
-                }.addOnFailureListener { error ->
-                    WristPipeDiagnosticLog.append(this, "DIAGNOSTIC_EXPORT_RESPONSE_FAILED", error.javaClass.simpleName)
-                }
-            }
+activity duplicate export handler
             PLAYLIST_SYNC_PATH -> Handler(Looper.getMainLooper()).postDelayed({ refreshSavedPlaylists() }, 250L)
             REMOTE_LIBRARY_RESPONSE -> receiveRemoteLibrary(event.data)
             REMOTE_PLAY_READY -> receiveRemotePlayReady(event.data)
