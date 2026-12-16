@@ -119,6 +119,8 @@ import kotlinx.coroutines.delay
 
 private const val PING_PATH = "/wristpipe/connection/ping"
 private const val PONG_PATH = "/wristpipe/connection/pong"
+private const val BATTERY_REQUEST_PATH = "/wristpipe/status/battery/request"
+private const val BATTERY_RESPONSE_PATH = "/wristpipe/status/battery/response"
 private const val OFFER_PATH = "/wristpipe/transfer/offer"
 private const val ACCEPT_PATH = "/wristpipe/transfer/accept"
 private const val CHANNEL_PREFIX = "/wristpipe/transfer/data/"
@@ -313,6 +315,7 @@ private fun WearOutlineIcon(name: String, tint: Color, modifier: Modifier = Modi
             "skip-back" -> { l(6f,5f,6f,19f); l(19f,6f,9f,12f); l(9f,12f,19f,18f) }
             "skip-forward" -> { l(18f,5f,18f,19f); l(5f,6f,15f,12f); l(15f,12f,5f,18f) }
             "smartphone" -> { drawRoundRect(tint,p(6f,2f),androidx.compose.ui.geometry.Size(12*k,20*k),androidx.compose.ui.geometry.CornerRadius(2*k),style=Stroke(1.8f*k)); l(10f,19f,14f,19f,1.2f) }
+            "battery" -> { drawRoundRect(tint,p(2f,6f),androidx.compose.ui.geometry.Size(18*k,12*k),androidx.compose.ui.geometry.CornerRadius(2*k),style=Stroke(1.8f*k)); drawRoundRect(tint,p(20f,9f),androidx.compose.ui.geometry.Size(2*k,6*k),androidx.compose.ui.geometry.CornerRadius(0.8f*k)); drawRoundRect(tint,p(5f,9f),androidx.compose.ui.geometry.Size(5*k,6*k),androidx.compose.ui.geometry.CornerRadius(0.8f*k)) }
             "watch" -> { drawRoundRect(tint,p(9f,1f),androidx.compose.ui.geometry.Size(6*k,22*k),androidx.compose.ui.geometry.CornerRadius(2*k),style=Stroke(1.6f*k)); drawRoundRect(tint,p(5f,5f),androidx.compose.ui.geometry.Size(14*k,14*k),androidx.compose.ui.geometry.CornerRadius(3*k),style=Stroke(1.8f*k)) }
             "music" -> { l(9f,17f,9f,5f); l(9f,5f,19f,3f); l(19f,3f,19f,15f); c(6.5f,18f,2.5f); c(16.5f,16f,2.5f) }
             "list" -> { l(9f,6f,21f,6f); l(9f,12f,21f,12f); l(9f,18f,21f,18f); c(4f,6f,0.8f); c(4f,12f,0.8f); c(4f,18f,0.8f) }
@@ -475,6 +478,46 @@ private fun WatchMenuCacheCard(onOpenCache: () -> Unit) {
 }
 
 @Composable
+private fun WatchBatteryStatusHeader(watchPercent: Int, phonePercent: Int) {
+    fun tintFor(percent: Int): Color = when {
+        percent < 0 -> MaterialTheme.colorScheme.onSurfaceVariant
+        percent <= 20 -> Color(0xFFFF7185)
+        percent <= 50 -> Color(0xFFFFCF78)
+        else -> Color(0xFF77E2D2)
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Start
+        ) {
+            WearOutlineIcon("watch", tintFor(watchPercent), Modifier.size(15.dp))
+            Spacer(Modifier.width(3.dp))
+            Text(if (watchPercent >= 0) "$watchPercent%" else "--%",
+                fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
+                color = tintFor(watchPercent), maxLines = 1)
+        }
+        Box(modifier = Modifier.size(27.dp), contentAlignment = Alignment.Center) {
+            WearOutlineIcon("battery", MaterialTheme.colorScheme.primary, Modifier.fillMaxSize())
+        }
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.End
+        ) {
+            Text(if (phonePercent >= 0) "$phonePercent%" else "--%",
+                fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
+                color = tintFor(phonePercent), maxLines = 1)
+            Spacer(Modifier.width(3.dp))
+            WearOutlineIcon("smartphone", tintFor(phonePercent), Modifier.size(15.dp))
+        }
+    }
+}
+
+@Composable
 private fun WatchHomeMenu(
     scaffoldPadding: PaddingValues,
     listState: LazyListState,
@@ -499,7 +542,14 @@ private fun WatchHomeMenu(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             item(key = "menu-header", contentType = "menu-header") {
-                WearPageTitle("WRISTPIPE", "MUSICA AL POLSO")
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(top = 7.dp, bottom = 2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text("WRISTPIPE", fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary, maxLines = 1)
+                    WatchBatteryStatusHeader(watchBatteryPercent, phoneBatteryPercent)
+                }
             }
 
             item(key = "menu-watch-library", contentType = "menu-card") {
@@ -605,6 +655,8 @@ class MainActivity : ComponentActivity() {
     private var playerInfoBuffering = false
     private var sourceWaitingForData = false
     private var phoneConnected by mutableStateOf(false)
+    private var watchBatteryPercent by mutableStateOf(-1)
+    private var phoneBatteryPercent by mutableStateOf(-1)
     private var activityResumed = false
     private var lastRemoteLibraryRequestAt = 0L
     private val connectionHandler = Handler(Looper.getMainLooper())
@@ -716,6 +768,34 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun readCurrentBatteryPercent(): Int {
+        val battery = registerReceiver(
+            null,
+            android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED)
+        ) ?: return -1
+        val level = battery.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1)
+        val scale = battery.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, -1)
+        return if (level >= 0 && scale > 0) (level * 100 / scale).coerceIn(0, 100) else -1
+    }
+
+    private fun requestPhoneBatteryStatus() {
+        phoneBatteryPercent = -1
+        Wearable.getNodeClient(this).connectedNodes
+            .addOnSuccessListener { nodes ->
+                nodes.forEach { node ->
+                    Wearable.getMessageClient(this).sendMessage(
+                        node.id, BATTERY_REQUEST_PATH, byteArrayOf(1)
+                    )
+                }
+            }
+    }
+
+    private fun refreshMenuBatteryStatus() {
+        watchBatteryPercent = readCurrentBatteryPercent()
+        phoneBatteryPercent = -1
+        if (listenerRegistered) requestPhoneBatteryStatus()
+    }
+
     private fun refreshPhoneConnection() {
         Wearable.getNodeClient(this).connectedNodes
             .addOnSuccessListener { nodes ->
@@ -773,7 +853,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun navigateTo(page: Int) {
-        if (currentPage != page) currentPage = page
+        if (currentPage != page) {
+            currentPage = page
+            if (page == 0) refreshMenuBatteryStatus()
+        }
     }
 
     private fun openMainTab(page: Int) {
@@ -821,6 +904,14 @@ class MainActivity : ComponentActivity() {
                     .addOnFailureListener { error -> status = "Errore ping: ${error.localizedMessage}" }
             }
             PONG_PATH -> status = "Connessione bidirezionale verificata con il telefono."
+            BATTERY_RESPONSE_PATH -> {
+                try {
+                    val response = JSONObject(String(event.data, Charsets.UTF_8))
+                    phoneBatteryPercent = response.optInt("level", -1).takeIf { it in 0..100 } ?: -1
+                } catch (_: Exception) {
+                    phoneBatteryPercent = -1
+                }
+            }
             PLAYLIST_SYNC_PATH -> Handler(Looper.getMainLooper()).postDelayed({ refreshSavedPlaylists() }, 250L)
             REMOTE_LIBRARY_RESPONSE -> receiveRemoteLibrary(event.data)
             REMOTE_PLAY_READY -> receiveRemotePlayReady(event.data)
@@ -1077,6 +1168,8 @@ class MainActivity : ComponentActivity() {
                             phoneTrackCount = remoteTracks.size,
                             playlistCount = savedPlaylists.size,
                             phoneConnected = phoneConnected,
+                            watchBatteryPercent = watchBatteryPercent,
+                            phoneBatteryPercent = phoneBatteryPercent,
                             onOpenWatchLibrary = menuOnOpenWatchLibrary,
                             onOpenPhoneLibrary = menuOnOpenPhoneLibrary,
                             onOpenPlaylists = menuOnOpenPlaylists,
@@ -2518,6 +2611,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         activityResumed = true
         refreshPhoneConnection()
+        if (currentPage == 0) refreshMenuBatteryStatus()
         connectionHandler.removeCallbacks(connectionMonitor)
         connectionHandler.postDelayed(connectionMonitor, 3000L)
         // Scansione libreria, playlist e cache fuori dal thread UI.
@@ -2537,6 +2631,7 @@ class MainActivity : ComponentActivity() {
             Wearable.getMessageClient(this).addListener(messageListener)
                 .addOnSuccessListener {
                     listenerRegistered = true
+                    if (activityResumed && currentPage == 0) requestPhoneBatteryStatus()
                     if (activityResumed) requestRemoteLibrary(showStatus = false, force = false)
                 }
                 .addOnFailureListener { error -> status = "Listener messaggi non disponibile: ${error.localizedMessage}" }
