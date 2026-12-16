@@ -103,9 +103,13 @@ class PhoneWearableListenerService : WearableListenerService() {
     }
 
     override fun onDestroy() {
-        transferExecutor.shutdownNow()
-        try { transferWakeLock?.let { if (it.isHeld) it.release() } } catch (_: Exception) { }
-        transferWakeLock = null
+        // Do not interrupt an active foreground transfer during listener teardown.
+        transferExecutor.shutdown()
+        if (activeRequests.isEmpty()) {
+            try { transferWakeLock?.let { if (it.isHeld) it.release() } } catch (_: Exception) { }
+            transferWakeLock = null
+        }
+        WristPipeDiagnosticLog.append(this, "PHONE_SERVICE_DESTROY", "active=" + activeRequests.size)
         super.onDestroy()
     }
 
@@ -144,6 +148,7 @@ class PhoneWearableListenerService : WearableListenerService() {
             SERVICE_PLAY_REQUEST -> {
                 val nodeId = event.sourceNodeId
                 val payload = event.data.copyOf()
+                beginForegroundTransfer("brano audio")
                 transferExecutor.execute { sendRemoteTrack(nodeId, payload) }
             }
             SERVICE_PLAYLIST_SYNC -> savePlaylists(event.data, event.sourceNodeId)
@@ -152,6 +157,7 @@ class PhoneWearableListenerService : WearableListenerService() {
             SERVICE_ACCEPT -> {
                 val nodeId = event.sourceNodeId
                 val payload = event.data.copyOf()
+                beginForegroundTransfer("file audio")
                 transferExecutor.execute { sendOfflineTransfer(nodeId, payload) }
             }
             else -> super.onMessageReceived(event)
@@ -366,8 +372,10 @@ class PhoneWearableListenerService : WearableListenerService() {
         val offset = request.optLong("offset", 0L).coerceAtLeast(0L)
         if (documentId.isBlank() || requestId.isBlank()) return
         val requestKey = requestId
-        if (!activeRequests.add(requestKey)) return
-        beginForegroundTransfer(request.optString("name", "brano audio"))
+        if (!activeRequests.add(requestKey)) {
+            WristPipeDiagnosticLog.append(this, "AUDIO_SEND_DUPLICATE_IGNORED", "request=" + requestId + " node=" + nodeId)
+            return
+        }
         WristPipeDiagnosticLog.append(this, "AUDIO_SEND_BEGIN",
             "request=$requestId node=$nodeId offset=$offset")
         var channel: com.google.android.gms.wearable.ChannelClient.Channel? = null
