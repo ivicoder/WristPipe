@@ -1256,20 +1256,30 @@ class MainActivity : ComponentActivity() {
                                         ) {
                                             WearOutlineIcon("smartphone", Color(0xFF72DFFF), Modifier.size(14.dp))
                                         }
-                                        Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                                        Box(
+                                            Modifier.weight(1f).fillMaxHeight(),
+                                            contentAlignment = Alignment.Center
+                                        ) {
                                             Box(
-                                                Modifier.size(40.dp).clip(CircleShape)
-                                                    .background(if (shuffleEnabled) Color(0xFF087FAE) else Color(0x553B6E9D))
+                                                Modifier.size(40.dp)
                                                     .clickable { shuffleEnabled = !shuffleEnabled },
                                                 contentAlignment = Alignment.Center
                                             ) {
-                                                WearOutlineIcon("shuffle", if (shuffleEnabled) Color(0xFF72F0FF) else Color(0xFFB8D7EA), Modifier.size(17.dp))
+                                                Box(
+                                                    Modifier.size(30.dp).clip(CircleShape)
+                                                        .background(if (shuffleEnabled) Color(0xFF087FAE) else Color(0x553B6E9D)),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    WearOutlineIcon("shuffle", if (shuffleEnabled) Color(0xFF72F0FF) else Color(0xFFB8D7EA), Modifier.size(17.dp))
+                                                }
                                             }
                                         }
-                                        Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                                        Box(
+                                            Modifier.weight(1f).fillMaxHeight(),
+                                            contentAlignment = Alignment.Center
+                                        ) {
                                             Box(
-                                                Modifier.size(40.dp).clip(CircleShape)
-                                                    .background(Color(0x553B6E9D))
+                                                Modifier.size(40.dp)
                                                     .combinedClickable(
                                                         enabled = playerPrepared,
                                                         onClick = { restartCurrentTrack() },
@@ -1277,20 +1287,35 @@ class MainActivity : ComponentActivity() {
                                                     ),
                                                 contentAlignment = Alignment.Center
                                             ) {
-                                                WearOutlineIcon(
-                                                    "rotate-ccw",
-                                                    if (playerPrepared) Color(0xFFB8D7EA) else Color(0x557A8FA3),
-                                                    Modifier.size(17.dp)
-                                                )
+                                                Box(
+                                                    Modifier.size(30.dp).clip(CircleShape)
+                                                        .background(Color(0x553B6E9D)),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    WearOutlineIcon(
+                                                        "rotate-ccw",
+                                                        if (playerPrepared) Color(0xFFB8D7EA) else Color(0x557A8FA3),
+                                                        Modifier.size(17.dp)
+                                                    )
+                                                }
                                             }
                                         }
-                                        Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                                        Box(
+                                            Modifier.weight(1f).fillMaxHeight(),
+                                            contentAlignment = Alignment.Center
+                                        ) {
                                             Box(
-                                                Modifier.size(40.dp).clip(CircleShape).background(Color(0x553B6E9D))
+                                                Modifier.size(40.dp)
                                                     .clickable { openMainTab(4); refreshLibraryAsync(); requestRemoteLibrary() },
                                                 contentAlignment = Alignment.Center
                                             ) {
-                                                WearOutlineIcon("list-music", Color(0xFF72E5FF), Modifier.size(17.dp))
+                                                Box(
+                                                    Modifier.size(30.dp).clip(CircleShape)
+                                                        .background(Color(0x553B6E9D)),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    WearOutlineIcon("list-music", Color(0xFF72E5FF), Modifier.size(17.dp))
+                                                }
                                             }
                                         }
                                         Box(
