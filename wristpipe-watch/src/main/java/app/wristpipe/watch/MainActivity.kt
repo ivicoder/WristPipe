@@ -6,7 +6,6 @@ import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.MediaDataSource
 import android.media.MediaMetadataRetriever
-import android.graphics.BitmapFactory
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -23,7 +22,6 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -49,7 +47,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.animation.core.LinearEasing
@@ -60,12 +57,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -121,7 +115,7 @@ private const val PING_PATH = "/wristpipe/connection/ping"
 private const val PONG_PATH = "/wristpipe/connection/pong"
 private const val BATTERY_REQUEST_PATH = "/wristpipe/status/battery/request"
 private const val BATTERY_RESPONSE_PATH = "/wristpipe/status/battery/response"
-private const val PHONE_BATTERY_CACHE_TTL_MS = 30_000L
+private const val PHONE_BATTERY_RESPONSE_TIMEOUT_MS = 6_000L
 private const val OFFER_PATH = "/wristpipe/transfer/offer"
 private const val ACCEPT_PATH = "/wristpipe/transfer/accept"
 private const val CHANNEL_PREFIX = "/wristpipe/transfer/data/"
@@ -293,7 +287,7 @@ private fun WearOutlineIcon(name: String, tint: Color, modifier: Modifier = Modi
             label = "wristpipe-icon-rotation"
         )
     } else null
-    Canvas(modifier.graphicsLayer { rotationZ = rotation?.value ?: 0f }) {
+    Canvas(modifier.then(if (rotation != null) Modifier.graphicsLayer { rotationZ = rotation.value } else Modifier)) {
         val k = size.minDimension / 24f
         fun p(x: Float, y: Float) = androidx.compose.ui.geometry.Offset(x*k, y*k)
         fun l(x: Float, y: Float, xx: Float, yy: Float, w: Float = 1.8f) =
@@ -567,10 +561,11 @@ private fun WatchHomeMenu(
                     modifier = Modifier.fillMaxWidth().padding(top = 7.dp, bottom = 2.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    WearOutlineIcon(
-                        "settings",
-                        MaterialTheme.colorScheme.primary,
-                        Modifier.size(20.dp)
+                    Text(
+                        "MENU",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
                     )
                     WatchBatteryStatusHeader(watchBatteryPercent, phoneBatteryPercent)
                 }
@@ -681,7 +676,9 @@ class MainActivity : ComponentActivity() {
     private var phoneConnected by mutableStateOf(false)
     private var watchBatteryPercent by mutableStateOf(-1)
     private var phoneBatteryPercent by mutableStateOf(-1)
-    private var lastPhoneBatteryUpdateAt = 0L
+    private var batteryRequestInFlight = false
+    private var batteryRequestAttempts = 0
+    private var batteryRequestTimeout: Runnable? = null
     private var activityResumed = false
     private var lastRemoteLibraryRequestAt = 0L
     private val connectionHandler = Handler(Looper.getMainLooper())
@@ -699,7 +696,6 @@ class MainActivity : ComponentActivity() {
     private var playbackProgressFraction by mutableStateOf(0f)
     private var artistName by mutableStateOf<String?>(null)
     private var albumName by mutableStateOf<String?>(null)
-    private var albumArt by mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null)
     private var listenerRegistered = false
     private var channelCallbackRegistered = false
     private var focusHeld = false
@@ -803,22 +799,53 @@ class MainActivity : ComponentActivity() {
         return if (level >= 0 && scale > 0) (level * 100 / scale).coerceIn(0, 100) else -1
     }
 
+    private fun clearBatteryRequestTimeout() {
+        batteryRequestTimeout?.let { Handler(Looper.getMainLooper()).removeCallbacks(it) }
+        batteryRequestTimeout = null
+    }
+
     private fun requestPhoneBatteryStatus() {
+        if (!listenerRegistered || batteryRequestInFlight || batteryRequestAttempts >= 2) return
+        batteryRequestInFlight = true
+        batteryRequestAttempts++
         Wearable.getNodeClient(this).connectedNodes
             .addOnSuccessListener { nodes ->
+                if (nodes.isEmpty()) {
+                    batteryRequestInFlight = false
+                    return@addOnSuccessListener
+                }
                 nodes.forEach { node ->
                     Wearable.getMessageClient(this).sendMessage(
                         node.id, BATTERY_REQUEST_PATH, byteArrayOf(1)
-                    )
+                    ).addOnFailureListener {
+                        if (batteryRequestAttempts < 2 && currentPage == 0) {
+                            batteryRequestInFlight = false
+                            requestPhoneBatteryStatus()
+                        }
+                    }
                 }
+                clearBatteryRequestTimeout()
+                val timeout = Runnable {
+                    batteryRequestTimeout = null
+                    batteryRequestInFlight = false
+                    if (currentPage == 0 && activityResumed && batteryRequestAttempts < 2) {
+                        requestPhoneBatteryStatus()
+                    }
+                }
+                batteryRequestTimeout = timeout
+                Handler(Looper.getMainLooper()).postDelayed(timeout, PHONE_BATTERY_RESPONSE_TIMEOUT_MS)
+            }
+            .addOnFailureListener {
+                batteryRequestInFlight = false
             }
     }
 
     private fun refreshMenuBatteryStatus() {
         watchBatteryPercent = readCurrentBatteryPercent()
-        val cacheIsFresh = lastPhoneBatteryUpdateAt > 0L &&
-            SystemClock.elapsedRealtime() - lastPhoneBatteryUpdateAt < PHONE_BATTERY_CACHE_TTL_MS
-        if (!cacheIsFresh && listenerRegistered) requestPhoneBatteryStatus()
+        batteryRequestAttempts = 0
+        batteryRequestInFlight = false
+        clearBatteryRequestTimeout()
+        requestPhoneBatteryStatus()
     }
 
     private fun refreshPhoneConnection() {
@@ -933,10 +960,13 @@ class MainActivity : ComponentActivity() {
                 try {
                     val response = JSONObject(String(event.data, Charsets.UTF_8))
                     phoneBatteryPercent = response.optInt("level", -1).takeIf { it in 0..100 } ?: -1
-                    lastPhoneBatteryUpdateAt = SystemClock.elapsedRealtime()
+                    batteryRequestInFlight = false
+                    batteryRequestAttempts = 0
+                    clearBatteryRequestTimeout()
                 } catch (_: Exception) {
                     phoneBatteryPercent = -1
-                    lastPhoneBatteryUpdateAt = 0L
+                    batteryRequestInFlight = false
+                    clearBatteryRequestTimeout()
                 }
             }
             PLAYLIST_SYNC_PATH -> Handler(Looper.getMainLooper()).postDelayed({ refreshSavedPlaylists() }, 250L)
@@ -1214,18 +1244,7 @@ class MainActivity : ComponentActivity() {
                                 }
                                 .focusable()
 ) {
-                            albumArt?.let { art ->
-                                Image(
-                                    bitmap = art,
-                                    contentDescription = null,
-                                    modifier = Modifier.fillMaxSize().blur(8.dp)
-                                        .graphicsLayer { alpha = 0.42f; scaleX = 1.28f; scaleY = 1.28f },
-                                    contentScale = ContentScale.Crop
-                                )
-                            }
-                            Box(Modifier.fillMaxSize().background(
-                                Brush.verticalGradient(listOf(Color(0xB8070B16), Color(0xD9070B16), Color(0xF2070B16)))
-                            ))
+                            Box(Modifier.fillMaxSize().background(Color.Black))
                             BoxWithConstraints(Modifier.fillMaxSize()) {
                                 val compactPlayer = maxHeight < 250.dp
                                 val playbackProgress = playbackProgressFraction
@@ -3669,12 +3688,10 @@ class MainActivity : ComponentActivity() {
         val requestId = ++metadataLoadSequence
         artistName = null
         albumName = null
-        albumArt = null
         backgroundExecutor.execute {
             var retriever: MediaMetadataRetriever? = null
             var loadedArtist: String? = null
             var loadedAlbum: String? = null
-            var loadedArt: androidx.compose.ui.graphics.ImageBitmap? = null
             try {
                 retriever = MediaMetadataRetriever()
                 retriever.setDataSource(track.file.absolutePath)
@@ -3682,22 +3699,9 @@ class MainActivity : ComponentActivity() {
                     ?.takeIf { it.isNotBlank() }
                 loadedAlbum = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)
                     ?.takeIf { it.isNotBlank() }
-                val bytes = retriever.embeddedPicture
-                if (bytes != null && bytes.isNotEmpty()) {
-                    // Decodifica ridotta: una copertina da 512 px è sufficiente per il
-                    // riquadro del Watch e limita RAM e tempo di rendering.
-                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-                    var sampleSize = 1
-                    val largestDimension = maxOf(bounds.outWidth, bounds.outHeight)
-                    while (largestDimension > 0 && largestDimension / sampleSize > 512) sampleSize *= 2
-                    val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
-                    loadedArt = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.asImageBitmap()
-                }
             } catch (_: Exception) {
                 loadedArtist = null
                 loadedAlbum = null
-                loadedArt = null
             } finally {
                 try { retriever?.release() } catch (_: Exception) { }
             }
@@ -3707,7 +3711,6 @@ class MainActivity : ComponentActivity() {
                     !isFinishing && !isDestroyed) {
                     artistName = loadedArtist
                     albumName = loadedAlbum
-                    albumArt = loadedArt
                 }
             }
         }
@@ -3926,7 +3929,6 @@ class MainActivity : ComponentActivity() {
         playingName = track.name
         artistName = null
         albumName = null
-        albumArt = null
         loadTrackMetadata(track)
         playerPrepared = false
         isPlaying = false
