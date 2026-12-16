@@ -827,22 +827,46 @@ class MainActivity : ComponentActivity() {
                     diagnosticExportLauncher.launch("wristpipe-diagnostics.txt")
                     return@addOnSuccessListener
                 }
-                nodes.forEach { node ->
-                    Wearable.getMessageClient(this).sendMessage(
-                        node.id, "/wristpipe/diagnostics/watch/request", byteArrayOf(1)
-                    ).addOnSuccessListener {
-                        WristPipeDiagnosticLog.append(this, "DIAGNOSTIC_REQUEST_SENT", "node=${node.id}")
-                    }.addOnFailureListener { error ->
-                        WristPipeDiagnosticLog.append(this, "DIAGNOSTIC_REQUEST_FAILED", "error=${error.javaClass.simpleName}")
+
+                val handler = Handler(Looper.getMainLooper())
+                var retryCount = 0
+                fun sendWatchDiagnosticRequest() {
+                    nodes.forEach { node ->
+                        Wearable.getMessageClient(this).sendMessage(
+                            node.id, "/wristpipe/diagnostics/watch/request", byteArrayOf(1)
+                        ).addOnSuccessListener {
+                            WristPipeDiagnosticLog.append(this, "DIAGNOSTIC_REQUEST_SENT",
+                                "node=${node.id} attempt=${retryCount + 1}")
+                        }.addOnFailureListener { error ->
+                            WristPipeDiagnosticLog.append(this, "DIAGNOSTIC_REQUEST_FAILED",
+                                "node=${node.id} attempt=${retryCount + 1} error=${error.javaClass.simpleName}")
+                        }
                     }
                 }
-                Handler(Looper.getMainLooper()).postDelayed({
-                    val watchLog = getSharedPreferences("wristpipe_diagnostics", MODE_PRIVATE)
-                        .getString("watch_log", null)
-                    pendingDiagnosticExport = "=== PHONE ===\n" + WristPipeDiagnosticLog.read(this) +
-                        "\n=== WATCH ===\n" + (watchLog ?: "Nessuna risposta dal Watch. Apri WristPipe sul Watch e riprova.\n")
-                    diagnosticExportLauncher.launch("wristpipe-diagnostics.txt")
-                }, 2500L)
+
+                val finishExport = object : Runnable {
+                    override fun run() {
+                        val watchLog = getSharedPreferences("wristpipe_diagnostics", MODE_PRIVATE)
+                            .getString("watch_log", null)
+                        if (watchLog.isNullOrBlank() && retryCount == 0) {
+                            retryCount = 1
+                            WristPipeDiagnosticLog.append(this@MainActivity, "DIAGNOSTIC_RETRY",
+                                "reason=no_watch_response")
+                            sendWatchDiagnosticRequest()
+                            handler.postDelayed(this, 12000L)
+                            return
+                        }
+                        WristPipeDiagnosticLog.append(this@MainActivity, "DIAGNOSTIC_EXPORT_FINISHED",
+                            "watchReceived=${!watchLog.isNullOrBlank()} retries=$retryCount")
+                        pendingDiagnosticExport = "=== PHONE ===\n" + WristPipeDiagnosticLog.read(this@MainActivity) +
+                            "\n=== WATCH ===\n" + (watchLog ?: "Nessuna risposta dal Watch dopo due tentativi. Verifica che WristPipe sia installato e che l'orologio sia collegato.\n")
+                        diagnosticExportLauncher.launch("wristpipe-diagnostics.txt")
+                    }
+                }
+
+                sendWatchDiagnosticRequest()
+                // I log del Watch possono richiedere diversi secondi per essere letti e inviati.
+                handler.postDelayed(finishExport, 12000L)
             }
             .addOnFailureListener { error ->
                 WristPipeDiagnosticLog.append(this, "DIAGNOSTIC_NODE_LOOKUP_FAILED", error.javaClass.simpleName)
