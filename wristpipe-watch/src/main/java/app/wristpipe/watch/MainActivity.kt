@@ -125,6 +125,7 @@ import java.io.BufferedOutputStream
 import java.security.MessageDigest
 import java.util.concurrent.Executors
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
@@ -3654,24 +3655,28 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        LaunchedEffect(
-            pagerState.settledPage, playerPrepared, isPlaying,
-            activityResumed, playingName, remotePlayingName
-        ) {
-            val activePlayer = mediaPlayer
-            if (pagerState.settledPage == 0 && activityResumed &&
-                playerPrepared && isPlaying && activePlayer != null
-            ) {
-                while (pagerState.settledPage == 0 && activityResumed &&
-                    playerPrepared && isPlaying && mediaPlayer === activePlayer
-                ) {
-                    updatePlaybackProgress(activePlayer)
-                    delay(250)
+        // Gli stati del playback vengono osservati nel flusso, non nelle chiavi di
+        // LaunchedEffect: il Pager non deve ricomporsi ad ogni aggiornamento del progresso.
+        LaunchedEffect(pagerState) {
+            snapshotFlow {
+                Triple(
+                    pagerState.settledPage == 0 && activityResumed && playerPrepared && isPlaying,
+                    mediaPlayer,
+                    playerPrepared
+                )
+            }.collectLatest { (shouldPoll, activePlayer, prepared) ->
+                if (shouldPoll && activePlayer != null) {
+                    while (pagerState.settledPage == 0 && activityResumed &&
+                        playerPrepared && isPlaying && mediaPlayer === activePlayer
+                    ) {
+                        updatePlaybackProgress(activePlayer)
+                        delay(250)
+                    }
+                } else if (!prepared) {
+                    playbackPositionMs = 0
+                    playbackDurationMs = 0
+                    playbackProgressFraction = 0f
                 }
-            } else if (!playerPrepared) {
-                playbackPositionMs = 0
-                playbackDurationMs = 0
-                playbackProgressFraction = 0f
             }
         }
 
