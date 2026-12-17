@@ -1121,6 +1121,20 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+        if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN ||
+            event.actionMasked == android.view.MotionEvent.ACTION_UP) {
+            val action = if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) "DOWN" else "UP"
+            val eventAgeMs = (SystemClock.uptimeMillis() - event.eventTime).coerceAtLeast(0L)
+            WristPipeDiagnosticLog.append(
+                this,
+                "TOUCH_DISPATCH",
+                "action=$action page=$currentPage eventAgeMs=$eventAgeMs x=${event.x.toInt()} y=${event.y.toInt()}"
+            )
+        }
+        return super.dispatchTouchEvent(event)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         logAndRequestNotificationPermission()
@@ -1218,18 +1232,15 @@ class MainActivity : ComponentActivity() {
                 }
                 AppScaffold {
                     BackHandler(enabled = currentPage != 1) { goBack() }
-                    // Il player Pager resta montato anche quando una scheda secondaria
-                    // lo copre: il rientro non deve ricreare l'intera gerarchia touch.
-                    Box(Modifier.fillMaxSize()) {
+                    if (currentPage == 1) {
                         PlayerPagerScreen(
-                            isActive = currentPage == 1,
                             menuListState = wearListStates[0],
                             onOpenWatchLibrary = menuOnOpenWatchLibrary,
                             onOpenPhoneLibrary = menuOnOpenPhoneLibrary,
                             onOpenPlaylists = menuOnOpenPlaylists,
                             onOpenCache = menuOnOpenCache
                         )
-                        if (currentPage != 1) {
+                    } else {
                         val wearListState = wearListStates[currentPage.coerceIn(wearListStates.indices)]
                         val listRotaryBehavior = RotaryScrollableDefaults.behavior(
                             scrollableState = wearListState
@@ -2480,7 +2491,6 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     }
-                    }
                 }
             }
         }
@@ -3607,7 +3617,6 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun PlayerPagerScreen(
-        isActive: Boolean,
         menuListState: LazyListState,
         onOpenWatchLibrary: () -> Unit,
         onOpenPhoneLibrary: () -> Unit,
@@ -3617,7 +3626,11 @@ class MainActivity : ComponentActivity() {
         val pagerState = rememberPagerState(pageCount = { 2 })
         val playerMenuScope = rememberCoroutineScope()
         val menuRotaryBehavior = RotaryScrollableDefaults.behavior(scrollableState = menuListState)
-        BackHandler(enabled = isActive) {
+        var lastSettledPage by remember(pagerState) {
+            mutableIntStateOf(pagerState.settledPage)
+        }
+
+        BackHandler(enabled = true) {
             if (pagerState.currentPage == 1) {
                 playerMenuScope.launch { pagerState.animateScrollToPage(0) }
             } else {
@@ -3625,56 +3638,46 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        LaunchedEffect(pagerState, isActive) {
-            if (!isActive) {
-                menuVisible = false
-                WristPipeDiagnosticLog.append(
-                    this@MainActivity, "PLAYER_TAB_INACTIVE",
-                    "pagerPage=${pagerState.settledPage} currentPage=$currentPage"
-                )
-                return@LaunchedEffect
+        LaunchedEffect(pagerState) {
+            menuVisible = pagerState.settledPage == 1
+            if (pagerState.settledPage == 1) {
+                listRotaryFocusRequester.requestFocus()
+            } else {
+                rotaryFocusRequester.requestFocus()
             }
-
-            WristPipeDiagnosticLog.append(
-                this@MainActivity, "PLAYER_TAB_ACTIVE",
-                "pagerPage=${pagerState.settledPage} currentPage=$currentPage"
-            )
             snapshotFlow { pagerState.settledPage }.collect { settledPage ->
-                val menuWasVisible = menuVisible
                 menuVisible = settledPage == 1
-                if (settledPage == 1 && !menuWasVisible && activityResumed && listenerRegistered) {
-                    refreshMenuBatteryStatus()
+                if (settledPage != lastSettledPage) {
+                    lastSettledPage = settledPage
+                    if (settledPage == 1 && activityResumed && listenerRegistered) {
+                        refreshMenuBatteryStatus()
+                    }
+                    WristPipeDiagnosticLog.append(
+                        this@MainActivity,
+                        "PLAYER_PAGER_SETTLED",
+                        "page=$settledPage currentPage=$currentPage offset=${pagerState.currentPageOffsetFraction}"
+                    )
                 }
-
-                WristPipeDiagnosticLog.append(
-                    this@MainActivity,
-                    "PLAYER_PAGER_SETTLED",
-                    "page=$settledPage currentPage=$currentPage offset=${pagerState.currentPageOffsetFraction}"
-                )
-                val focusGranted = if (settledPage == 1) {
+                if (settledPage == 1) {
                     listRotaryFocusRequester.requestFocus()
                 } else {
                     rotaryFocusRequester.requestFocus()
                 }
-                WristPipeDiagnosticLog.append(
-                    this@MainActivity, "PLAYER_FOCUS_RESTORED",
-                    "target=${if (settledPage == 1) "menu" else "player"} granted=$focusGranted active=$isActive"
-                )
             }
         }
 
         // Gli stati del playback vengono osservati nel flusso, non nelle chiavi di
         // LaunchedEffect: il Pager non deve ricomporsi ad ogni aggiornamento del progresso.
-        LaunchedEffect(pagerState, isActive) {
+        LaunchedEffect(pagerState) {
             snapshotFlow {
                 Triple(
-                    isActive && pagerState.settledPage == 0 && activityResumed && playerPrepared && isPlaying,
+                    pagerState.settledPage == 0 && activityResumed && playerPrepared && isPlaying,
                     mediaPlayer,
                     playerPrepared
                 )
             }.collectLatest { (shouldPoll, activePlayer, prepared) ->
                 if (shouldPoll && activePlayer != null) {
-                    while (isActive && pagerState.settledPage == 0 && activityResumed &&
+                    while (pagerState.settledPage == 0 && activityResumed &&
                         playerPrepared && isPlaying && mediaPlayer === activePlayer
                     ) {
                         updatePlaybackProgress(activePlayer)
@@ -3690,18 +3693,29 @@ class MainActivity : ComponentActivity() {
 
         HorizontalPager(
             state = pagerState,
-            modifier = Modifier.fillMaxSize().then(
-                if (isActive) Modifier else Modifier.pointerInput(isActive) {
-                    awaitPointerEventScope {
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            event.changes.forEach { it.consume() }
+            modifier = Modifier.fillMaxSize().pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                        event.changes.forEach { change ->
+                            if (!change.previousPressed && change.pressed) {
+                                val eventAgeMs = (SystemClock.uptimeMillis() - change.uptimeMillis).coerceAtLeast(0L)
+                                WristPipeDiagnosticLog.append(
+                                    this@MainActivity, "PLAYER_POINTER_DOWN",
+                                    "page=${pagerState.settledPage} currentPage=$currentPage eventAgeMs=$eventAgeMs x=${change.position.x.toInt()} y=${change.position.y.toInt()}"
+                                )
+                            } else if (change.previousPressed && !change.pressed) {
+                                val eventAgeMs = (SystemClock.uptimeMillis() - change.uptimeMillis).coerceAtLeast(0L)
+                                WristPipeDiagnosticLog.append(
+                                    this@MainActivity, "PLAYER_POINTER_UP",
+                                    "page=${pagerState.settledPage} currentPage=$currentPage eventAgeMs=$eventAgeMs x=${change.position.x.toInt()} y=${change.position.y.toInt()}"
+                                )
+                            }
                         }
                     }
                 }
-            ),
+            },
             beyondViewportPageCount = 1,
-            userScrollEnabled = isActive,
             flingBehavior = PagerScaffoldDefaults.snapWithSpringFlingBehavior(state = pagerState),
             rotaryScrollableBehavior = null
         ) { pagerPage ->
@@ -3713,6 +3727,7 @@ class MainActivity : ComponentActivity() {
                 ) { scaffoldPadding ->
                     Box(
                         Modifier.fillMaxSize()
+                            .requestFocusOnHierarchyActive()
                             .rotaryScrollable(
                                 behavior = menuRotaryBehavior,
                                 focusRequester = listRotaryFocusRequester
@@ -3787,82 +3802,70 @@ class MainActivity : ComponentActivity() {
                                                                         val showBufferingWave =
                                                                             (remoteTransferPending && (isPlaying || !playerPrepared)) ||
                                                                                 (isPlaying && isBuffering)
-                                                                        // Barra di stato: Phone, indicatore Play/progresso e Watch
-                                                                        // condividono la stessa riga, senza spostare l'intestazione.
                                                                         Row(
-                                                                            modifier = Modifier.fillMaxWidth().height(30.dp),
-                                                                            verticalAlignment = Alignment.CenterVertically
+                                                                            modifier = Modifier.clip(CircleShape).clickable {
+                                                                                openCache()
+                                                                            }.padding(horizontal = 7.dp, vertical = 1.dp),
+                                                                            verticalAlignment = Alignment.CenterVertically,
+                                                                            horizontalArrangement = Arrangement.Center
                                                                         ) {
-                                                                            Box(
-                                                                                Modifier.weight(1f).fillMaxHeight().clickable {
-                                                                                    val clickStartedAt = SystemClock.elapsedRealtime()
-                                                                                    WristPipeDiagnosticLog.append(this@MainActivity, "PLAYER_PHONE_CLICK_BEGIN", "page=$currentPage playing=$isPlaying")
-                                                                                    openMainTab(3)
-                                                                                    WristPipeDiagnosticLog.append(this@MainActivity, "PLAYER_PHONE_TAB_OPENED", "page=$currentPage elapsedMs=${SystemClock.elapsedRealtime() - clickStartedAt}")
-                                                                                    requestRemoteLibrary(showStatus = false)
-                                                                                    WristPipeDiagnosticLog.append(this@MainActivity, "PLAYER_PHONE_CLICK_END", "page=$currentPage elapsedMs=${SystemClock.elapsedRealtime() - clickStartedAt}")
-                                                                                },
-                                                                                contentAlignment = Alignment.Center
-                                                                            ) {
-                                                                                WearOutlineIcon("smartphone", Color(0xFF72DFFF), Modifier.size(16.dp))
-                                                                            }
-                                                                            Box(
-                                                                                Modifier.weight(1f).fillMaxHeight().clip(CircleShape).clickable {
-                                                                                    openCache()
-                                                                                },
-                                                                                contentAlignment = Alignment.Center
-                                                                            ) {
-                                                                                Row(
-                                                                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
-                                                                                    verticalAlignment = Alignment.CenterVertically,
-                                                                                    horizontalArrangement = Arrangement.Center
-                                                                                ) {
-                                                                                    if (showBufferingWave) {
-                                                                                        WearBufferingWave(
-                                                                                            tint = if (remoteReconnectInProgress) Color(0xFFFFB45C) else Color(0xFF72DFFF),
-                                                                                            modifier = Modifier.size(16.dp)
-                                                                                        )
-                                                                                    } else {
-                                                                                        val statusGlyph = when {
-                                                                                            isPlaying -> "play"
-                                                                                            playerPrepared -> "pause"
-                                                                                            else -> "play"
-                                                                                        }
-                                                                                        WearOutlineIcon(statusGlyph, Color(0xFF72DFFF), Modifier.size(10.dp))
-                                                                                    }
-                                                                                    Spacer(Modifier.size(3.dp))
-                                                                                    PlaybackPercentLabel()
+                                                                            if (showBufferingWave) {
+                                                                                WearBufferingWave(
+                                                                                    tint = if (remoteReconnectInProgress) Color(0xFFFFB45C) else Color(0xFF72DFFF),
+                                                                                    modifier = Modifier.size(16.dp)
+                                                                                )
+                                                                            } else {
+                                                                                val statusGlyph = when {
+                                                                                    isPlaying -> "play"
+                                                                                    playerPrepared -> "pause"
+                                                                                    else -> "play"
                                                                                 }
+                                                                                WearOutlineIcon(statusGlyph, Color(0xFF72DFFF), Modifier.size(10.dp))
                                                                             }
-                                                                            Box(
-                                                                                Modifier.weight(1f).fillMaxHeight().clickable {
-                                                                                    val clickStartedAt = SystemClock.elapsedRealtime()
-                                                                                    WristPipeDiagnosticLog.append(this@MainActivity, "PLAYER_WATCH_CLICK_BEGIN", "page=$currentPage playing=$isPlaying")
-                                                                                    openMainTab(2)
-                                                                                    WristPipeDiagnosticLog.append(this@MainActivity, "PLAYER_WATCH_TAB_OPENED", "page=$currentPage elapsedMs=${SystemClock.elapsedRealtime() - clickStartedAt}")
-                                                                                    refreshLibraryAsync()
-                                                                                    WristPipeDiagnosticLog.append(this@MainActivity, "PLAYER_WATCH_CLICK_END", "page=$currentPage elapsedMs=${SystemClock.elapsedRealtime() - clickStartedAt}")
-                                                                                },
-                                                                                contentAlignment = Alignment.Center
-                                                                            ) {
-                                                                                WearOutlineIcon("watch", Color(0xFF72DFFF), Modifier.size(16.dp))
-                                                                            }
+                                                                            Spacer(Modifier.size(3.dp))
+                                                                            PlaybackPercentLabel()
                                                                         }
                                                                     }
                                 
-                                                                    // Comandi principali: Shuffle, Reset (tap/doppio tap) e Playlist.
+                                                                    // Scorciatoie compatte: Phone, shuffle, reset (tap/doppio tap),
+                                                                    // playlist e Watch. Phone/Watch riprendono lo stile della lente.
                                                                     Row(
                                                                         Modifier.fillMaxWidth().height(40.dp),
                                                                         verticalAlignment = Alignment.CenterVertically
                                                                     ) {
-
                                                                         Box(
                                                                             Modifier.weight(1f).fillMaxHeight()
-                                                                                .clickable { shuffleEnabled = !shuffleEnabled },
+                                                                                .clickable {
+                                                                                    val clickStartedAt = SystemClock.elapsedRealtime()
+                                                                                    WristPipeDiagnosticLog.append(
+                                                                                        this@MainActivity,
+                                                                                        "PLAYER_PHONE_CLICK_BEGIN",
+                                                                                        "page=$currentPage playing=$isPlaying "
+                                                                                    )
+                                                                                    openMainTab(3)
+                                                                                    WristPipeDiagnosticLog.append(
+                                                                                        this@MainActivity,
+                                                                                        "PLAYER_PHONE_TAB_OPENED",
+                                                                                        "page=$currentPage elapsedMs=${SystemClock.elapsedRealtime() - clickStartedAt}"
+                                                                                    )
+                                                                                    requestRemoteLibrary(showStatus = false)
+                                                                                    WristPipeDiagnosticLog.append(
+                                                                                        this@MainActivity,
+                                                                                        "PLAYER_PHONE_CLICK_END",
+                                                                                        "page=$currentPage elapsedMs=${SystemClock.elapsedRealtime() - clickStartedAt}"
+                                                                                    )
+                                                                                },
+                                                                            contentAlignment = Alignment.Center
+                                                                        ) {
+                                                                            WearOutlineIcon("smartphone", Color(0xFF72DFFF), Modifier.size(14.dp))
+                                                                        }
+                                                                        Box(
+                                                                            Modifier.weight(1f).fillMaxHeight(),
                                                                             contentAlignment = Alignment.Center
                                                                         ) {
                                                                             Box(
-                                                                                Modifier.size(40.dp),
+                                                                                Modifier.size(40.dp)
+                                                                                    .clickable { shuffleEnabled = !shuffleEnabled },
                                                                                 contentAlignment = Alignment.Center
                                                                             ) {
                                                                                 Box(
@@ -3875,16 +3878,16 @@ class MainActivity : ComponentActivity() {
                                                                             }
                                                                         }
                                                                         Box(
-                                                                            Modifier.weight(1f).fillMaxHeight()
-                                                                                .combinedClickable(
-                                                                                    enabled = playerPrepared,
-                                                                                    onClick = { restartCurrentTrack() },
-                                                                                    onDoubleClick = { restartPlaybackFromBeginning() }
-                                                                                ),
+                                                                            Modifier.weight(1f).fillMaxHeight(),
                                                                             contentAlignment = Alignment.Center
                                                                         ) {
                                                                             Box(
-                                                                                Modifier.size(40.dp),
+                                                                                Modifier.size(40.dp)
+                                                                                    .combinedClickable(
+                                                                                        enabled = playerPrepared,
+                                                                                        onClick = { restartCurrentTrack() },
+                                                                                        onDoubleClick = { restartPlaybackFromBeginning() }
+                                                                                    ),
                                                                                 contentAlignment = Alignment.Center
                                                                             ) {
                                                                                 Box(
@@ -3901,12 +3904,12 @@ class MainActivity : ComponentActivity() {
                                                                             }
                                                                         }
                                                                         Box(
-                                                                            Modifier.weight(1f).fillMaxHeight()
-                                                                                .clickable { openSavedPlaylists(); refreshLibraryAsync(); requestRemoteLibrary() },
+                                                                            Modifier.weight(1f).fillMaxHeight(),
                                                                             contentAlignment = Alignment.Center
                                                                         ) {
                                                                             Box(
-                                                                                Modifier.size(40.dp),
+                                                                                Modifier.size(40.dp)
+                                                                                    .clickable { openSavedPlaylists(); refreshLibraryAsync(); requestRemoteLibrary() },
                                                                                 contentAlignment = Alignment.Center
                                                                             ) {
                                                                                 Box(
@@ -3918,7 +3921,32 @@ class MainActivity : ComponentActivity() {
                                                                                 }
                                                                             }
                                                                         }
-
+                                                                        Box(
+                                                                            Modifier.weight(1f).fillMaxHeight()
+                                                                                .clickable {
+                                                                                    val clickStartedAt = SystemClock.elapsedRealtime()
+                                                                                    WristPipeDiagnosticLog.append(
+                                                                                        this@MainActivity,
+                                                                                        "PLAYER_WATCH_CLICK_BEGIN",
+                                                                                        "page=$currentPage playing=$isPlaying "
+                                                                                    )
+                                                                                    openMainTab(2)
+                                                                                    WristPipeDiagnosticLog.append(
+                                                                                        this@MainActivity,
+                                                                                        "PLAYER_WATCH_TAB_OPENED",
+                                                                                        "page=$currentPage elapsedMs=${SystemClock.elapsedRealtime() - clickStartedAt}"
+                                                                                    )
+                                                                                    refreshLibraryAsync()
+                                                                                    WristPipeDiagnosticLog.append(
+                                                                                        this@MainActivity,
+                                                                                        "PLAYER_WATCH_CLICK_END",
+                                                                                        "page=$currentPage elapsedMs=${SystemClock.elapsedRealtime() - clickStartedAt}"
+                                                                                    )
+                                                                                },
+                                                                            contentAlignment = Alignment.Center
+                                                                        ) {
+                                                                            WearOutlineIcon("watch", Color(0xFF72DFFF), Modifier.size(14.dp))
+                                                                        }
                                                                     }
                                 
                                                                     // Il Play è ancorato al centro geometrico del display; precedente e successivo sono laterali.
