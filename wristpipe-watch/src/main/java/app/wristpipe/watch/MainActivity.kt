@@ -1299,10 +1299,17 @@ class MainActivity : ComponentActivity() {
                             if (currentPage == 1) {
                                 awaitEachGesture {
                                     val down = awaitFirstDown(requireUnconsumed = false)
+                                    val gestureStartedAt = SystemClock.elapsedRealtime()
                                     var totalX = 0f
                                     var totalY = 0f
                                     var directionDecided = false
                                     var horizontalSwipe = false
+                                    var swipeTriggered = false
+                                    WristPipeDiagnosticLog.append(
+                                        this@MainActivity,
+                                        "PLAYER_GESTURE_DOWN",
+                                        "page=$currentPage x=${down.position.x.toInt()} y=${down.position.y.toInt()} consumed=${down.isConsumed}"
+                                    )
                                     while (true) {
                                         val event = awaitPointerEvent()
                                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
@@ -1315,17 +1322,33 @@ class MainActivity : ComponentActivity() {
                                              abs(totalY) > 4.dp.toPx())) {
                                             directionDecided = true
                                             horizontalSwipe = abs(totalX) > abs(totalY) * 1.2f
+                                            WristPipeDiagnosticLog.append(
+                                                this@MainActivity,
+                                                "PLAYER_GESTURE_CLASSIFIED",
+                                                "horizontal=$horizontalSwipe dx=${totalX.toInt()} dy=${totalY.toInt()} consumed=${change.isConsumed}"
+                                            )
                                             if (!horizontalSwipe) break
                                         }
 
                                         if (horizontalSwipe) {
                                             change.consume()
                                             if (totalX < -8.dp.toPx()) {
+                                                swipeTriggered = true
+                                                WristPipeDiagnosticLog.append(
+                                                    this@MainActivity,
+                                                    "PLAYER_SWIPE_NAVIGATE_MENU",
+                                                    "dx=${totalX.toInt()} dy=${totalY.toInt()} durationMs=${SystemClock.elapsedRealtime() - gestureStartedAt}"
+                                                )
                                                 navigateTo(0)
                                                 break
                                             }
                                         }
                                     }
+                                    WristPipeDiagnosticLog.append(
+                                        this@MainActivity,
+                                        "PLAYER_GESTURE_END",
+                                        "page=$currentPage horizontal=$horizontalSwipe decided=$directionDecided triggered=$swipeTriggered dx=${totalX.toInt()} dy=${totalY.toInt()} durationMs=${SystemClock.elapsedRealtime() - gestureStartedAt}"
+                                    )
                                 }
                             }
                         }
@@ -1431,8 +1454,24 @@ class MainActivity : ComponentActivity() {
                                         Box(
                                             Modifier.weight(1f).fillMaxHeight()
                                                 .clickable {
+                                                    val clickStartedAt = SystemClock.elapsedRealtime()
+                                                    WristPipeDiagnosticLog.append(
+                                                        this@MainActivity,
+                                                        "PLAYER_PHONE_CLICK_BEGIN",
+                                                        "page=$currentPage playing=$isPlaying"
+                                                    )
                                                     openMainTab(3)
+                                                    WristPipeDiagnosticLog.append(
+                                                        this@MainActivity,
+                                                        "PLAYER_PHONE_TAB_OPENED",
+                                                        "page=$currentPage elapsedMs=${SystemClock.elapsedRealtime() - clickStartedAt}"
+                                                    )
                                                     requestRemoteLibrary(showStatus = false)
+                                                    WristPipeDiagnosticLog.append(
+                                                        this@MainActivity,
+                                                        "PLAYER_PHONE_CLICK_END",
+                                                        "page=$currentPage elapsedMs=${SystemClock.elapsedRealtime() - clickStartedAt}"
+                                                    )
                                                 },
                                             contentAlignment = Alignment.Center
                                         ) {
@@ -1503,8 +1542,24 @@ class MainActivity : ComponentActivity() {
                                         Box(
                                             Modifier.weight(1f).fillMaxHeight()
                                                 .clickable {
+                                                    val clickStartedAt = SystemClock.elapsedRealtime()
+                                                    WristPipeDiagnosticLog.append(
+                                                        this@MainActivity,
+                                                        "PLAYER_WATCH_CLICK_BEGIN",
+                                                        "page=$currentPage playing=$isPlaying"
+                                                    )
                                                     openMainTab(2)
+                                                    WristPipeDiagnosticLog.append(
+                                                        this@MainActivity,
+                                                        "PLAYER_WATCH_TAB_OPENED",
+                                                        "page=$currentPage elapsedMs=${SystemClock.elapsedRealtime() - clickStartedAt}"
+                                                    )
                                                     refreshLibraryAsync()
+                                                    WristPipeDiagnosticLog.append(
+                                                        this@MainActivity,
+                                                        "PLAYER_WATCH_CLICK_END",
+                                                        "page=$currentPage elapsedMs=${SystemClock.elapsedRealtime() - clickStartedAt}"
+                                                    )
                                                 },
                                             contentAlignment = Alignment.Center
                                         ) {
