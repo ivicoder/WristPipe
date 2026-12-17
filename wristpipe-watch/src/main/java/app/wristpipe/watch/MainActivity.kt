@@ -74,6 +74,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -687,7 +688,8 @@ class MainActivity : ComponentActivity() {
     private var remotePlayingName by mutableStateOf<String?>(null)
     private var remotePlayingId by mutableStateOf<String?>(null)
     private var remoteExpectedSize by mutableStateOf(0L)
-    private var remoteReceivedBytes by mutableStateOf(0L)
+    @Volatile private var remoteReceivedBytes = 0L
+    private var remoteProgressBytes by mutableLongStateOf(0L)
     private var remoteTrackDurationMs by mutableStateOf(0)
     private var remoteRetryCount = 0
     private var remoteRetryRunnable: Runnable? = null
@@ -701,6 +703,9 @@ class MainActivity : ComponentActivity() {
     private var remoteTempFile: File? = null
     private var temporaryCacheSize by mutableStateOf(0L)
     private var temporaryCacheFilesState by mutableStateOf<List<File>>(emptyList())
+    private var temporaryCacheCompletionTimes by mutableStateOf<Map<String, Long>>(emptyMap())
+    private var temporaryCacheDisplayNames by mutableStateOf<Map<String, String>>(emptyMap())
+    private var cacheInfoRequestId = 0L
     private var showClearCacheConfirmation by mutableStateOf(false)
     private var pendingCacheActionFile by mutableStateOf<File?>(null)
     private var selectedCacheFile by mutableStateOf<File?>(null)
@@ -781,18 +786,22 @@ class MainActivity : ComponentActivity() {
                 ?: emptyList()
 
             val now = System.currentTimeMillis()
-            val cacheFiles = temporaryCacheFiles()
-            cacheFiles.forEach { file ->
+            val cacheEntries = temporaryCacheEntries()
+            cacheEntries.forEach { (file, completedAt) ->
                 val isProtected = file.absolutePath == protectedCachePath && protectActivePlayback
-                if (!isProtected && now - temporaryCacheCompletedAt(file) > TEMP_CACHE_TTL_MS) {
+                if (!isProtected && now - completedAt > TEMP_CACHE_TTL_MS) {
                     try { file.delete() } catch (_: Exception) { }
                     try { cacheMetadataFile(file).delete() } catch (_: Exception) { }
                     try { cacheCompletionTimestampFile(file).delete() } catch (_: Exception) { }
                 }
             }
-            val remainingCacheFiles = cacheFiles.filter { it.exists() }
-                .sortedByDescending { temporaryCacheCompletedAt(it) }
+            val remainingCacheEntries = cacheEntries.filter { it.first.exists() }
+            val remainingCacheFiles = remainingCacheEntries.map { it.first }
             val loadedCacheSize = remainingCacheFiles.sumOf { it.length() }
+            val loadedCacheCompletionTimes = remainingCacheEntries.associate { it.first.absolutePath to it.second }
+            val loadedCacheDisplayNames = remainingCacheFiles.associate {
+                it.absolutePath to readTemporaryCacheDisplayName(it)
+            }
 
             val loadedPlaylists = try {
                 val raw = getSharedPreferences(PLAYLIST_PREFS, MODE_PRIVATE)
@@ -835,6 +844,8 @@ class MainActivity : ComponentActivity() {
                     remoteTracks = loadedRemoteTracks
                 }
                 temporaryCacheFilesState = remainingCacheFiles
+                temporaryCacheCompletionTimes = loadedCacheCompletionTimes
+                temporaryCacheDisplayNames = loadedCacheDisplayNames
                 temporaryCacheSize = loadedCacheSize
                 selectedTrack?.let { selected ->
                     selectedTrack = tracks.firstOrNull { it.name == selected.name }
@@ -1205,7 +1216,7 @@ class MainActivity : ComponentActivity() {
                         playlistParentPage = 1
                         playlistShuffle = false
                         playlistStatus = "Seleziona brani dalle due librerie."
-                        refreshLibrary()
+                        refreshLibraryAsync()
                         requestRemoteLibrary()
                         navigateTo(9)
                     }
@@ -1675,7 +1686,7 @@ class MainActivity : ComponentActivity() {
                             }
                             if (tracks.isEmpty()) {
                                 item {
-                                    Card(onClick = { refreshLibrary() }, modifier = Modifier.fillMaxWidth()) {
+                                    Card(onClick = { refreshLibraryAsync() }, modifier = Modifier.fillMaxWidth()) {
                                         Text(
                                             "Nessun brano offline sul Watch. Tocca per aggiornare.",
                                             modifier = Modifier.fillMaxWidth().padding(8.dp),
@@ -2077,7 +2088,7 @@ class MainActivity : ComponentActivity() {
                                         Text("STATO ATTUALE", fontSize = 12.sp, fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.primary)
                                         val transferProgress = if (remoteExpectedSize > 0L)
-                                            (remoteReceivedBytes.toFloat() / remoteExpectedSize.toFloat()).coerceIn(0f, 1f)
+                                            (remoteProgressBytes.toFloat() / remoteExpectedSize.toFloat()).coerceIn(0f, 1f)
                                             else 0f
                                         Canvas(Modifier.fillMaxWidth().height(5.dp)) {
                                             drawRoundRect(Color(0xFF27334B), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2))
@@ -2089,7 +2100,7 @@ class MainActivity : ComponentActivity() {
                                         if (remoteExpectedSize > 0L) Row(verticalAlignment = Alignment.CenterVertically) {
                                             WearOutlineIcon("download", MaterialTheme.colorScheme.primary, Modifier.size(14.dp))
                                             Spacer(Modifier.size(5.dp))
-                                            Text("${(transferProgress * 100).toInt()}% · ${formatSize(remoteReceivedBytes)} / ${formatSize(remoteExpectedSize)}",
+                                            Text("${(transferProgress * 100).toInt()}% · ${formatSize(remoteProgressBytes)} / ${formatSize(remoteExpectedSize)}",
                                                 fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
                                         }
                                     }
@@ -2240,7 +2251,7 @@ class MainActivity : ComponentActivity() {
                                 !remoteTransferFinalized && remoteExpectedSize > 0L
                             if (cacheTransferInProgress) {
                                 item {
-                                    val received = remoteReceivedBytes.coerceIn(0L, remoteExpectedSize)
+                                    val received = remoteProgressBytes.coerceIn(0L, remoteExpectedSize)
                                     val progress = (received.toFloat() / remoteExpectedSize.toFloat()).coerceIn(0f, 1f)
                                     val percent = (progress * 100f).toInt().coerceIn(0, 100)
                                     
@@ -2913,16 +2924,24 @@ class MainActivity : ComponentActivity() {
         return File(cacheDir, "wristpipe_remote_" + key + "." + extension)
     }
 
-    private fun temporaryCacheFiles(): List<File> {
-        return cacheDir.listFiles()?.filter { file ->
-            file.isFile &&
-                file.name.startsWith("wristpipe_remote_") &&
-                !file.name.endsWith(".part") &&
-                !file.name.endsWith(".meta") &&
-                !file.name.endsWith(".completed") &&
-                file.extension.lowercase() in setOf("mp3", "m4a", "audio")
-        }?.sortedByDescending { temporaryCacheCompletedAt(it) } ?: emptyList()
+    private fun temporaryCacheEntries(): List<Pair<File, Long>> {
+        return cacheDir.listFiles()?.asSequence()
+            ?.filter { file ->
+                file.isFile &&
+                    file.name.startsWith("wristpipe_remote_") &&
+                    !file.name.endsWith(".part") &&
+                    !file.name.endsWith(".meta") &&
+                    !file.name.endsWith(".completed") &&
+                    file.extension.lowercase() in setOf("mp3", "m4a", "audio")
+            }
+            ?.map { file -> file to temporaryCacheCompletedAt(file) }
+            ?.sortedByDescending { it.second }
+            ?.toList()
+            ?: emptyList()
     }
+
+    private fun temporaryCacheFiles(): List<File> =
+        temporaryCacheEntries().map { it.first }
 
     private fun cacheMetadataFile(file: File): File = File(file.parentFile, file.name + ".meta")
 
@@ -2935,7 +2954,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun formatCacheRemaining(file: File, now: Long = System.currentTimeMillis()): String {
-        val remainingMs = (TEMP_CACHE_TTL_MS - (now - temporaryCacheCompletedAt(file))).coerceAtLeast(0L)
+        val completedAt = temporaryCacheCompletionTimes[file.absolutePath] ?: 0L
+        val remainingMs = (TEMP_CACHE_TTL_MS - (now - completedAt)).coerceAtLeast(0L)
         val remainingMinutes = (remainingMs + 59_999L) / 60_000L
         if (remainingMinutes < 1L) return "meno di 1 min"
         val hours = remainingMinutes / 60L
@@ -2943,7 +2963,7 @@ class MainActivity : ComponentActivity() {
         return if (hours > 0L) "${hours} h ${minutes} min" else "${minutes} min"
     }
 
-    private fun temporaryCacheDisplayName(file: File): String {
+    private fun readTemporaryCacheDisplayName(file: File): String {
         val metadata = cacheMetadataFile(file)
         val storedName = try { if (metadata.exists()) metadata.readText(Charsets.UTF_8).trim() else "" }
             catch (_: Exception) { "" }
@@ -2951,6 +2971,11 @@ class MainActivity : ComponentActivity() {
             .removePrefix("wristpipe_remote_").substringBeforeLast('.').take(12)
             .let { "Audio temporaneo ($it)" }
     }
+
+    private fun temporaryCacheDisplayName(file: File): String =
+        temporaryCacheDisplayNames[file.absolutePath]
+            ?: file.name.removePrefix("wristpipe_remote_").substringBeforeLast('.').take(12)
+                .let { "Audio temporaneo ($it)" }
 
     private fun saveCacheFileToLibrary(source: File, trackName: String) {
         if (!source.exists()) {
@@ -2977,7 +3002,7 @@ class MainActivity : ComponentActivity() {
                 try { cacheCompletionTimestampFile(source).delete() } catch (_: Exception) { }
                 runOnUiThread {
                     if (remoteTempFile == source) remoteTempFile = null
-                    refreshLibrary()
+                    refreshLibraryAsync()
                     refreshTemporaryCacheInfo()
                     status = "Brano salvato nella libreria Watch: ${destination.name}"
                 }
@@ -2998,11 +3023,21 @@ class MainActivity : ComponentActivity() {
             releasePlayer()
             remoteTempFile = null
         }
-        val deleted = try { file.delete() } catch (_: Exception) { false }
-        try { cacheMetadataFile(file).delete() } catch (_: Exception) { }
-        try { cacheCompletionTimestampFile(file).delete() } catch (_: Exception) { }
-        refreshTemporaryCacheInfo()
-        status = if (deleted) "File temporaneo eliminato." else "Non è stato possibile eliminare il file."
+        status = "Eliminazione file temporaneo…"
+        try {
+            backgroundExecutor.execute {
+                val deleted = try { file.delete() } catch (_: Exception) { false }
+                try { cacheMetadataFile(file).delete() } catch (_: Exception) { }
+                try { cacheCompletionTimestampFile(file).delete() } catch (_: Exception) { }
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    refreshTemporaryCacheInfo()
+                    status = if (deleted) "File temporaneo eliminato." else "Non è stato possibile eliminare il file."
+                }
+            }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            status = "Impossibile eliminare il file: applicazione in chiusura."
+        }
     }
 
     private fun pruneExpiredTemporaryCache() {
@@ -3018,9 +3053,27 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun refreshTemporaryCacheInfo() {
-        val files = temporaryCacheFiles()
-        temporaryCacheFilesState = files
-        temporaryCacheSize = files.sumOf { it.length() }
+        val requestId = ++cacheInfoRequestId
+        try {
+            backgroundExecutor.execute {
+                val entries = temporaryCacheEntries()
+                val files = entries.map { it.first }
+                val completionTimes = entries.associate { it.first.absolutePath to it.second }
+                val displayNames = files.associate {
+                    it.absolutePath to readTemporaryCacheDisplayName(it)
+                }
+                val totalSize = files.sumOf { it.length() }
+                runOnUiThread {
+                    if (requestId != cacheInfoRequestId || isFinishing || isDestroyed) return@runOnUiThread
+                    temporaryCacheFilesState = files
+                    temporaryCacheCompletionTimes = completionTimes
+                    temporaryCacheDisplayNames = displayNames
+                    temporaryCacheSize = totalSize
+                }
+            }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            // The Activity is shutting down; a cache refresh is no longer needed.
+        }
     }
 
     private fun clearTemporaryCache() {
@@ -3038,6 +3091,7 @@ class MainActivity : ComponentActivity() {
             remotePlayingId = null
             remoteExpectedSize = 0L
             remoteReceivedBytes = 0L
+            remoteProgressBytes = 0L
         }
         val deleted = files.count { file ->
             val removed = try { file.delete() } catch (_: Exception) { false }
@@ -3473,6 +3527,7 @@ class MainActivity : ComponentActivity() {
             remotePlayingId = track.id
             remoteExpectedSize = track.size
             remoteReceivedBytes = track.size
+            remoteProgressBytes = track.size
             selectedTrack = null
             playingName = null
             pendingRemoteRequestId = null
@@ -3487,12 +3542,14 @@ class MainActivity : ComponentActivity() {
         remoteReconnectInProgress = false
         remoteTransferFinalized = false
         remoteReceivedBytes = 0L
+        remoteProgressBytes = 0L
         pendingRemoteRequestId = requestId
         scheduleRemoteRequestTimeout(requestId)
         remotePlayingName = track.name
         remotePlayingId = track.id
         remoteExpectedSize = track.size
         remoteReceivedBytes = 0L
+        remoteProgressBytes = 0L
         selectedTrack = null
         playingName = null
         playerPrepared = false
@@ -3524,6 +3581,7 @@ class MainActivity : ComponentActivity() {
             pendingRemoteRequestId?.let { scheduleRemoteRequestTimeout(it) }
             remoteExpectedSize = response.optLong("size", remoteExpectedSize)
             remoteReceivedBytes = response.optLong("offset", remoteReceivedBytes).coerceAtLeast(0L)
+            remoteProgressBytes = remoteReceivedBytes
             remoteTrackDurationMs = response.optLong("durationMs", 0L)
                 .coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
             if (remoteTrackDurationMs > 0) {
@@ -3699,6 +3757,9 @@ class MainActivity : ComponentActivity() {
             val activeSource = source ?: throw java.io.IOException("Sorgente audio non disponibile.")
             val offsetAtStart = activeSource.availableBytes()
             remoteReceivedBytes = offsetAtStart
+            runOnUiThread {
+                if (requestId == pendingRemoteRequestId) remoteProgressBytes = offsetAtStart
+            }
 
             BufferedInputStream(channelInput, BUFFER_SIZE).use { input ->
                 val buffer = ByteArray(BUFFER_SIZE)
@@ -3725,6 +3786,7 @@ class MainActivity : ComponentActivity() {
                         val total = remoteExpectedSize
                         runOnUiThread {
                             if (requestId == pendingRemoteRequestId) {
+                                remoteProgressBytes = progress
                                 val percent = if (total > 0) (progress * 100 / total).toInt().coerceIn(0, 100) else 0
                                 status = "Riproduzione + ricezione: " + percent + "% · " +
                                     formatSize(progress) + " / " + formatSize(total)
@@ -3756,6 +3818,7 @@ class MainActivity : ComponentActivity() {
                     cancelRemoteChannelWatchdog()
                     activeRemoteChannel = null
                     remoteTempFile = finalCache
+                    remoteProgressBytes = totalReceived
                     try { cacheMetadataFile(finalCache).writeText(remotePlayingName ?: "Audio temporaneo", Charsets.UTF_8) }
                     catch (_: Exception) { }
                     try { cacheCompletionTimestampFile(finalCache).writeText(System.currentTimeMillis().toString(), Charsets.UTF_8) }
@@ -4390,6 +4453,7 @@ class MainActivity : ComponentActivity() {
         remoteRetryCount = 0
         remoteExpectedSize = 0L
         remoteReceivedBytes = 0L
+        remoteProgressBytes = 0L
         remoteTrackDurationMs = 0
         activePlaylistQueue = emptyList()
         activePlaylistIndex = -1
@@ -4424,6 +4488,7 @@ class MainActivity : ComponentActivity() {
         remotePlayingId = null
         remoteExpectedSize = 0L
         remoteReceivedBytes = 0L
+        remoteProgressBytes = 0L
         remoteReconnectInProgress = false
         remoteTrackDurationMs = 0
         playbackPositionMs = 0
@@ -4533,7 +4598,7 @@ class MainActivity : ComponentActivity() {
             check(tempFile.renameTo(destination)) { "Impossibile spostare il file verificato nella libreria." }
             runOnUiThread {
                 offer = null
-                refreshLibrary()
+                refreshLibraryAsync()
                 status = "Trasferimento verificato! Salvato in Libreria: ${destination.name}\nSHA-256: $actualSha"
             }
         } catch (error: Exception) {
