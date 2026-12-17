@@ -3939,13 +3939,11 @@ class MainActivity : ComponentActivity() {
     ) {
         if (mediaPlayer !== player) return
         if (pauseOnNextPreparedPlayback) {
+            // Il player appena preparato è già all'inizio: non chiamare pause()
+            // prima di start(), perché MediaPlayer non è ancora nello stato Started.
             pauseOnNextPreparedPlayback = false
-            try {
-                player.pause()
-                player.seekTo(0)
-                playbackPositionMs = 0
-                playbackProgressFraction = 0f
-            } catch (_: Exception) { }
+            playbackPositionMs = 0
+            playbackProgressFraction = 0f
             isPlaying = false
             resumeAfterFocusGain = false
             status = "Playlist riportata all'inizio. In pausa."
