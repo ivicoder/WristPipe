@@ -3748,8 +3748,44 @@ class MainActivity : ComponentActivity() {
                                                                 ) {
                                                                     // Intestazione compatta: resta nella zona centrale sicura del display circolare.
                                                                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                                                                        Text("WRISTPIPE", fontSize = 10.sp, fontWeight = FontWeight.Bold,
-                                                                            color = Color(0xFF72DFFF), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                                                        Row(
+                                                                            modifier = Modifier.fillMaxWidth().height(36.dp),
+                                                                            verticalAlignment = Alignment.CenterVertically
+                                                                        ) {
+                                                                            Box(
+                                                                                Modifier.weight(1f).fillMaxHeight().clickable {
+                                                                                    val clickStartedAt = SystemClock.elapsedRealtime()
+                                                                                    WristPipeDiagnosticLog.append(this@MainActivity, "PLAYER_PHONE_CLICK_BEGIN", "page=$currentPage playing=$isPlaying")
+                                                                                    openMainTab(3)
+                                                                                    WristPipeDiagnosticLog.append(this@MainActivity, "PLAYER_PHONE_TAB_OPENED", "page=$currentPage elapsedMs=${SystemClock.elapsedRealtime() - clickStartedAt}")
+                                                                                    requestRemoteLibrary(showStatus = false)
+                                                                                    WristPipeDiagnosticLog.append(this@MainActivity, "PLAYER_PHONE_CLICK_END", "page=$currentPage elapsedMs=${SystemClock.elapsedRealtime() - clickStartedAt}")
+                                                                                },
+                                                                                contentAlignment = Alignment.Center
+                                                                            ) {
+                                                                                WearOutlineIcon("smartphone", Color(0xFF72DFFF), Modifier.size(16.dp))
+                                                                            }
+                                                                            Box(
+                                                                                Modifier.weight(1f).fillMaxHeight(),
+                                                                                contentAlignment = Alignment.Center
+                                                                            ) {
+                                                                                Text("WRISTPIPE", fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                                                                                    color = Color(0xFF72DFFF), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                                                            }
+                                                                            Box(
+                                                                                Modifier.weight(1f).fillMaxHeight().clickable {
+                                                                                    val clickStartedAt = SystemClock.elapsedRealtime()
+                                                                                    WristPipeDiagnosticLog.append(this@MainActivity, "PLAYER_WATCH_CLICK_BEGIN", "page=$currentPage playing=$isPlaying")
+                                                                                    openMainTab(2)
+                                                                                    WristPipeDiagnosticLog.append(this@MainActivity, "PLAYER_WATCH_TAB_OPENED", "page=$currentPage elapsedMs=${SystemClock.elapsedRealtime() - clickStartedAt}")
+                                                                                    refreshLibraryAsync()
+                                                                                    WristPipeDiagnosticLog.append(this@MainActivity, "PLAYER_WATCH_CLICK_END", "page=$currentPage elapsedMs=${SystemClock.elapsedRealtime() - clickStartedAt}")
+                                                                                },
+                                                                                contentAlignment = Alignment.Center
+                                                                            ) {
+                                                                                WearOutlineIcon("watch", Color(0xFF72DFFF), Modifier.size(16.dp))
+                                                                            }
+                                                                        }
                                                                         Spacer(Modifier.height(2.dp))
                                                                         Text(selectedTrack?.name ?: remotePlayingName ?: "Scegli un brano",
                                                                             modifier = Modifier.fillMaxWidth().height(16.dp).basicMarquee(iterations = 2),
@@ -3798,39 +3834,14 @@ class MainActivity : ComponentActivity() {
                                                                         Modifier.fillMaxWidth().height(40.dp),
                                                                         verticalAlignment = Alignment.CenterVertically
                                                                     ) {
+
                                                                         Box(
                                                                             Modifier.weight(1f).fillMaxHeight()
-                                                                                .clickable {
-                                                                                    val clickStartedAt = SystemClock.elapsedRealtime()
-                                                                                    WristPipeDiagnosticLog.append(
-                                                                                        this@MainActivity,
-                                                                                        "PLAYER_PHONE_CLICK_BEGIN",
-                                                                                        "page=$currentPage playing=$isPlaying "
-                                                                                    )
-                                                                                    openMainTab(3)
-                                                                                    WristPipeDiagnosticLog.append(
-                                                                                        this@MainActivity,
-                                                                                        "PLAYER_PHONE_TAB_OPENED",
-                                                                                        "page=$currentPage elapsedMs=${SystemClock.elapsedRealtime() - clickStartedAt}"
-                                                                                    )
-                                                                                    requestRemoteLibrary(showStatus = false)
-                                                                                    WristPipeDiagnosticLog.append(
-                                                                                        this@MainActivity,
-                                                                                        "PLAYER_PHONE_CLICK_END",
-                                                                                        "page=$currentPage elapsedMs=${SystemClock.elapsedRealtime() - clickStartedAt}"
-                                                                                    )
-                                                                                },
-                                                                            contentAlignment = Alignment.Center
-                                                                        ) {
-                                                                            WearOutlineIcon("smartphone", Color(0xFF72DFFF), Modifier.size(14.dp))
-                                                                        }
-                                                                        Box(
-                                                                            Modifier.weight(1f).fillMaxHeight(),
+                                                                                .clickable { shuffleEnabled = !shuffleEnabled },
                                                                             contentAlignment = Alignment.Center
                                                                         ) {
                                                                             Box(
-                                                                                Modifier.size(40.dp)
-                                                                                    .clickable { shuffleEnabled = !shuffleEnabled },
+                                                                                Modifier.size(40.dp),
                                                                                 contentAlignment = Alignment.Center
                                                                             ) {
                                                                                 Box(
@@ -3843,16 +3854,16 @@ class MainActivity : ComponentActivity() {
                                                                             }
                                                                         }
                                                                         Box(
-                                                                            Modifier.weight(1f).fillMaxHeight(),
+                                                                            Modifier.weight(1f).fillMaxHeight()
+                                                                                .combinedClickable(
+                                                                                    enabled = playerPrepared,
+                                                                                    onClick = { restartCurrentTrack() },
+                                                                                    onDoubleClick = { restartPlaybackFromBeginning() }
+                                                                                ),
                                                                             contentAlignment = Alignment.Center
                                                                         ) {
                                                                             Box(
-                                                                                Modifier.size(40.dp)
-                                                                                    .combinedClickable(
-                                                                                        enabled = playerPrepared,
-                                                                                        onClick = { restartCurrentTrack() },
-                                                                                        onDoubleClick = { restartPlaybackFromBeginning() }
-                                                                                    ),
+                                                                                Modifier.size(40.dp),
                                                                                 contentAlignment = Alignment.Center
                                                                             ) {
                                                                                 Box(
@@ -3869,12 +3880,12 @@ class MainActivity : ComponentActivity() {
                                                                             }
                                                                         }
                                                                         Box(
-                                                                            Modifier.weight(1f).fillMaxHeight(),
+                                                                            Modifier.weight(1f).fillMaxHeight()
+                                                                                .clickable { openSavedPlaylists(); refreshLibraryAsync(); requestRemoteLibrary() },
                                                                             contentAlignment = Alignment.Center
                                                                         ) {
                                                                             Box(
-                                                                                Modifier.size(40.dp)
-                                                                                    .clickable { openSavedPlaylists(); refreshLibraryAsync(); requestRemoteLibrary() },
+                                                                                Modifier.size(40.dp),
                                                                                 contentAlignment = Alignment.Center
                                                                             ) {
                                                                                 Box(
@@ -3886,32 +3897,7 @@ class MainActivity : ComponentActivity() {
                                                                                 }
                                                                             }
                                                                         }
-                                                                        Box(
-                                                                            Modifier.weight(1f).fillMaxHeight()
-                                                                                .clickable {
-                                                                                    val clickStartedAt = SystemClock.elapsedRealtime()
-                                                                                    WristPipeDiagnosticLog.append(
-                                                                                        this@MainActivity,
-                                                                                        "PLAYER_WATCH_CLICK_BEGIN",
-                                                                                        "page=$currentPage playing=$isPlaying "
-                                                                                    )
-                                                                                    openMainTab(2)
-                                                                                    WristPipeDiagnosticLog.append(
-                                                                                        this@MainActivity,
-                                                                                        "PLAYER_WATCH_TAB_OPENED",
-                                                                                        "page=$currentPage elapsedMs=${SystemClock.elapsedRealtime() - clickStartedAt}"
-                                                                                    )
-                                                                                    refreshLibraryAsync()
-                                                                                    WristPipeDiagnosticLog.append(
-                                                                                        this@MainActivity,
-                                                                                        "PLAYER_WATCH_CLICK_END",
-                                                                                        "page=$currentPage elapsedMs=${SystemClock.elapsedRealtime() - clickStartedAt}"
-                                                                                    )
-                                                                                },
-                                                                            contentAlignment = Alignment.Center
-                                                                        ) {
-                                                                            WearOutlineIcon("watch", Color(0xFF72DFFF), Modifier.size(14.dp))
-                                                                        }
+
                                                                     }
                                 
                                                                     // Il Play è ancorato al centro geometrico del display; precedente e successivo sono laterali.
