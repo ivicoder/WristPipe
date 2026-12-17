@@ -53,6 +53,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
@@ -1232,15 +1233,18 @@ class MainActivity : ComponentActivity() {
                 }
                 AppScaffold {
                     BackHandler(enabled = currentPage != 1) { goBack() }
-                    if (currentPage == 1) {
+                    // Mantiene il Pager vivo durante la navigazione secondaria: il ritorno
+                    // al Lettore non deve ricreare la gerarchia di gesture e focus.
+                    Box(Modifier.fillMaxSize()) {
                         PlayerPagerScreen(
+                            isActive = currentPage == 1,
                             menuListState = wearListStates[0],
                             onOpenWatchLibrary = menuOnOpenWatchLibrary,
                             onOpenPhoneLibrary = menuOnOpenPhoneLibrary,
                             onOpenPlaylists = menuOnOpenPlaylists,
                             onOpenCache = menuOnOpenCache
                         )
-                    } else {
+                        if (currentPage != 1) {
                         val wearListState = wearListStates[currentPage.coerceIn(wearListStates.indices)]
                         val listRotaryBehavior = RotaryScrollableDefaults.behavior(
                             scrollableState = wearListState
@@ -2491,6 +2495,8 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     }
+                    }
+                    }
                 }
             }
         }
@@ -3617,6 +3623,7 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun PlayerPagerScreen(
+        isActive: Boolean,
         menuListState: LazyListState,
         onOpenWatchLibrary: () -> Unit,
         onOpenPhoneLibrary: () -> Unit,
@@ -3630,7 +3637,7 @@ class MainActivity : ComponentActivity() {
             mutableIntStateOf(pagerState.settledPage)
         }
 
-        BackHandler(enabled = true) {
+        BackHandler(enabled = isActive) {
             if (pagerState.currentPage == 1) {
                 playerMenuScope.launch { pagerState.animateScrollToPage(0) }
             } else {
@@ -3638,20 +3645,35 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        LaunchedEffect(pagerState) {
-            menuVisible = pagerState.settledPage == 1
-            if (pagerState.settledPage == 1) {
-                listRotaryFocusRequester.requestFocus()
-            } else {
-                rotaryFocusRequester.requestFocus()
+        DisposableEffect(Unit) {
+            WristPipeDiagnosticLog.append(this@MainActivity, "PLAYER_PAGER_COMPOSE_ENTER", "currentPage=$currentPage")
+            onDispose {
+                WristPipeDiagnosticLog.append(this@MainActivity, "PLAYER_PAGER_COMPOSE_EXIT", "currentPage=$currentPage")
             }
+        }
+
+        LaunchedEffect(pagerState, isActive) {
+            if (!isActive) {
+                menuVisible = false
+                WristPipeDiagnosticLog.append(
+                    this@MainActivity, "PLAYER_TAB_INACTIVE",
+                    "pagerPage=${pagerState.settledPage} currentPage=$currentPage"
+                )
+                return@LaunchedEffect
+            }
+
+            WristPipeDiagnosticLog.append(
+                this@MainActivity, "PLAYER_TAB_ACTIVE",
+                "pagerPage=${pagerState.settledPage} currentPage=$currentPage"
+            )
             snapshotFlow { pagerState.settledPage }.collect { settledPage ->
+                val menuWasVisible = menuVisible
                 menuVisible = settledPage == 1
+                if (settledPage == 1 && !menuWasVisible && activityResumed && listenerRegistered) {
+                    refreshMenuBatteryStatus()
+                }
                 if (settledPage != lastSettledPage) {
                     lastSettledPage = settledPage
-                    if (settledPage == 1 && activityResumed && listenerRegistered) {
-                        refreshMenuBatteryStatus()
-                    }
                     WristPipeDiagnosticLog.append(
                         this@MainActivity,
                         "PLAYER_PAGER_SETTLED",
@@ -3668,16 +3690,16 @@ class MainActivity : ComponentActivity() {
 
         // Gli stati del playback vengono osservati nel flusso, non nelle chiavi di
         // LaunchedEffect: il Pager non deve ricomporsi ad ogni aggiornamento del progresso.
-        LaunchedEffect(pagerState) {
+        LaunchedEffect(pagerState, isActive) {
             snapshotFlow {
                 Triple(
-                    pagerState.settledPage == 0 && activityResumed && playerPrepared && isPlaying,
+                    isActive && pagerState.settledPage == 0 && activityResumed && playerPrepared && isPlaying,
                     mediaPlayer,
                     playerPrepared
                 )
             }.collectLatest { (shouldPoll, activePlayer, prepared) ->
                 if (shouldPoll && activePlayer != null) {
-                    while (pagerState.settledPage == 0 && activityResumed &&
+                    while (isActive && pagerState.settledPage == 0 && activityResumed &&
                         playerPrepared && isPlaying && mediaPlayer === activePlayer
                     ) {
                         updatePlaybackProgress(activePlayer)
@@ -3693,29 +3715,18 @@ class MainActivity : ComponentActivity() {
 
         HorizontalPager(
             state = pagerState,
-            modifier = Modifier.fillMaxSize().pointerInput(Unit) {
-                awaitPointerEventScope {
-                    while (true) {
-                        val event = awaitPointerEvent(pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
-                        event.changes.forEach { change ->
-                            if (!change.previousPressed && change.pressed) {
-                                val eventAgeMs = (SystemClock.uptimeMillis() - change.uptimeMillis).coerceAtLeast(0L)
-                                WristPipeDiagnosticLog.append(
-                                    this@MainActivity, "PLAYER_POINTER_DOWN",
-                                    "page=${pagerState.settledPage} currentPage=$currentPage eventAgeMs=$eventAgeMs x=${change.position.x.toInt()} y=${change.position.y.toInt()}"
-                                )
-                            } else if (change.previousPressed && !change.pressed) {
-                                val eventAgeMs = (SystemClock.uptimeMillis() - change.uptimeMillis).coerceAtLeast(0L)
-                                WristPipeDiagnosticLog.append(
-                                    this@MainActivity, "PLAYER_POINTER_UP",
-                                    "page=${pagerState.settledPage} currentPage=$currentPage eventAgeMs=$eventAgeMs x=${change.position.x.toInt()} y=${change.position.y.toInt()}"
-                                )
-                            }
+            modifier = Modifier.fillMaxSize().then(
+                if (isActive) Modifier else Modifier.pointerInput(isActive) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            event.changes.forEach { it.consume() }
                         }
                     }
                 }
-            },
+            ),
             beyondViewportPageCount = 1,
+            userScrollEnabled = isActive,
             flingBehavior = PagerScaffoldDefaults.snapWithSpringFlingBehavior(state = pagerState),
             rotaryScrollableBehavior = null
         ) { pagerPage ->
