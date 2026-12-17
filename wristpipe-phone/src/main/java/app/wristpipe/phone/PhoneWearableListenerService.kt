@@ -209,12 +209,17 @@ class PhoneWearableListenerService : WearableListenerService() {
         val payload = data.copyOf()
         return try {
             requestExecutor.execute {
+                WristPipeDiagnosticLog.append(this, "PHONE_REQUEST_PROCESSING_STARTED",
+                    "path=" + path + " node=" + nodeId)
                 try {
                     handler(payload)
                 } catch (error: Exception) {
                     WristPipeDiagnosticLog.append(this, "PHONE_REQUEST_PROCESSING_FAILED",
                         "path=" + path + " node=" + nodeId + " error=" + error.javaClass.simpleName +
                             " message=" + (error.localizedMessage ?: "none"))
+                } finally {
+                    WristPipeDiagnosticLog.append(this, "PHONE_REQUEST_PROCESSING_FINISHED",
+                        "path=" + path + " node=" + nodeId)
                 }
             }
             WristPipeDiagnosticLog.append(this, "PHONE_REQUEST_QUEUED",
@@ -388,38 +393,59 @@ class PhoneWearableListenerService : WearableListenerService() {
     }
 
     private fun listPhoneMusic(): List<MusicDocument> {
+        WristPipeDiagnosticLog.append(this, "LIBRARY_SCAN_BEGIN")
         val rawTree = getSharedPreferences("wristpipe_phone", MODE_PRIVATE)
-            .getString(SERVICE_TREE_PREF, null) ?: return emptyList()
-        val tree = Uri.parse(rawTree)
-        val rootId = DocumentsContract.getTreeDocumentId(tree)
-        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, rootId)
-        val projection = arrayOf(
-            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-            DocumentsContract.Document.COLUMN_SIZE,
-            DocumentsContract.Document.COLUMN_MIME_TYPE
-        )
-        val found = mutableListOf<MusicDocument>()
-        contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
-            val idCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
-            val nameCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
-            val sizeCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
-            val mimeCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
-            while (cursor.moveToNext() && found.size < 120) {
-                if (idCol < 0 || nameCol < 0) continue
-                val id = cursor.getString(idCol) ?: continue
-                val name = cursor.getString(nameCol) ?: continue
-                val mime = if (mimeCol >= 0) cursor.getString(mimeCol)?.lowercase() else null
-                val lower = name.lowercase()
-                val supported = lower.endsWith(".mp3") || lower.endsWith(".m4a") ||
-                    mime in setOf("audio/mpeg", "audio/mp4", "audio/x-m4a", "audio/aac")
-                if (!supported) continue
-                val size = if (sizeCol >= 0 && !cursor.isNull(sizeCol)) cursor.getLong(sizeCol) else 0L
-                found.add(MusicDocument(id, name, size,
-                    DocumentsContract.buildDocumentUriUsingTree(tree, id)))
-            }
+            .getString(SERVICE_TREE_PREF, null)
+        if (rawTree.isNullOrBlank()) {
+            WristPipeDiagnosticLog.append(this, "LIBRARY_SCAN_NO_FOLDER_CONFIGURED")
+            return emptyList()
         }
-        return found.sortedBy { it.name.lowercase() }
+        return try {
+            val tree = Uri.parse(rawTree)
+            val rootId = DocumentsContract.getTreeDocumentId(tree)
+            val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, rootId)
+            val projection = arrayOf(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_SIZE,
+                DocumentsContract.Document.COLUMN_MIME_TYPE
+            )
+            val found = mutableListOf<MusicDocument>()
+            val cursor = contentResolver.query(childrenUri, projection, null, null, null)
+            if (cursor == null) {
+                WristPipeDiagnosticLog.append(this, "LIBRARY_SCAN_QUERY_NULL")
+            } else {
+                cursor.use {
+                    val idCol = it.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                    val nameCol = it.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                    val sizeCol = it.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
+                    val mimeCol = it.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                    WristPipeDiagnosticLog.append(this, "LIBRARY_SCAN_COLUMNS",
+                        "id=" + idCol + " name=" + nameCol + " size=" + sizeCol + " mime=" + mimeCol)
+                    while (it.moveToNext() && found.size < 120) {
+                        if (idCol < 0 || nameCol < 0) continue
+                        val id = it.getString(idCol) ?: continue
+                        val name = it.getString(nameCol) ?: continue
+                        val mime = if (mimeCol >= 0) it.getString(mimeCol)?.lowercase() else null
+                        val lower = name.lowercase()
+                        val supported = lower.endsWith(".mp3") || lower.endsWith(".m4a") ||
+                            mime in setOf("audio/mpeg", "audio/mp4", "audio/x-m4a", "audio/aac")
+                        if (!supported) continue
+                        val size = if (sizeCol >= 0 && !it.isNull(sizeCol)) it.getLong(sizeCol) else 0L
+                        found.add(MusicDocument(id, name, size,
+                            DocumentsContract.buildDocumentUriUsingTree(tree, id)))
+                    }
+                }
+            }
+            val sorted = found.sortedBy { it.name.lowercase() }
+            WristPipeDiagnosticLog.append(this, "LIBRARY_SCAN_FINISHED",
+                "found=" + sorted.size + " capped=" + (found.size >= 120))
+            sorted
+        } catch (error: Exception) {
+            WristPipeDiagnosticLog.append(this, "LIBRARY_SCAN_FAILED",
+                "error=" + error.javaClass.simpleName + " message=" + (error.localizedMessage ?: "none"))
+            throw error
+        }
     }
 
     private fun readAudioDurationMs(uri: Uri): Long {
@@ -436,17 +462,28 @@ class PhoneWearableListenerService : WearableListenerService() {
     }
 
     private fun sendRemoteLibrary(nodeId: String) {
+        WristPipeDiagnosticLog.append(this, "LIBRARY_SEND_BEGIN", "node=" + nodeId)
         try {
             val tracks = listPhoneMusic()
+            WristPipeDiagnosticLog.append(this, "LIBRARY_SEND_TRACKS_READY", "node=" + nodeId + " count=" + tracks.size)
             val array = JSONArray()
             tracks.forEach { track ->
                 array.put(JSONObject().put("id", track.id).put("name", track.name).put("size", track.size))
             }
             val payload = JSONObject().put("version", 1).put("tracks", array)
                 .toString().toByteArray(Charsets.UTF_8)
+            WristPipeDiagnosticLog.append(this, "LIBRARY_SEND_MESSAGE_BEGIN",
+                "node=" + nodeId + " bytes=" + payload.size + " tracks=" + tracks.size)
             Tasks.await(Wearable.getMessageClient(this).sendMessage(nodeId, SERVICE_LIBRARY_RESPONSE, payload))
-        } catch (_: Exception) {
-            // The Watch reports a timeout if the library cannot be retrieved.
+            WristPipeDiagnosticLog.append(this, "LIBRARY_SEND_MESSAGE_SUCCESS",
+                "node=" + nodeId + " bytes=" + payload.size + " tracks=" + tracks.size)
+        } catch (error: Exception) {
+            WristPipeDiagnosticLog.append(this, "LIBRARY_SEND_FAILED",
+                "node=" + nodeId + " error=" + error.javaClass.simpleName +
+                    " message=" + (error.localizedMessage ?: "none") +
+                    " cause=" + (error.cause?.javaClass?.simpleName ?: "none"))
+        } finally {
+            WristPipeDiagnosticLog.append(this, "LIBRARY_SEND_FINISHED", "node=" + nodeId)
         }
     }
 
