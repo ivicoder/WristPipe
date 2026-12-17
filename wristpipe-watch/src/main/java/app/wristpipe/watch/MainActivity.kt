@@ -3509,7 +3509,6 @@ class MainActivity : ComponentActivity() {
             activePhoneTrackId = track.id
         }
         // Prefer the Watch's permanent offline copy before consulting temporary cache or requesting transfer.
-        refreshLibrary()
         val offlineName = canonicalLibraryName(track.name)
         val offlineMatch = tracks.firstOrNull { canonicalLibraryName(it.name) == offlineName }
         if (offlineMatch != null) {
@@ -4162,20 +4161,6 @@ class MainActivity : ComponentActivity() {
         return focusHeld
     }
 
-    private fun refreshLibrary() {
-        val library = File(filesDir, "music")
-        if (!library.exists()) library.mkdirs()
-        tracks = library.listFiles()
-            ?.filter { it.isFile && it.extension.lowercase() in setOf("mp3", "m4a") }
-            ?.map { MusicTrack(it) }
-            ?.sortedBy { it.name.lowercase() }
-            ?: emptyList()
-        selectedTrack?.let { selected ->
-            selectedTrack = tracks.firstOrNull { it.name == selected.name }
-            if (selectedTrack == null) pendingDelete = null
-        }
-    }
-
     // Aggiorna la libreria fuori dal thread UI, così il cambio scheda resta immediato.
     private fun refreshLibraryAsync(onComplete: (() -> Unit)? = null) {
         backgroundExecutor.execute {
@@ -4224,7 +4209,6 @@ class MainActivity : ComponentActivity() {
                 PlaylistItem("phone", it.id, it.name, it.size)
             }
             source == "watch" -> {
-                refreshLibrary()
                 tracks.map { PlaylistItem("watch", it.name, it.name, it.size) }
             }
             else -> {
@@ -4502,11 +4486,21 @@ class MainActivity : ComponentActivity() {
 
     private fun deleteTrack(track: MusicTrack) {
         if (playingName == track.name) releasePlayer()
-        val deleted = track.file.delete()
         pendingDelete = null
         selectedTrack = null
-        refreshLibrary()
-        status = if (deleted) "${track.name} eliminato dalla libreria." else "Non è stato possibile eliminare il file."
+        status = "Eliminazione di ${track.name}…"
+        try {
+            backgroundExecutor.execute {
+                val deleted = try { track.file.delete() } catch (_: Exception) { false }
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    refreshLibraryAsync()
+                    status = if (deleted) "${track.name} eliminato dalla libreria." else "Non è stato possibile eliminare il file."
+                }
+            }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            status = "Impossibile eliminare il brano: applicazione in chiusura."
+        }
     }
 
     private fun formatSize(bytes: Long): String = when {
