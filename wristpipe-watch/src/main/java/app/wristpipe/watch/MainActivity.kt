@@ -136,6 +136,7 @@ private const val PONG_PATH = "/wristpipe/connection/pong"
 private const val BATTERY_REQUEST_PATH = "/wristpipe/status/battery/request"
 private const val BATTERY_RESPONSE_PATH = "/wristpipe/status/battery/response"
 private const val PHONE_BATTERY_RESPONSE_TIMEOUT_MS = 6_000L
+private const val PHONE_BATTERY_REFRESH_MIN_INTERVAL_MS = 5_000L
 private const val OFFER_PATH = "/wristpipe/transfer/offer"
 private const val ACCEPT_PATH = "/wristpipe/transfer/accept"
 private const val CHANNEL_PREFIX = "/wristpipe/transfer/data/"
@@ -733,6 +734,7 @@ class MainActivity : ComponentActivity() {
     private var batteryRequestAttempts = 0
     private var batteryRequestGeneration = 0L
     private var batteryRequestTimeout: Runnable? = null
+    private var lastBatteryRefreshAtMs = 0L
     private var activityResumed by mutableStateOf(false)
     private var lastRemoteLibraryRequestAt = 0L
     private val connectionHandler = Handler(Looper.getMainLooper())
@@ -953,10 +955,21 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun refreshMenuBatteryStatus() {
+        val now = SystemClock.elapsedRealtime()
+        if (batteryRequestInFlight) {
+            WristPipeDiagnosticLog.append(this, "BATTERY_REFRESH_SKIPPED", "reason=in_flight")
+            watchBatteryPercent = readCurrentBatteryPercent()
+            return
+        }
+        if (now - lastBatteryRefreshAtMs < PHONE_BATTERY_REFRESH_MIN_INTERVAL_MS) {
+            WristPipeDiagnosticLog.append(this, "BATTERY_REFRESH_SKIPPED",
+                "reason=throttled elapsedMs=${now - lastBatteryRefreshAtMs}")
+            watchBatteryPercent = readCurrentBatteryPercent()
+            return
+        }
+        lastBatteryRefreshAtMs = now
         watchBatteryPercent = readCurrentBatteryPercent()
         batteryRequestAttempts = 0
-        batteryRequestInFlight = false
-        clearBatteryRequestTimeout()
         requestPhoneBatteryStatus()
     }
 
@@ -1277,6 +1290,19 @@ class MainActivity : ComponentActivity() {
                 Box(
                     modifier = Modifier.fillMaxSize()
                         .background(MaterialTheme.colorScheme.background)
+                        // Questo nodo stabile copre l'intero schermo secondario:
+                        // i tocchi restano nella gerarchia di questa schermata e
+                        // non raggiungono il Pager sottostante. Non consuma eventi,
+                        // quindi i clickable dei figli continuano a funzionare.
+                        .pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    awaitPointerEvent(
+                                        pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial
+                                    )
+                                }
+                            }
+                        }
                         .requestFocusOnHierarchyActive()
                         .rotaryScrollable(
                             behavior = listRotaryBehavior,
@@ -3714,36 +3740,35 @@ class MainActivity : ComponentActivity() {
 
         HorizontalPager(
             state = pagerState,
-            modifier = Modifier.fillMaxSize().pointerInput(isActive) {
+            // Chiave stabile: il cambio di Tab non deve cancellare/riavviare
+            // la coroutine di input del Pager. L'overlay delle schermate
+            // secondarie lo esclude dall'hit-testing quando non è attivo.
+            modifier = Modifier.fillMaxSize().pointerInput(Unit) {
                 awaitPointerEventScope {
                     while (true) {
                         val event = awaitPointerEvent(
                             pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial
                         )
-                        if (isActive) {
-                            event.changes.forEach { change ->
-                                if (!change.previousPressed && change.pressed) {
-                                    val eventAgeMs = (SystemClock.uptimeMillis() - change.uptimeMillis).coerceAtLeast(0L)
-                                    WristPipeDiagnosticLog.append(
-                                        this@MainActivity, "PLAYER_POINTER_DOWN",
-                                        "page=${pagerState.settledPage} currentPage=$currentPage eventAgeMs=$eventAgeMs x=${change.position.x.toInt()} y=${change.position.y.toInt()}"
-                                    )
-                                } else if (change.previousPressed && !change.pressed) {
-                                    val eventAgeMs = (SystemClock.uptimeMillis() - change.uptimeMillis).coerceAtLeast(0L)
-                                    WristPipeDiagnosticLog.append(
-                                        this@MainActivity, "PLAYER_POINTER_UP",
-                                        "page=${pagerState.settledPage} currentPage=$currentPage eventAgeMs=$eventAgeMs x=${change.position.x.toInt()} y=${change.position.y.toInt()}"
-                                    )
-                                }
+                        event.changes.forEach { change ->
+                            if (!change.previousPressed && change.pressed) {
+                                val eventAgeMs = (SystemClock.uptimeMillis() - change.uptimeMillis).coerceAtLeast(0L)
+                                WristPipeDiagnosticLog.append(
+                                    this@MainActivity, "PLAYER_POINTER_DOWN",
+                                    "page=${pagerState.settledPage} currentPage=$currentPage eventAgeMs=$eventAgeMs x=${change.position.x.toInt()} y=${change.position.y.toInt()}"
+                                )
+                            } else if (change.previousPressed && !change.pressed) {
+                                val eventAgeMs = (SystemClock.uptimeMillis() - change.uptimeMillis).coerceAtLeast(0L)
+                                WristPipeDiagnosticLog.append(
+                                    this@MainActivity, "PLAYER_POINTER_UP",
+                                    "page=${pagerState.settledPage} currentPage=$currentPage eventAgeMs=$eventAgeMs x=${change.position.x.toInt()} y=${change.position.y.toInt()}"
+                                )
                             }
-                        } else {
-                            event.changes.forEach { it.consume() }
                         }
                     }
                 }
             },
             beyondViewportPageCount = 1,
-            userScrollEnabled = isActive,
+            userScrollEnabled = true,
             flingBehavior = PagerScaffoldDefaults.snapWithSpringFlingBehavior(state = pagerState),
             rotaryScrollableBehavior = null
         ) { pagerPage ->
