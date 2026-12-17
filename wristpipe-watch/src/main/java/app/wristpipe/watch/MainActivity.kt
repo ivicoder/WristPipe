@@ -127,6 +127,7 @@ import java.security.MessageDigest
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
@@ -1172,7 +1173,7 @@ class MainActivity : ComponentActivity() {
                 }
                 // Callback stabili: un cambio di stato in Activity non invalida
                 // tutte le card del menu solo perché sono state create nuove lambda.
-                val menuOnOpenWatchLibrary = remember(this@MainActivity) { { mainTabsParentPage = 0; navigateTo(2); refreshLibraryAsync() } }
+                val menuOnOpenWatchLibrary = remember(this@MainActivity) { { mainTabsParentPage = 1; navigateTo(2); refreshLibraryAsync() } }
                 val menuOnPlayAllWatch = remember(this@MainActivity) {
                     {
                         refreshLibraryAsync {
@@ -1190,19 +1191,19 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
-                val menuOnOpenPhoneLibrary = remember(this@MainActivity) { { mainTabsParentPage = 0; navigateTo(3) } }
+                val menuOnOpenPhoneLibrary = remember(this@MainActivity) { { mainTabsParentPage = 1; navigateTo(3) } }
                 val menuOnPlayAllPhone = remember(this@MainActivity) {
                     { playAllPhoneAfterLibrary = true; requestRemoteLibrary() }
                 }
                 val menuOnOpenPlaylists = remember(this@MainActivity) {
-                    { savedPlaylistsParentPage = 0; navigateTo(11); refreshLibraryAsync(); requestRemoteLibrary() }
+                    { savedPlaylistsParentPage = 1; navigateTo(11); refreshLibraryAsync(); requestRemoteLibrary() }
                 }
                 val menuOnCreatePlaylist = remember(this@MainActivity) {
                     {
                         clearPlaylistSelection()
                         playlistNameInput = ""
                         editingPlaylistId = null
-                        playlistParentPage = 0
+                        playlistParentPage = 1
                         playlistShuffle = false
                         playlistStatus = "Seleziona brani dalle due librerie."
                         refreshLibrary()
@@ -1211,7 +1212,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 val menuOnOpenCache = remember(this@MainActivity) {
-                    { cacheParentPage = 0; refreshTemporaryCacheInfo(); navigateTo(10) }
+                    { cacheParentPage = 1; refreshTemporaryCacheInfo(); navigateTo(10) }
                 }
                 val listRotaryBehavior = RotaryScrollableDefaults.behavior(
                     scrollableState = wearListState
