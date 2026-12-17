@@ -1412,8 +1412,7 @@ class MainActivity : ComponentActivity() {
                                     wasScrolling = scrolling
                                 }
                             }
-                            // La navigazione applicativa cambia solo quando il trascinamento è terminato:
-                            // così il pager resta visibile durante tutta l'animazione di rilascio.
+                            // Il menu resta la seconda pagina del Pager anche dopo il rilascio.
                             LaunchedEffect(playerMenuPagerState) {
                                 snapshotFlow { playerMenuPagerState.settledPage }.collect { settledPage ->
                                     if (settledPage != lastPlayerMenuSettledPage) {
@@ -1619,7 +1618,7 @@ class MainActivity : ComponentActivity() {
                                                                                     WristPipeDiagnosticLog.append(
                                                                                         this@MainActivity,
                                                                                         "PLAYER_WATCH_CLICK_BEGIN",
-                                                                                        "page=$currentPage playing=$isPlaying touchAttempt=$playerTouchAttempt"
+                                                                                        "page=$currentPage playing=$isPlaying touchAttempt=${playerTouchAttempt.get()}"
                                                                                     )
                                                                                     openMainTab(2)
                                                                                     WristPipeDiagnosticLog.append(
