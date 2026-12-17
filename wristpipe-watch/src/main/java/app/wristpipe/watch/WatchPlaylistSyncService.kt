@@ -8,6 +8,10 @@ import com.google.android.gms.wearable.WearableListenerService
 import com.google.android.gms.tasks.Tasks
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 
 private const val WATCH_PLAYLIST_SYNC_PATH = "/wristpipe/playlist/sync"
 private const val WATCH_PLAYLIST_REQUEST_PATH = "/wristpipe/playlist/request"
@@ -19,33 +23,52 @@ private const val WATCH_LIBRARY_RESPONSE_PATH = "/wristpipe/playlist/library/res
 
 /** Keeps playlist synchronization available even when the Watch app UI is not open. */
 class WatchPlaylistSyncService : WearableListenerService() {
+    private val messageExecutor = ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS, ArrayBlockingQueue(32))
+
     override fun onMessageReceived(event: MessageEvent) {
-        when (event.path) {
+        val path = event.path
+        val sourceNodeId = event.sourceNodeId
+        val payload = event.data.copyOf()
+        try {
+            messageExecutor.execute { handleMessage(path, sourceNodeId, payload) }
+        } catch (_: RejectedExecutionException) {
+            WristPipeDiagnosticLog.append(this, "WATCH_MESSAGE_QUEUE_FULL", "path=$path source=$sourceNodeId")
+        }
+    }
+
+    private fun handleMessage(path: String, sourceNodeId: String, data: ByteArray) {
+        when (path) {
             "/wristpipe/diagnostics/watch/request" -> {
                 WristPipeDiagnosticLog.append(this, "DIAGNOSTIC_EXPORT_REQUEST_RECEIVED",
-                    "source=${event.sourceNodeId} requestBytes=${event.data.size}")
+                    "source=$sourceNodeId requestBytes=${data.size}")
                 try {
-                    val payload = WristPipeDiagnosticLog.read(this).toByteArray(Charsets.UTF_8)
+                    val response = WristPipeDiagnosticLog.read(this).toByteArray(Charsets.UTF_8)
                     WristPipeDiagnosticLog.append(this, "DIAGNOSTIC_EXPORT_RESPONSE_PREPARED",
-                        "destination=${event.sourceNodeId} bytes=${payload.size}")
+                        "destination=$sourceNodeId bytes=${response.size}")
                     Tasks.await(Wearable.getMessageClient(this).sendMessage(
-                        event.sourceNodeId, "/wristpipe/diagnostics/watch/response", payload
-                    ))
+                        sourceNodeId, "/wristpipe/diagnostics/watch/response", response
+                    ), 8, TimeUnit.SECONDS)
                     WristPipeDiagnosticLog.append(this, "DIAGNOSTIC_EXPORT_RESPONSE_SENT",
-                        "destination=${event.sourceNodeId} bytes=${payload.size}")
+                        "destination=$sourceNodeId bytes=${response.size}")
                 } catch (error: Exception) {
                     WristPipeDiagnosticLog.append(this, "DIAGNOSTIC_EXPORT_RESPONSE_FAILED",
                         "error=${error.javaClass.simpleName} message=${error.localizedMessage ?: "none"}")
                 }
             }
             WATCH_PLAYLIST_SYNC_PATH -> {
-                mergePlaylists(event.data)
-                sendPlaylists(event.sourceNodeId)
+                mergePlaylists(data)
+                sendPlaylists(sourceNodeId)
             }
-            WATCH_PLAYLIST_REQUEST_PATH -> sendPlaylists(event.sourceNodeId)
-            WATCH_LIBRARY_REQUEST_PATH -> sendWatchLibrary(event.sourceNodeId)
-            else -> super.onMessageReceived(event)
+            WATCH_PLAYLIST_REQUEST_PATH -> sendPlaylists(sourceNodeId)
+            WATCH_LIBRARY_REQUEST_PATH -> sendWatchLibrary(sourceNodeId)
+            else -> Unit
         }
+    }
+
+    override fun onDestroy() {
+        messageExecutor.shutdown()
+        WristPipeDiagnosticLog.append(this, "WATCH_MESSAGE_EXECUTOR_STOPPED", "queued=${messageExecutor.queue.size}")
+        super.onDestroy()
     }
 
     private fun playlistRevision(item: JSONObject): Long =
