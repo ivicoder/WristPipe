@@ -1216,9 +1216,6 @@ class MainActivity : ComponentActivity() {
                 val menuOnOpenCache = remember(this@MainActivity) {
                     { cacheParentPage = 1; refreshTemporaryCacheInfo(); navigateTo(10) }
                 }
-                val listRotaryBehavior = RotaryScrollableDefaults.behavior(
-                    scrollableState = wearListState
-                )
                 AppScaffold {
                     BackHandler(enabled = currentPage != 1) { goBack() }
                     if (currentPage == 1) {
