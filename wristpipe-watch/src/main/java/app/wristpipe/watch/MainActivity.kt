@@ -888,7 +888,7 @@ class MainActivity : ComponentActivity() {
             batteryRequestGeneration++
             WristPipeDiagnosticLog.append(this, "BATTERY_RESPONSE_TIMEOUT",
                 "attempts=$batteryRequestAttempts generation=$requestGeneration page=$currentPage resumed=$activityResumed")
-            if (menuVisible && activityResumed && batteryRequestAttempts < 2) {
+            if (currentPage == 1 && menuVisible && activityResumed && batteryRequestAttempts < 2) {
                 requestPhoneBatteryStatus()
             }
         }
@@ -922,7 +922,7 @@ class MainActivity : ComponentActivity() {
                             clearBatteryRequestTimeout()
                             batteryRequestInFlight = false
                             batteryRequestGeneration++
-                            if (batteryRequestAttempts < 2 && menuVisible) {
+                            if (batteryRequestAttempts < 2 && currentPage == 1 && menuVisible) {
                                 requestPhoneBatteryStatus()
                             }
                         }
@@ -2953,7 +2953,7 @@ class MainActivity : ComponentActivity() {
         if (isPlaying && currentPage != 1) navigateTo(1)
         WristPipeDiagnosticLog.append(this, "LIFECYCLE_RESUME", "page=$currentPage playing=$isPlaying pos=$playbackPositionMs")
         refreshPhoneConnection()
-        if (menuVisible) refreshMenuBatteryStatus()
+        if (currentPage == 1 && menuVisible) refreshMenuBatteryStatus()
         connectionHandler.removeCallbacks(connectionMonitor)
         connectionHandler.postDelayed(connectionMonitor, 3000L)
         // Scansione libreria, playlist e cache fuori dal thread UI.
@@ -2974,7 +2974,7 @@ class MainActivity : ComponentActivity() {
             Wearable.getMessageClient(this).addListener(messageListener)
                 .addOnSuccessListener {
                     listenerRegistered = true
-                    if (activityResumed && menuVisible) refreshMenuBatteryStatus()
+                    if (activityResumed && currentPage == 1 && menuVisible) refreshMenuBatteryStatus()
                     if (activityResumed) requestRemoteLibrary(showStatus = false, force = false)
                 }
                 .addOnFailureListener { error -> status = "Listener messaggi non disponibile: ${error.localizedMessage}" }
