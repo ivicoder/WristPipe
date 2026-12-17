@@ -20,8 +20,12 @@ import com.google.android.gms.wearable.Wearable
 import com.google.android.gms.wearable.WearableListenerService
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 
 private const val SERVICE_BATTERY_REQUEST = "/wristpipe/status/battery/request"
 private const val SERVICE_BATTERY_RESPONSE = "/wristpipe/status/battery/response"
@@ -46,6 +50,13 @@ private const val ACTION_KEEP_TRANSFER_ALIVE = "app.wristpipe.phone.KEEP_TRANSFE
 class PhoneWearableListenerService : WearableListenerService() {
     private data class MusicDocument(val id: String, val name: String, val size: Long, val uri: Uri)
     private val activeRequests = ConcurrentHashMap.newKeySet<String>()
+    private val pendingLibraryNodes = ConcurrentHashMap.newKeySet<String>()
+    // Richieste leggere serializzate e limitate; trasferimenti audio su executor separato.
+    private val requestExecutor = ThreadPoolExecutor(
+        1, 1, 0L, TimeUnit.MILLISECONDS, ArrayBlockingQueue(32),
+        { runnable -> Thread(runnable, "WristPipePhoneRequests") },
+        ThreadPoolExecutor.AbortPolicy()
+    )
     private val transferExecutor = Executors.newFixedThreadPool(2)
     private var transferWakeLock: PowerManager.WakeLock? = null
     private val notificationId = 7314
@@ -126,61 +137,60 @@ class PhoneWearableListenerService : WearableListenerService() {
     }
 
     override fun onDestroy() {
-        // Do not interrupt an active foreground transfer during listener teardown.
+        // Lo shutdown lascia terminare i task già accettati senza interrompere i trasferimenti.
+        requestExecutor.shutdown()
         transferExecutor.shutdown()
         if (activeRequests.isEmpty()) {
             try { transferWakeLock?.let { if (it.isHeld) it.release() } } catch (_: Exception) { }
             transferWakeLock = null
         }
         WristPipeDiagnosticLog.append(this, "PHONE_SERVICE_DESTROY",
-            "active=${activeRequests.size} executorShutdown=${transferExecutor.isShutdown} executorTerminated=${transferExecutor.isTerminated}")
+            "active=" + activeRequests.size + " requestQueued=" + requestExecutor.queue.size +
+                " requestActive=" + requestExecutor.activeCount + " requestTerminated=" + requestExecutor.isTerminated +
+                " transferShutdown=" + transferExecutor.isShutdown + " transferTerminated=" + transferExecutor.isTerminated)
         super.onDestroy()
     }
 
     override fun onMessageReceived(event: MessageEvent) {
         WristPipeDiagnosticLog.append(this, "PHONE_MESSAGE_RECEIVED", "path=${event.path} source=${event.sourceNodeId}")
+        val nodeId = event.sourceNodeId
         when (event.path) {
-            SERVICE_BATTERY_REQUEST -> {
-                WristPipeDiagnosticLog.append(this, "BATTERY_REQUEST_RECEIVED", "source=${event.sourceNodeId}")
-                val battery = registerReceiver(
-                    null,
-                    android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED)
-                )
-                val level = battery?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) ?: -1
-                val scale = battery?.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, -1) ?: -1
-                val percent = if (level >= 0 && scale > 0) (level * 100 / scale).coerceIn(0, 100) else -1
-                WristPipeDiagnosticLog.append(this, "BATTERY_VALUE_READ", "level=$level scale=$scale percent=$percent")
-                val response = JSONObject().put("level", percent).toString().toByteArray(Charsets.UTF_8)
-                Wearable.getMessageClient(this).sendMessage(
-                    event.sourceNodeId, SERVICE_BATTERY_RESPONSE, response
-                ).addOnSuccessListener {
-                    WristPipeDiagnosticLog.append(this, "BATTERY_RESPONSE_SENT", "destination=${event.sourceNodeId} percent=$percent bytes=${response.size}")
-                }.addOnFailureListener { error ->
-                    WristPipeDiagnosticLog.append(this, "BATTERY_RESPONSE_SEND_FAILED", "error=${error.javaClass.simpleName}")
-                }
+            SERVICE_BATTERY_REQUEST -> enqueueControlRequest(event.path, nodeId, event.data) {
+                handleBatteryRequest(nodeId)
             }
-            "/wristpipe/diagnostics/watch/response" -> {
-                val content = String(event.data, Charsets.UTF_8)
-                WristPipeDiagnosticLog.append(this, "WATCH_DIAGNOSTIC_LOG_RECEIVED", "bytes=${event.data.size}")
+            "/wristpipe/diagnostics/watch/response" -> enqueueControlRequest(event.path, nodeId, event.data) { payload ->
+                val content = String(payload, Charsets.UTF_8)
+                WristPipeDiagnosticLog.append(this, "WATCH_DIAGNOSTIC_LOG_RECEIVED", "bytes=" + payload.size)
                 getSharedPreferences("wristpipe_diagnostics", MODE_PRIVATE).edit()
                     .putString("watch_log", content).apply()
             }
             SERVICE_LIBRARY_REQUEST -> {
-                val nodeId = event.sourceNodeId
-                transferExecutor.execute { sendRemoteLibrary(nodeId) }
+                if (!pendingLibraryNodes.add(nodeId)) {
+                    WristPipeDiagnosticLog.append(this, "LIBRARY_REQUEST_DUPLICATE_COALESCED", "node=" + nodeId)
+                } else {
+                    val accepted = enqueueControlRequest(event.path, nodeId, event.data) {
+                        try { sendRemoteLibrary(nodeId) }
+                        finally { pendingLibraryNodes.remove(nodeId) }
+                    }
+                    if (!accepted) pendingLibraryNodes.remove(nodeId)
+                }
             }
             SERVICE_PLAY_REQUEST -> {
-                val nodeId = event.sourceNodeId
                 val payload = event.data.copyOf()
                 keepTransferServiceStarted()
                 beginForegroundTransfer("brano audio")
                 transferExecutor.execute { sendRemoteTrack(nodeId, payload) }
             }
-            SERVICE_PLAYLIST_SYNC -> savePlaylists(event.data, event.sourceNodeId)
-            SERVICE_PLAYLIST_REQUEST -> sendPlaylists(event.sourceNodeId)
-            SERVICE_WATCH_LIBRARY_RESPONSE -> saveWatchLibrary(event.data)
+            SERVICE_PLAYLIST_SYNC -> enqueueControlRequest(event.path, nodeId, event.data) { payload ->
+                savePlaylists(payload, nodeId)
+            }
+            SERVICE_PLAYLIST_REQUEST -> enqueueControlRequest(event.path, nodeId, event.data) {
+                sendPlaylists(nodeId)
+            }
+            SERVICE_WATCH_LIBRARY_RESPONSE -> enqueueControlRequest(event.path, nodeId, event.data) { payload ->
+                saveWatchLibrary(payload)
+            }
             SERVICE_ACCEPT -> {
-                val nodeId = event.sourceNodeId
                 val payload = event.data.copyOf()
                 keepTransferServiceStarted()
                 beginForegroundTransfer("file audio")
@@ -188,6 +198,55 @@ class PhoneWearableListenerService : WearableListenerService() {
             }
             else -> super.onMessageReceived(event)
         }
+    }
+
+    private fun enqueueControlRequest(
+        path: String,
+        nodeId: String,
+        data: ByteArray,
+        handler: (ByteArray) -> Unit
+    ): Boolean {
+        val payload = data.copyOf()
+        return try {
+            requestExecutor.execute {
+                try {
+                    handler(payload)
+                } catch (error: Exception) {
+                    WristPipeDiagnosticLog.append(this, "PHONE_REQUEST_PROCESSING_FAILED",
+                        "path=" + path + " node=" + nodeId + " error=" + error.javaClass.simpleName +
+                            " message=" + (error.localizedMessage ?: "none"))
+                }
+            }
+            WristPipeDiagnosticLog.append(this, "PHONE_REQUEST_QUEUED",
+                "path=" + path + " node=" + nodeId + " queued=" + requestExecutor.queue.size)
+            true
+        } catch (_: RejectedExecutionException) {
+            WristPipeDiagnosticLog.append(this, "PHONE_REQUEST_QUEUE_FULL",
+                "path=" + path + " node=" + nodeId + " queued=" + requestExecutor.queue.size)
+            false
+        }
+    }
+
+    private fun handleBatteryRequest(nodeId: String) {
+        WristPipeDiagnosticLog.append(this, "BATTERY_REQUEST_RECEIVED", "source=" + nodeId)
+        val battery = registerReceiver(
+            null,
+            android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED)
+        )
+        val level = battery?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val scale = battery?.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, -1) ?: -1
+        val percent = if (level >= 0 && scale > 0) (level * 100 / scale).coerceIn(0, 100) else -1
+        WristPipeDiagnosticLog.append(this, "BATTERY_VALUE_READ",
+            "level=" + level + " scale=" + scale + " percent=" + percent)
+        val response = JSONObject().put("level", percent).toString().toByteArray(Charsets.UTF_8)
+        Wearable.getMessageClient(this).sendMessage(nodeId, SERVICE_BATTERY_RESPONSE, response)
+            .addOnSuccessListener {
+                WristPipeDiagnosticLog.append(this, "BATTERY_RESPONSE_SENT",
+                    "destination=" + nodeId + " percent=" + percent + " bytes=" + response.size)
+            }.addOnFailureListener { error ->
+                WristPipeDiagnosticLog.append(this, "BATTERY_RESPONSE_SEND_FAILED",
+                    "error=" + error.javaClass.simpleName)
+            }
     }
 
     private fun sendOfflineTransfer(nodeId: String, data: ByteArray) {
