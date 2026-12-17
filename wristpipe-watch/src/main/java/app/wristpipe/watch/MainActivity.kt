@@ -1172,17 +1172,6 @@ class MainActivity : ComponentActivity() {
                     rememberLazyListState(), // 12 modifica playlist
                     rememberLazyListState()  // 13 conferma eliminazione
                 )
-                // Il pager collega lettore e menu con il gesto orizzontale nativo Wear Compose.
-                // La pagina 0 è il lettore; la pagina 1 è il menu.
-                val playerMenuPagerState = rememberPagerState(pageCount = { 2 })
-                // Usa la pagina stabilizzata: currentPage può cambiare a metà swipe.
-                // Cambiare focus e scrollState durante il drag interferisce con l'input del Pager.
-                val isPlayerMenuPage = currentPage == 1 && playerMenuPagerState.settledPage == 1
-                val wearListState = if (isPlayerMenuPage) wearListStates[0]
-                    else wearListStates[currentPage.coerceIn(wearListStates.indices)]
-                var lastPlayerMenuSettledPage by remember(playerMenuPagerState) {
-                    mutableStateOf(playerMenuPagerState.settledPage)
-                }
                 // Callback stabili: un cambio di stato in Activity non invalida
                 // tutte le card del menu solo perché sono state create nuove lambda.
                 val menuOnOpenWatchLibrary = remember(this@MainActivity) { { mainTabsParentPage = 1; navigateTo(2); refreshLibraryAsync() } }
@@ -1230,12 +1219,23 @@ class MainActivity : ComponentActivity() {
                     scrollableState = wearListState
                 )
                 AppScaffold {
+                    BackHandler(enabled = currentPage != 1) { goBack() }
+                    if (currentPage == 1) {
+                        PlayerPagerScreen(
+                            menuListState = wearListStates[0],
+                            onOpenWatchLibrary = menuOnOpenWatchLibrary,
+                            onOpenPhoneLibrary = menuOnOpenPhoneLibrary,
+                            onOpenPlaylists = menuOnOpenPlaylists,
+                            onOpenCache = menuOnOpenCache
+                        )
+                    } else {
+                        val wearListState = wearListStates[currentPage.coerceIn(wearListStates.indices)]
+                        val listRotaryBehavior = RotaryScrollableDefaults.behavior(
+                            scrollableState = wearListState
+                        )
                     ScreenScaffold(
                         scrollState = wearListState,
-                        timeText = if (currentPage == 1 && !isPlayerMenuPage) ({}) else null,
-                        scrollIndicator = {
-                            if (currentPage != 1 || isPlayerMenuPage) ScrollIndicator(state = wearListState)
-                        }
+                        scrollIndicator = { ScrollIndicator(state = wearListState) }
                     ) { scaffoldPadding ->
                         LaunchedEffect(currentPage) {
                             if (currentPage != 0 && currentPage != 1) wearListState.scrollToItem(0)
@@ -1250,40 +1250,6 @@ class MainActivity : ComponentActivity() {
                                 navigateTo(10)
                             }
                         }
-                        val playerMenuScope = rememberCoroutineScope()
-                        BackHandler(enabled = true) {
-                            if (currentPage == 1 && playerMenuPagerState.currentPage == 1) {
-                                playerMenuScope.launch { playerMenuPagerState.animateScrollToPage(0) }
-                            } else {
-                                goBack()
-                            }
-                        }
-                LaunchedEffect(currentPage, isPlayerMenuPage) {
-                    if (currentPage == 1) {
-                        if (isPlayerMenuPage) listRotaryFocusRequester.requestFocus()
-                        else rotaryFocusRequester.requestFocus()
-                    }
-                }
-                LaunchedEffect(
-                    currentPage, isPlayerMenuPage, playerPrepared, isPlaying,
-                    activityResumed, playingName, remotePlayingName
-                ) {
-                    val activePlayer = mediaPlayer
-                    if (currentPage == 1 && !isPlayerMenuPage && activityResumed &&
-                        playerPrepared && isPlaying && activePlayer != null
-                    ) {
-                        while (currentPage == 1 && !isPlayerMenuPage && activityResumed &&
-                            playerPrepared && isPlaying && mediaPlayer === activePlayer
-                        ) {
-                            updatePlaybackProgress(activePlayer)
-                            delay(250)
-                        }
-                    } else if (!playerPrepared) {
-                        playbackPositionMs = 0
-                        playbackDurationMs = 0
-                        playbackProgressFraction = 0f
-                    }
-                }
                 LaunchedEffect(currentPage) {
                     if (currentPage == 10) {
                         while (currentPage == 10) {
@@ -1295,14 +1261,10 @@ class MainActivity : ComponentActivity() {
                 Box(
                     modifier = Modifier.fillMaxSize()
                         .background(MaterialTheme.colorScheme.background)
-                        .then(
-                            if (currentPage == 1 && !isPlayerMenuPage) Modifier
-                            else Modifier
-                                .requestFocusOnHierarchyActive()
-                                .rotaryScrollable(
-                                    behavior = listRotaryBehavior,
-                                    focusRequester = listRotaryFocusRequester
-                                )
+                        .requestFocusOnHierarchyActive()
+                        .rotaryScrollable(
+                            behavior = listRotaryBehavior,
+                            focusRequester = listRotaryFocusRequester
                         )
                 ) {
                     when (currentPage) {
@@ -1320,324 +1282,6 @@ class MainActivity : ComponentActivity() {
                             onOpenPlaylists = menuOnOpenPlaylists,
                             onOpenCache = menuOnOpenCache
                         )
-                        1 -> {
-                            // Il ritorno dal menu al lettore riallinea il pager alla prima pagina.
-                            LaunchedEffect(currentPage) {
-                                if (currentPage == 1 && playerMenuPagerState.settledPage != 0) {
-                                    // Return instantly from secondary screens so reader controls are
-                                    // interactive as soon as the reader becomes visible.
-                                    playerMenuPagerState.scrollToPage(0)
-                                }
-                            }
-                            // Il menu resta la seconda pagina del Pager anche dopo il rilascio.
-                            LaunchedEffect(playerMenuPagerState) {
-                                snapshotFlow { playerMenuPagerState.settledPage }.collect { settledPage ->
-                                    if (settledPage != lastPlayerMenuSettledPage) {
-                                        lastPlayerMenuSettledPage = settledPage
-                                        menuVisible = settledPage == 1
-                                        if (settledPage == 1 && activityResumed && listenerRegistered) {
-                                            refreshMenuBatteryStatus()
-                                        }
-                                        WristPipeDiagnosticLog.append(
-                                            this@MainActivity,
-                                            "PLAYER_PAGER_SETTLED",
-                                            "page=$settledPage currentPage=$currentPage offset=${playerMenuPagerState.currentPageOffsetFraction}"
-                                        )
-                                        // Keep currentPage and the Pager mounted while the menu is visible.
-                                    }
-                                }
-                            }
-                            HorizontalPager(
-                                state = playerMenuPagerState,
-                                modifier = Modifier.fillMaxSize(),
-                                flingBehavior = PagerScaffoldDefaults.snapWithSpringFlingBehavior(
-                                    state = playerMenuPagerState
-                                ),
-                                rotaryScrollableBehavior = null
-                            ) { pagerPage ->
-                                when (pagerPage) {
-                                        0 -> {
-                                Box(
-                                                            Modifier.fillMaxSize()
-                                                                .focusRequester(rotaryFocusRequester)
-                                                                .onRotaryScrollEvent { event ->
-                                                                    if (event.verticalScrollPixels == 0f) return@onRotaryScrollEvent false
-                                                                    val direction = if (event.verticalScrollPixels > 0f) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER
-                                                                    audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, 0)
-                                                                    updateVolumeLabel()
-                                                                    true
-                                                                }
-                                                                .focusable()
-                                ) {
-                                                            Box(Modifier.fillMaxSize().background(Color.Black))
-                                                            BoxWithConstraints(Modifier.fillMaxSize()) {
-                                                                val compactPlayer = maxHeight < 250.dp
-                                                                val playerAvailableWidth = maxWidth
-                                                                val sideInset = if (maxWidth < 220.dp) 23.dp else 27.dp
-                                                                Column(
-                                                                    modifier = Modifier.fillMaxSize().padding(
-                                                                        start = sideInset, end = sideInset,
-                                                                        top = if (compactPlayer) 2.dp else 5.dp,
-                                                                        bottom = if (compactPlayer) 2.dp else 5.dp
-                                                                    ),
-                                                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                                                    verticalArrangement = Arrangement.SpaceBetween
-                                                                ) {
-                                                                    // Intestazione compatta: resta nella zona centrale sicura del display circolare.
-                                                                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                                                                        Text("WRISTPIPE", fontSize = 10.sp, fontWeight = FontWeight.Bold,
-                                                                            color = Color(0xFF72DFFF), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                                                                        Spacer(Modifier.height(2.dp))
-                                                                        Text(selectedTrack?.name ?: remotePlayingName ?: "Scegli un brano",
-                                                                            modifier = Modifier.fillMaxWidth().height(16.dp).basicMarquee(iterations = 2),
-                                                                            fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-                                                                            overflow = TextOverflow.Clip, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                                                            color = Color.White)
-                                                                        Text(artistName ?: if (selectedTrack != null) (albumName ?: "Artista non indicato")
-                                                                            else if (remotePlayingName != null) "Dal telefono · cache"
-                                                                            else "La tua musica, sempre con te",
-                                                                            modifier = Modifier.fillMaxWidth().height(14.dp),
-                                                                            fontSize = 9.sp, color = Color(0xFFC1D9EE), maxLines = 1,
-                                                                            overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                                                                        val remoteTransferPending =
-                                                                            remotePlayingName != null && pendingRemoteRequestId != null
-                                                                        val showBufferingWave =
-                                                                            (remoteTransferPending && (isPlaying || !playerPrepared)) ||
-                                                                                (isPlaying && isBuffering)
-                                                                        Row(
-                                                                            modifier = Modifier.clip(CircleShape).clickable {
-                                                                                openCache()
-                                                                            }.padding(horizontal = 7.dp, vertical = 1.dp),
-                                                                            verticalAlignment = Alignment.CenterVertically,
-                                                                            horizontalArrangement = Arrangement.Center
-                                                                        ) {
-                                                                            if (showBufferingWave) {
-                                                                                WearBufferingWave(
-                                                                                    tint = if (remoteReconnectInProgress) Color(0xFFFFB45C) else Color(0xFF72DFFF),
-                                                                                    modifier = Modifier.size(16.dp)
-                                                                                )
-                                                                            } else {
-                                                                                val statusGlyph = when {
-                                                                                    isPlaying -> "play"
-                                                                                    playerPrepared -> "pause"
-                                                                                    else -> "play"
-                                                                                }
-                                                                                WearOutlineIcon(statusGlyph, Color(0xFF72DFFF), Modifier.size(10.dp))
-                                                                            }
-                                                                            Spacer(Modifier.size(3.dp))
-                                                                            PlaybackPercentLabel()
-                                                                        }
-                                                                    }
-                                
-                                                                    // Scorciatoie compatte: Phone, shuffle, reset (tap/doppio tap),
-                                                                    // playlist e Watch. Phone/Watch riprendono lo stile della lente.
-                                                                    Row(
-                                                                        Modifier.fillMaxWidth().height(40.dp),
-                                                                        verticalAlignment = Alignment.CenterVertically
-                                                                    ) {
-                                                                        Box(
-                                                                            Modifier.weight(1f).fillMaxHeight()
-                                                                                .clickable {
-                                                                                    val clickStartedAt = SystemClock.elapsedRealtime()
-                                                                                    WristPipeDiagnosticLog.append(
-                                                                                        this@MainActivity,
-                                                                                        "PLAYER_PHONE_CLICK_BEGIN",
-                                                                                        "page=$currentPage playing=$isPlaying "
-                                                                                    )
-                                                                                    openMainTab(3)
-                                                                                    WristPipeDiagnosticLog.append(
-                                                                                        this@MainActivity,
-                                                                                        "PLAYER_PHONE_TAB_OPENED",
-                                                                                        "page=$currentPage elapsedMs=${SystemClock.elapsedRealtime() - clickStartedAt}"
-                                                                                    )
-                                                                                    requestRemoteLibrary(showStatus = false)
-                                                                                    WristPipeDiagnosticLog.append(
-                                                                                        this@MainActivity,
-                                                                                        "PLAYER_PHONE_CLICK_END",
-                                                                                        "page=$currentPage elapsedMs=${SystemClock.elapsedRealtime() - clickStartedAt}"
-                                                                                    )
-                                                                                },
-                                                                            contentAlignment = Alignment.Center
-                                                                        ) {
-                                                                            WearOutlineIcon("smartphone", Color(0xFF72DFFF), Modifier.size(14.dp))
-                                                                        }
-                                                                        Box(
-                                                                            Modifier.weight(1f).fillMaxHeight(),
-                                                                            contentAlignment = Alignment.Center
-                                                                        ) {
-                                                                            Box(
-                                                                                Modifier.size(40.dp)
-                                                                                    .clickable { shuffleEnabled = !shuffleEnabled },
-                                                                                contentAlignment = Alignment.Center
-                                                                            ) {
-                                                                                Box(
-                                                                                    Modifier.size(30.dp).clip(CircleShape)
-                                                                                        .background(if (shuffleEnabled) Color(0xFF087FAE) else Color(0x553B6E9D)),
-                                                                                    contentAlignment = Alignment.Center
-                                                                                ) {
-                                                                                    WearOutlineIcon("shuffle", if (shuffleEnabled) Color(0xFF72F0FF) else Color(0xFFB8D7EA), Modifier.size(17.dp))
-                                                                                }
-                                                                            }
-                                                                        }
-                                                                        Box(
-                                                                            Modifier.weight(1f).fillMaxHeight(),
-                                                                            contentAlignment = Alignment.Center
-                                                                        ) {
-                                                                            Box(
-                                                                                Modifier.size(40.dp)
-                                                                                    .combinedClickable(
-                                                                                        enabled = playerPrepared,
-                                                                                        onClick = { restartCurrentTrack() },
-                                                                                        onDoubleClick = { restartPlaybackFromBeginning() }
-                                                                                    ),
-                                                                                contentAlignment = Alignment.Center
-                                                                            ) {
-                                                                                Box(
-                                                                                    Modifier.size(30.dp).clip(CircleShape)
-                                                                                        .background(Color(0x553B6E9D)),
-                                                                                    contentAlignment = Alignment.Center
-                                                                                ) {
-                                                                                    WearOutlineIcon(
-                                                                                        "rotate-ccw",
-                                                                                        if (playerPrepared) Color(0xFFB8D7EA) else Color(0x557A8FA3),
-                                                                                        Modifier.size(17.dp)
-                                                                                    )
-                                                                                }
-                                                                            }
-                                                                        }
-                                                                        Box(
-                                                                            Modifier.weight(1f).fillMaxHeight(),
-                                                                            contentAlignment = Alignment.Center
-                                                                        ) {
-                                                                            Box(
-                                                                                Modifier.size(40.dp)
-                                                                                    .clickable { openSavedPlaylists(); refreshLibraryAsync(); requestRemoteLibrary() },
-                                                                                contentAlignment = Alignment.Center
-                                                                            ) {
-                                                                                Box(
-                                                                                    Modifier.size(30.dp).clip(CircleShape)
-                                                                                        .background(Color(0x553B6E9D)),
-                                                                                    contentAlignment = Alignment.Center
-                                                                                ) {
-                                                                                    WearOutlineIcon("list-music", Color(0xFF72E5FF), Modifier.size(17.dp))
-                                                                                }
-                                                                            }
-                                                                        }
-                                                                        Box(
-                                                                            Modifier.weight(1f).fillMaxHeight()
-                                                                                .clickable {
-                                                                                    val clickStartedAt = SystemClock.elapsedRealtime()
-                                                                                    WristPipeDiagnosticLog.append(
-                                                                                        this@MainActivity,
-                                                                                        "PLAYER_WATCH_CLICK_BEGIN",
-                                                                                        "page=$currentPage playing=$isPlaying "
-                                                                                    )
-                                                                                    openMainTab(2)
-                                                                                    WristPipeDiagnosticLog.append(
-                                                                                        this@MainActivity,
-                                                                                        "PLAYER_WATCH_TAB_OPENED",
-                                                                                        "page=$currentPage elapsedMs=${SystemClock.elapsedRealtime() - clickStartedAt}"
-                                                                                    )
-                                                                                    refreshLibraryAsync()
-                                                                                    WristPipeDiagnosticLog.append(
-                                                                                        this@MainActivity,
-                                                                                        "PLAYER_WATCH_CLICK_END",
-                                                                                        "page=$currentPage elapsedMs=${SystemClock.elapsedRealtime() - clickStartedAt}"
-                                                                                    )
-                                                                                },
-                                                                            contentAlignment = Alignment.Center
-                                                                        ) {
-                                                                            WearOutlineIcon("watch", Color(0xFF72DFFF), Modifier.size(14.dp))
-                                                                        }
-                                                                    }
-                                
-                                                                    // Il Play è ancorato al centro geometrico del display; precedente e successivo sono laterali.
-                                                                    Box(Modifier.fillMaxWidth().height(72.dp)) {
-                                                                        Box(Modifier.align(Alignment.CenterStart).padding(start = 8.dp)
-                                                                            .size(40.dp).clip(CircleShape).background(Color(0x663B6E9D))
-                                                                            .clickable(enabled = playerPrepared) { playPrevious() },
-                                                                            contentAlignment = Alignment.Center) {
-                                                                            WearOutlineIcon("skip-back", Color.White, Modifier.size(17.dp))
-                                                                        }
-                                                                        Box(Modifier.size(72.dp).align(Alignment.Center), contentAlignment = Alignment.Center) {
-                                                                            Canvas(Modifier.fillMaxSize()) {
-                                                                                val stroke = 3.dp.toPx()
-                                                                                val inset = stroke / 2f + 1.dp.toPx()
-                                                                                val arcSize = androidx.compose.ui.geometry.Size(size.width - inset * 2, size.height - inset * 2)
-                                                                                val topLeft = androidx.compose.ui.geometry.Offset(inset, inset)
-                                                                                drawArc(Color(0x5537CFFF), -90f, 360f, false, topLeft, arcSize,
-                                                                                    style = Stroke(width = 6.dp.toPx()))
-                                                                                drawArc(Color(0xFF173B67), -90f, 360f, false, topLeft, arcSize,
-                                                                                    style = Stroke(width = stroke))
-                                                                                val progress = playbackProgressFraction
-                                                                                if (progress > 0f) {
-                                                                                    drawArc(Color(0x8835DFFF), -90f, progress * 360f, false, topLeft, arcSize,
-                                                                                        style = Stroke(width = 6.dp.toPx()))
-                                                                                    drawArc(brush = Brush.sweepGradient(listOf(Color(0xFF28C9FF), Color(0xFF8BF4FF), Color(0xFF28C9FF))),
-                                                                                        startAngle = -90f, sweepAngle = progress * 360f, useCenter = false,
-                                                                                        topLeft = topLeft, size = arcSize, style = Stroke(width = stroke))
-                                                                                }
-                                                                            }
-                                                                            Box(Modifier.size(60.dp).clip(CircleShape)
-                                                                                .background(Brush.linearGradient(listOf(Color(0xFF28C8F4), Color(0xFF38A8E8), Color(0xFF5C9BEA))))
-                                                                                .clickable(enabled = playerPrepared) { toggleCurrentPlayback() },
-                                                                                contentAlignment = Alignment.Center) {
-                                                                                WearOutlineIcon(if (isPlaying) "pause" else "play", Color(0xFF061426), Modifier.size(26.dp))
-                                                                            }
-                                                                        }
-                                                                        Box(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp)
-                                                                            .size(40.dp).clip(CircleShape).background(Color(0x663B6E9D))
-                                                                            .clickable(enabled = if (remotePlayingName != null) remoteTracks.isNotEmpty() else tracks.isNotEmpty()) { playNext() },
-                                                                            contentAlignment = Alignment.Center) {
-                                                                            WearOutlineIcon("skip-forward", Color.White, Modifier.size(17.dp))
-                                                                        }
-                                                                    }
-                                
-                                                                    // Volume con pulsanti più piccoli e icone ridisegnate entro i propri limiti.
-                                                                    Row(Modifier.fillMaxWidth().height(28.dp), horizontalArrangement = Arrangement.Center,
-                                                                        verticalAlignment = Alignment.CenterVertically) {
-                                                                        Box(Modifier.size(28.dp).clip(CircleShape).background(Color(0x553B6E9D))
-                                                                            .clickable { adjustVolume(-1) }, contentAlignment = Alignment.Center) {
-                                                                            SpeakerVolumeIcon(increase = false)
-                                                                        }
-                                                                        Text("$volumePercent%", modifier = Modifier.padding(horizontal = 12.dp),
-                                                                            fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFD8E9F8))
-                                                                        Box(Modifier.size(28.dp).clip(CircleShape).background(Color(0x553B6E9D))
-                                                                            .clickable { adjustVolume(1) }, contentAlignment = Alignment.Center) {
-                                                                            SpeakerVolumeIcon(increase = true)
-                                                                        }
-                                                                    }
-                                
-                                                                    // Mantiene la fascia inferiore originale, sostituendo i due indicatori con la lente.
-                                                                    Row(
-                                                                        modifier = Modifier.fillMaxWidth().height(12.dp),
-                                                                        horizontalArrangement = Arrangement.Center,
-                                                                        verticalAlignment = Alignment.CenterVertically
-                                                                    ) {
-                                                                        WearOutlineIcon("search", Color(0xFF72DFFF), Modifier.size(14.dp))
-                                                                    }
-                                                                }
-                                                            }
-                                                        }
-                                
-                                        }
-                                1 -> WatchHomeMenu(
-                                    scaffoldPadding = scaffoldPadding,
-                                    listState = wearListStates[0],
-                                    watchTrackCount = tracks.size,
-                                    phoneTrackCount = remoteTracks.size,
-                                    playlistCount = savedPlaylists.size,
-                                    phoneConnected = phoneConnected,
-                                    watchBatteryPercent = watchBatteryPercent,
-                                    phoneBatteryPercent = phoneBatteryPercent,
-                                    onOpenWatchLibrary = menuOnOpenWatchLibrary,
-                                    onOpenPhoneLibrary = menuOnOpenPhoneLibrary,
-                                    onOpenPlaylists = menuOnOpenPlaylists,
-                                    onOpenCache = menuOnOpenCache
-                                )
-                                    }
-                            }
-                        }
                         2 -> LazyColumn(
                             state = wearListState,
                             modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
@@ -2834,6 +2478,7 @@ class MainActivity : ComponentActivity() {
                     }
                         }
                     }
+                    }
                 }
             }
         }
@@ -3955,6 +3600,387 @@ class MainActivity : ComponentActivity() {
             status = "Impossibile riprodurre la cache: ${error.localizedMessage}"
             releasePlayer()
         }
+    }
+
+
+    @Composable
+    private fun PlayerPagerScreen(
+        menuListState: LazyListState,
+        onOpenWatchLibrary: () -> Unit,
+        onOpenPhoneLibrary: () -> Unit,
+        onOpenPlaylists: () -> Unit,
+        onOpenCache: () -> Unit
+    ) {
+        val pagerState = rememberPagerState(pageCount = { 2 })
+        val playerMenuScope = rememberCoroutineScope()
+        val menuRotaryBehavior = RotaryScrollableDefaults.behavior(scrollableState = menuListState)
+        var lastSettledPage by remember(pagerState) {
+            mutableIntStateOf(pagerState.settledPage)
+        }
+
+        BackHandler(enabled = true) {
+            if (pagerState.currentPage == 1) {
+                playerMenuScope.launch { pagerState.animateScrollToPage(0) }
+            } else {
+                goBack()
+            }
+        }
+
+        LaunchedEffect(pagerState) {
+            menuVisible = pagerState.settledPage == 1
+            if (pagerState.settledPage == 1) {
+                listRotaryFocusRequester.requestFocus()
+            } else {
+                rotaryFocusRequester.requestFocus()
+            }
+            snapshotFlow { pagerState.settledPage }.collect { settledPage ->
+                menuVisible = settledPage == 1
+                if (settledPage != lastSettledPage) {
+                    lastSettledPage = settledPage
+                    if (settledPage == 1 && activityResumed && listenerRegistered) {
+                        refreshMenuBatteryStatus()
+                    }
+                    WristPipeDiagnosticLog.append(
+                        this@MainActivity,
+                        "PLAYER_PAGER_SETTLED",
+                        "page=$settledPage currentPage=$currentPage offset=${pagerState.currentPageOffsetFraction}"
+                    )
+                }
+                if (settledPage == 1) {
+                    listRotaryFocusRequester.requestFocus()
+                } else {
+                    rotaryFocusRequester.requestFocus()
+                }
+            }
+        }
+
+        LaunchedEffect(
+            pagerState.settledPage, playerPrepared, isPlaying,
+            activityResumed, playingName, remotePlayingName
+        ) {
+            val activePlayer = mediaPlayer
+            if (pagerState.settledPage == 0 && activityResumed &&
+                playerPrepared && isPlaying && activePlayer != null
+            ) {
+                while (pagerState.settledPage == 0 && activityResumed &&
+                    playerPrepared && isPlaying && mediaPlayer === activePlayer
+                ) {
+                    updatePlaybackProgress(activePlayer)
+                    delay(250)
+                }
+            } else if (!playerPrepared) {
+                playbackPositionMs = 0
+                playbackDurationMs = 0
+                playbackProgressFraction = 0f
+            }
+        }
+
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.fillMaxSize(),
+            beyondViewportPageCount = 1,
+            flingBehavior = PagerScaffoldDefaults.snapWithSpringFlingBehavior(state = pagerState),
+            rotaryScrollableBehavior = null
+        ) { pagerPage ->
+            when (pagerPage) {
+                0 -> PlayerMainPage()
+                1 -> ScreenScaffold(
+                    scrollState = menuListState,
+                    scrollIndicator = { ScrollIndicator(state = menuListState) }
+                ) { scaffoldPadding ->
+                    Box(
+                        Modifier.fillMaxSize()
+                            .requestFocusOnHierarchyActive()
+                            .rotaryScrollable(
+                                behavior = menuRotaryBehavior,
+                                focusRequester = listRotaryFocusRequester
+                            )
+                    ) {
+                        WatchHomeMenu(
+                            scaffoldPadding = scaffoldPadding,
+                            listState = menuListState,
+                            watchTrackCount = tracks.size,
+                            phoneTrackCount = remoteTracks.size,
+                            playlistCount = savedPlaylists.size,
+                            phoneConnected = phoneConnected,
+                            watchBatteryPercent = watchBatteryPercent,
+                            phoneBatteryPercent = phoneBatteryPercent,
+                            onOpenWatchLibrary = onOpenWatchLibrary,
+                            onOpenPhoneLibrary = onOpenPhoneLibrary,
+                            onOpenPlaylists = onOpenPlaylists,
+                            onOpenCache = onOpenCache
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun PlayerMainPage() {
+                                Box(
+                                                            Modifier.fillMaxSize()
+                                                                .focusRequester(rotaryFocusRequester)
+                                                                .onRotaryScrollEvent { event ->
+                                                                    if (event.verticalScrollPixels == 0f) return@onRotaryScrollEvent false
+                                                                    val direction = if (event.verticalScrollPixels > 0f) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER
+                                                                    audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, 0)
+                                                                    updateVolumeLabel()
+                                                                    true
+                                                                }
+                                                                .focusable()
+                                ) {
+                                                            Box(Modifier.fillMaxSize().background(Color.Black))
+                                                            BoxWithConstraints(Modifier.fillMaxSize()) {
+                                                                val compactPlayer = maxHeight < 250.dp
+                                                                val playerAvailableWidth = maxWidth
+                                                                val sideInset = if (maxWidth < 220.dp) 23.dp else 27.dp
+                                                                Column(
+                                                                    modifier = Modifier.fillMaxSize().padding(
+                                                                        start = sideInset, end = sideInset,
+                                                                        top = if (compactPlayer) 2.dp else 5.dp,
+                                                                        bottom = if (compactPlayer) 2.dp else 5.dp
+                                                                    ),
+                                                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                                                    verticalArrangement = Arrangement.SpaceBetween
+                                                                ) {
+                                                                    // Intestazione compatta: resta nella zona centrale sicura del display circolare.
+                                                                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                                                                        Text("WRISTPIPE", fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                                                                            color = Color(0xFF72DFFF), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                                                        Spacer(Modifier.height(2.dp))
+                                                                        Text(selectedTrack?.name ?: remotePlayingName ?: "Scegli un brano",
+                                                                            modifier = Modifier.fillMaxWidth().height(16.dp).basicMarquee(iterations = 2),
+                                                                            fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                                                                            overflow = TextOverflow.Clip, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                                                            color = Color.White)
+                                                                        Text(artistName ?: if (selectedTrack != null) (albumName ?: "Artista non indicato")
+                                                                            else if (remotePlayingName != null) "Dal telefono · cache"
+                                                                            else "La tua musica, sempre con te",
+                                                                            modifier = Modifier.fillMaxWidth().height(14.dp),
+                                                                            fontSize = 9.sp, color = Color(0xFFC1D9EE), maxLines = 1,
+                                                                            overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                                                        val remoteTransferPending =
+                                                                            remotePlayingName != null && pendingRemoteRequestId != null
+                                                                        val showBufferingWave =
+                                                                            (remoteTransferPending && (isPlaying || !playerPrepared)) ||
+                                                                                (isPlaying && isBuffering)
+                                                                        Row(
+                                                                            modifier = Modifier.clip(CircleShape).clickable {
+                                                                                openCache()
+                                                                            }.padding(horizontal = 7.dp, vertical = 1.dp),
+                                                                            verticalAlignment = Alignment.CenterVertically,
+                                                                            horizontalArrangement = Arrangement.Center
+                                                                        ) {
+                                                                            if (showBufferingWave) {
+                                                                                WearBufferingWave(
+                                                                                    tint = if (remoteReconnectInProgress) Color(0xFFFFB45C) else Color(0xFF72DFFF),
+                                                                                    modifier = Modifier.size(16.dp)
+                                                                                )
+                                                                            } else {
+                                                                                val statusGlyph = when {
+                                                                                    isPlaying -> "play"
+                                                                                    playerPrepared -> "pause"
+                                                                                    else -> "play"
+                                                                                }
+                                                                                WearOutlineIcon(statusGlyph, Color(0xFF72DFFF), Modifier.size(10.dp))
+                                                                            }
+                                                                            Spacer(Modifier.size(3.dp))
+                                                                            PlaybackPercentLabel()
+                                                                        }
+                                                                    }
+                                
+                                                                    // Scorciatoie compatte: Phone, shuffle, reset (tap/doppio tap),
+                                                                    // playlist e Watch. Phone/Watch riprendono lo stile della lente.
+                                                                    Row(
+                                                                        Modifier.fillMaxWidth().height(40.dp),
+                                                                        verticalAlignment = Alignment.CenterVertically
+                                                                    ) {
+                                                                        Box(
+                                                                            Modifier.weight(1f).fillMaxHeight()
+                                                                                .clickable {
+                                                                                    val clickStartedAt = SystemClock.elapsedRealtime()
+                                                                                    WristPipeDiagnosticLog.append(
+                                                                                        this@MainActivity,
+                                                                                        "PLAYER_PHONE_CLICK_BEGIN",
+                                                                                        "page=$currentPage playing=$isPlaying "
+                                                                                    )
+                                                                                    openMainTab(3)
+                                                                                    WristPipeDiagnosticLog.append(
+                                                                                        this@MainActivity,
+                                                                                        "PLAYER_PHONE_TAB_OPENED",
+                                                                                        "page=$currentPage elapsedMs=${SystemClock.elapsedRealtime() - clickStartedAt}"
+                                                                                    )
+                                                                                    requestRemoteLibrary(showStatus = false)
+                                                                                    WristPipeDiagnosticLog.append(
+                                                                                        this@MainActivity,
+                                                                                        "PLAYER_PHONE_CLICK_END",
+                                                                                        "page=$currentPage elapsedMs=${SystemClock.elapsedRealtime() - clickStartedAt}"
+                                                                                    )
+                                                                                },
+                                                                            contentAlignment = Alignment.Center
+                                                                        ) {
+                                                                            WearOutlineIcon("smartphone", Color(0xFF72DFFF), Modifier.size(14.dp))
+                                                                        }
+                                                                        Box(
+                                                                            Modifier.weight(1f).fillMaxHeight(),
+                                                                            contentAlignment = Alignment.Center
+                                                                        ) {
+                                                                            Box(
+                                                                                Modifier.size(40.dp)
+                                                                                    .clickable { shuffleEnabled = !shuffleEnabled },
+                                                                                contentAlignment = Alignment.Center
+                                                                            ) {
+                                                                                Box(
+                                                                                    Modifier.size(30.dp).clip(CircleShape)
+                                                                                        .background(if (shuffleEnabled) Color(0xFF087FAE) else Color(0x553B6E9D)),
+                                                                                    contentAlignment = Alignment.Center
+                                                                                ) {
+                                                                                    WearOutlineIcon("shuffle", if (shuffleEnabled) Color(0xFF72F0FF) else Color(0xFFB8D7EA), Modifier.size(17.dp))
+                                                                                }
+                                                                            }
+                                                                        }
+                                                                        Box(
+                                                                            Modifier.weight(1f).fillMaxHeight(),
+                                                                            contentAlignment = Alignment.Center
+                                                                        ) {
+                                                                            Box(
+                                                                                Modifier.size(40.dp)
+                                                                                    .combinedClickable(
+                                                                                        enabled = playerPrepared,
+                                                                                        onClick = { restartCurrentTrack() },
+                                                                                        onDoubleClick = { restartPlaybackFromBeginning() }
+                                                                                    ),
+                                                                                contentAlignment = Alignment.Center
+                                                                            ) {
+                                                                                Box(
+                                                                                    Modifier.size(30.dp).clip(CircleShape)
+                                                                                        .background(Color(0x553B6E9D)),
+                                                                                    contentAlignment = Alignment.Center
+                                                                                ) {
+                                                                                    WearOutlineIcon(
+                                                                                        "rotate-ccw",
+                                                                                        if (playerPrepared) Color(0xFFB8D7EA) else Color(0x557A8FA3),
+                                                                                        Modifier.size(17.dp)
+                                                                                    )
+                                                                                }
+                                                                            }
+                                                                        }
+                                                                        Box(
+                                                                            Modifier.weight(1f).fillMaxHeight(),
+                                                                            contentAlignment = Alignment.Center
+                                                                        ) {
+                                                                            Box(
+                                                                                Modifier.size(40.dp)
+                                                                                    .clickable { openSavedPlaylists(); refreshLibraryAsync(); requestRemoteLibrary() },
+                                                                                contentAlignment = Alignment.Center
+                                                                            ) {
+                                                                                Box(
+                                                                                    Modifier.size(30.dp).clip(CircleShape)
+                                                                                        .background(Color(0x553B6E9D)),
+                                                                                    contentAlignment = Alignment.Center
+                                                                                ) {
+                                                                                    WearOutlineIcon("list-music", Color(0xFF72E5FF), Modifier.size(17.dp))
+                                                                                }
+                                                                            }
+                                                                        }
+                                                                        Box(
+                                                                            Modifier.weight(1f).fillMaxHeight()
+                                                                                .clickable {
+                                                                                    val clickStartedAt = SystemClock.elapsedRealtime()
+                                                                                    WristPipeDiagnosticLog.append(
+                                                                                        this@MainActivity,
+                                                                                        "PLAYER_WATCH_CLICK_BEGIN",
+                                                                                        "page=$currentPage playing=$isPlaying "
+                                                                                    )
+                                                                                    openMainTab(2)
+                                                                                    WristPipeDiagnosticLog.append(
+                                                                                        this@MainActivity,
+                                                                                        "PLAYER_WATCH_TAB_OPENED",
+                                                                                        "page=$currentPage elapsedMs=${SystemClock.elapsedRealtime() - clickStartedAt}"
+                                                                                    )
+                                                                                    refreshLibraryAsync()
+                                                                                    WristPipeDiagnosticLog.append(
+                                                                                        this@MainActivity,
+                                                                                        "PLAYER_WATCH_CLICK_END",
+                                                                                        "page=$currentPage elapsedMs=${SystemClock.elapsedRealtime() - clickStartedAt}"
+                                                                                    )
+                                                                                },
+                                                                            contentAlignment = Alignment.Center
+                                                                        ) {
+                                                                            WearOutlineIcon("watch", Color(0xFF72DFFF), Modifier.size(14.dp))
+                                                                        }
+                                                                    }
+                                
+                                                                    // Il Play è ancorato al centro geometrico del display; precedente e successivo sono laterali.
+                                                                    Box(Modifier.fillMaxWidth().height(72.dp)) {
+                                                                        Box(Modifier.align(Alignment.CenterStart).padding(start = 8.dp)
+                                                                            .size(40.dp).clip(CircleShape).background(Color(0x663B6E9D))
+                                                                            .clickable(enabled = playerPrepared) { playPrevious() },
+                                                                            contentAlignment = Alignment.Center) {
+                                                                            WearOutlineIcon("skip-back", Color.White, Modifier.size(17.dp))
+                                                                        }
+                                                                        Box(Modifier.size(72.dp).align(Alignment.Center), contentAlignment = Alignment.Center) {
+                                                                            Canvas(Modifier.fillMaxSize()) {
+                                                                                val stroke = 3.dp.toPx()
+                                                                                val inset = stroke / 2f + 1.dp.toPx()
+                                                                                val arcSize = androidx.compose.ui.geometry.Size(size.width - inset * 2, size.height - inset * 2)
+                                                                                val topLeft = androidx.compose.ui.geometry.Offset(inset, inset)
+                                                                                drawArc(Color(0x5537CFFF), -90f, 360f, false, topLeft, arcSize,
+                                                                                    style = Stroke(width = 6.dp.toPx()))
+                                                                                drawArc(Color(0xFF173B67), -90f, 360f, false, topLeft, arcSize,
+                                                                                    style = Stroke(width = stroke))
+                                                                                val progress = playbackProgressFraction
+                                                                                if (progress > 0f) {
+                                                                                    drawArc(Color(0x8835DFFF), -90f, progress * 360f, false, topLeft, arcSize,
+                                                                                        style = Stroke(width = 6.dp.toPx()))
+                                                                                    drawArc(brush = Brush.sweepGradient(listOf(Color(0xFF28C9FF), Color(0xFF8BF4FF), Color(0xFF28C9FF))),
+                                                                                        startAngle = -90f, sweepAngle = progress * 360f, useCenter = false,
+                                                                                        topLeft = topLeft, size = arcSize, style = Stroke(width = stroke))
+                                                                                }
+                                                                            }
+                                                                            Box(Modifier.size(60.dp).clip(CircleShape)
+                                                                                .background(Brush.linearGradient(listOf(Color(0xFF28C8F4), Color(0xFF38A8E8), Color(0xFF5C9BEA))))
+                                                                                .clickable(enabled = playerPrepared) { toggleCurrentPlayback() },
+                                                                                contentAlignment = Alignment.Center) {
+                                                                                WearOutlineIcon(if (isPlaying) "pause" else "play", Color(0xFF061426), Modifier.size(26.dp))
+                                                                            }
+                                                                        }
+                                                                        Box(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp)
+                                                                            .size(40.dp).clip(CircleShape).background(Color(0x663B6E9D))
+                                                                            .clickable(enabled = if (remotePlayingName != null) remoteTracks.isNotEmpty() else tracks.isNotEmpty()) { playNext() },
+                                                                            contentAlignment = Alignment.Center) {
+                                                                            WearOutlineIcon("skip-forward", Color.White, Modifier.size(17.dp))
+                                                                        }
+                                                                    }
+                                
+                                                                    // Volume con pulsanti più piccoli e icone ridisegnate entro i propri limiti.
+                                                                    Row(Modifier.fillMaxWidth().height(28.dp), horizontalArrangement = Arrangement.Center,
+                                                                        verticalAlignment = Alignment.CenterVertically) {
+                                                                        Box(Modifier.size(28.dp).clip(CircleShape).background(Color(0x553B6E9D))
+                                                                            .clickable { adjustVolume(-1) }, contentAlignment = Alignment.Center) {
+                                                                            SpeakerVolumeIcon(increase = false)
+                                                                        }
+                                                                        Text("$volumePercent%", modifier = Modifier.padding(horizontal = 12.dp),
+                                                                            fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFD8E9F8))
+                                                                        Box(Modifier.size(28.dp).clip(CircleShape).background(Color(0x553B6E9D))
+                                                                            .clickable { adjustVolume(1) }, contentAlignment = Alignment.Center) {
+                                                                            SpeakerVolumeIcon(increase = true)
+                                                                        }
+                                                                    }
+                                
+                                                                    // Mantiene la fascia inferiore originale, sostituendo i due indicatori con la lente.
+                                                                    Row(
+                                                                        modifier = Modifier.fillMaxWidth().height(12.dp),
+                                                                        horizontalArrangement = Arrangement.Center,
+                                                                        verticalAlignment = Alignment.CenterVertically
+                                                                    ) {
+                                                                        WearOutlineIcon("search", Color(0xFF72DFFF), Modifier.size(14.dp))
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                
     }
 
     @Composable
