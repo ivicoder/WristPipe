@@ -125,6 +125,8 @@ import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.security.MessageDigest
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
@@ -1164,13 +1166,13 @@ class MainActivity : ComponentActivity() {
                 // Il pager collega lettore e menu con il gesto orizzontale nativo Wear Compose.
                 // La pagina 0 è il lettore; la pagina 1 è il menu.
                 val playerMenuPagerState = rememberPagerState(pageCount = { 2 })
-                var playerTouchAttempt by remember { mutableStateOf(0) }
+                val playerTouchAttempt = remember { AtomicInteger(0) }
                 var lastPlayerMenuSettledPage by remember(playerMenuPagerState) {
                     mutableStateOf(playerMenuPagerState.settledPage)
                 }
                 // Callback stabili: un cambio di stato in Activity non invalida
                 // tutte le card del menu solo perché sono state create nuove lambda.
-                val menuOnOpenWatchLibrary = remember(this@MainActivity) { { openMainTab(2); refreshLibraryAsync() } }
+                val menuOnOpenWatchLibrary = remember(this@MainActivity) { { mainTabsParentPage = 0; navigateTo(2); refreshLibraryAsync() } }
                 val menuOnPlayAllWatch = remember(this@MainActivity) {
                     {
                         refreshLibraryAsync {
@@ -1188,19 +1190,19 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
-                val menuOnOpenPhoneLibrary = remember(this@MainActivity) { { openMainTab(3) } }
+                val menuOnOpenPhoneLibrary = remember(this@MainActivity) { { mainTabsParentPage = 0; navigateTo(3) } }
                 val menuOnPlayAllPhone = remember(this@MainActivity) {
                     { playAllPhoneAfterLibrary = true; requestRemoteLibrary() }
                 }
                 val menuOnOpenPlaylists = remember(this@MainActivity) {
-                    { openSavedPlaylists(); refreshLibraryAsync(); requestRemoteLibrary() }
+                    { savedPlaylistsParentPage = 0; navigateTo(11); refreshLibraryAsync(); requestRemoteLibrary() }
                 }
                 val menuOnCreatePlaylist = remember(this@MainActivity) {
                     {
                         clearPlaylistSelection()
                         playlistNameInput = ""
                         editingPlaylistId = null
-                        playlistParentPage = currentPage
+                        playlistParentPage = 0
                         playlistShuffle = false
                         playlistStatus = "Seleziona brani dalle due librerie."
                         refreshLibrary()
@@ -1209,7 +1211,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 val menuOnOpenCache = remember(this@MainActivity) {
-                    { openCache() }
+                    { cacheParentPage = 0; refreshTemporaryCacheInfo(); navigateTo(10) }
                 }
                 val listRotaryBehavior = RotaryScrollableDefaults.behavior(
                     scrollableState = wearListState
@@ -1235,8 +1237,13 @@ class MainActivity : ComponentActivity() {
                                 navigateTo(10)
                             }
                         }
+                        val playerMenuScope = rememberCoroutineScope()
                         BackHandler(enabled = true) {
-                            goBack()
+                            if (currentPage == 1 && playerMenuPagerState.currentPage == 1) {
+                                playerMenuScope.launch { playerMenuPagerState.animateScrollToPage(0) }
+                            } else {
+                                goBack()
+                            }
                         }
                 LaunchedEffect(currentPage) {
                     if (currentPage == 1) {
@@ -1315,7 +1322,7 @@ class MainActivity : ComponentActivity() {
                                         pass = PointerEventPass.Initial
                                     )
                                     touchSequence += 1
-                                    playerTouchAttempt = touchSequence
+                                    playerTouchAttempt.set(touchSequence)
                                     val attempt = touchSequence
                                     val startedAt = SystemClock.elapsedRealtime()
                                     val startX = down.position.x
@@ -1415,9 +1422,7 @@ class MainActivity : ComponentActivity() {
                                             "PLAYER_PAGER_SETTLED",
                                             "page=$settledPage currentPage=$currentPage offset=${playerMenuPagerState.currentPageOffsetFraction}"
                                         )
-                                        if (settledPage == 1 && currentPage == 1) {
-                                            navigateTo(0)
-                                        }
+                                        // Keep currentPage and the Pager mounted while the menu is visible.
                                     }
                                 }
                             }
@@ -1525,7 +1530,7 @@ class MainActivity : ComponentActivity() {
                                                                                     WristPipeDiagnosticLog.append(
                                                                                         this@MainActivity,
                                                                                         "PLAYER_PHONE_CLICK_BEGIN",
-                                                                                        "page=$currentPage playing=$isPlaying touchAttempt=$playerTouchAttempt"
+                                                                                        "page=$currentPage playing=$isPlaying touchAttempt=${playerTouchAttempt.get()}"
                                                                                     )
                                                                                     openMainTab(3)
                                                                                     WristPipeDiagnosticLog.append(
