@@ -24,8 +24,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.rememberScrollState
@@ -74,6 +72,8 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,7 +83,6 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.input.rotary.onRotaryScrollEvent
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -99,7 +98,6 @@ import androidx.wear.compose.material3.ListHeader
 import androidx.wear.compose.material3.ScrollIndicator
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.AppScaffold
-import androidx.wear.compose.material3.AnimatedPage
 import androidx.wear.compose.material3.PagerScaffoldDefaults
 import androidx.wear.compose.material3.Card
 import androidx.wear.compose.material3.ColorScheme
@@ -125,7 +123,6 @@ import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.security.MessageDigest
 import java.util.concurrent.Executors
-import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlin.math.roundToInt
@@ -729,7 +726,7 @@ class MainActivity : ComponentActivity() {
     private var batteryRequestAttempts = 0
     private var batteryRequestGeneration = 0L
     private var batteryRequestTimeout: Runnable? = null
-    private var activityResumed = false
+    private var activityResumed by mutableStateOf(false)
     private var lastRemoteLibraryRequestAt = 0L
     private val connectionHandler = Handler(Looper.getMainLooper())
     private val connectionMonitor = object : Runnable {
@@ -740,10 +737,10 @@ class MainActivity : ComponentActivity() {
         }
     }
     private var volumePercent by mutableStateOf(0)
-    private var playbackPositionMs by mutableStateOf(0)
-    private var playbackDurationMs by mutableStateOf(0)
+    private var playbackPositionMs = 0
+    private var playbackDurationMs by mutableIntStateOf(0)
     // Un'unica frazione campionata alimenta sia la percentuale sia l'anello del lettore.
-    private var playbackProgressFraction by mutableStateOf(0f)
+    private var playbackProgressFraction by mutableFloatStateOf(0f)
     private var artistName by mutableStateOf<String?>(null)
     private var albumName by mutableStateOf<String?>(null)
     private var listenerRegistered = false
@@ -1170,7 +1167,6 @@ class MainActivity : ComponentActivity() {
                 val isPlayerMenuPage = currentPage == 1 && playerMenuPagerState.currentPage == 1
                 val wearListState = if (isPlayerMenuPage) wearListStates[0]
                     else wearListStates[currentPage.coerceIn(wearListStates.indices)]
-                val playerTouchAttempt = remember { AtomicInteger(0) }
                 var lastPlayerMenuSettledPage by remember(playerMenuPagerState) {
                     mutableStateOf(playerMenuPagerState.settledPage)
                 }
@@ -1255,40 +1251,18 @@ class MainActivity : ComponentActivity() {
                         else rotaryFocusRequester.requestFocus()
                     }
                 }
-                LaunchedEffect(currentPage, playerPrepared, isPlaying, playingName, remotePlayingName) {
-                    if (currentPage == 1 && playerPrepared) {
-                        while (currentPage == 1 && playerPrepared) {
-                            val activePlayer = mediaPlayer
-                            if (activePlayer != null) {
-                                val playerDuration = try {
-                                    activePlayer.duration.coerceAtLeast(0)
-                                } catch (_: Exception) {
-                                    playbackDurationMs
-                                }
-                                val metadataDuration = if (remotePlayingName != null) remoteTrackDurationMs else 0
-                                val duration = playerDuration.takeIf { it > 0 }
-                                    ?: metadataDuration.takeIf { it > 0 }
-                                    ?: playbackDurationMs
-                                val position = try {
-                                    activePlayer.currentPosition.coerceAtLeast(0)
-                                } catch (_: Exception) {
-                                    playbackPositionMs
-                                }
-                                val boundedPosition = if (duration > 0) {
-                                    position.coerceIn(0, duration)
-                                } else {
-                                    position
-                                }
-                                // Pubblicate insieme: barra circolare e percentuale non possono divergere.
-                                playbackDurationMs = duration
-                                playbackPositionMs = boundedPosition
-                                playbackProgressFraction = if (duration > 0) {
-                                    (boundedPosition.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
-                                } else {
-                                    0f
-                                }
-                            }
-                            // 250 ms keeps the progress responsive while avoiding excessive UI state churn.
+                LaunchedEffect(
+                    currentPage, isPlayerMenuPage, playerPrepared, isPlaying,
+                    activityResumed, playingName, remotePlayingName
+                ) {
+                    val activePlayer = mediaPlayer
+                    if (currentPage == 1 && !isPlayerMenuPage && activityResumed &&
+                        playerPrepared && isPlaying && activePlayer != null
+                    ) {
+                        while (currentPage == 1 && !isPlayerMenuPage && activityResumed &&
+                            playerPrepared && isPlaying && mediaPlayer === activePlayer
+                        ) {
+                            updatePlaybackProgress(activePlayer)
                             delay(250)
                         }
                     } else if (!playerPrepared) {
@@ -1317,54 +1291,6 @@ class MainActivity : ComponentActivity() {
                                     focusRequester = listRotaryFocusRequester
                                 )
                         )
-                        .pointerInput(currentPage) {
-                            if (currentPage == 1) {
-                                var touchSequence = 0
-                                awaitEachGesture {
-                                    val down = awaitFirstDown(
-                                        requireUnconsumed = false,
-                                        pass = PointerEventPass.Initial
-                                    )
-                                    touchSequence += 1
-                                    playerTouchAttempt.set(touchSequence)
-                                    val attempt = touchSequence
-                                    val startedAt = SystemClock.elapsedRealtime()
-                                    val startX = down.position.x
-                                    val startY = down.position.y
-                                    var lastX = startX
-                                    var lastY = startY
-                                    WristPipeDiagnosticLog.append(
-                                        this@MainActivity,
-                                        "PLAYER_TOUCH_DOWN",
-                                        "attempt=$attempt x=${startX.toInt()} y=${startY.toInt()} consumed=${down.isConsumed} pagerPage=${playerMenuPagerState.currentPage}"
-                                    )
-                                    var finished = false
-                                    while (!finished) {
-                                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                                        val change = event.changes.firstOrNull { it.id == down.id }
-                                            ?: break
-                                        lastX = change.position.x
-                                        lastY = change.position.y
-                                        if (!change.pressed) {
-                                            val elapsed = SystemClock.elapsedRealtime() - startedAt
-                                            WristPipeDiagnosticLog.append(
-                                                this@MainActivity,
-                                                "PLAYER_TOUCH_UP",
-                                                "attempt=$attempt x=${lastX.toInt()} y=${lastY.toInt()} dx=${(lastX-startX).toInt()} dy=${(lastY-startY).toInt()} elapsedMs=$elapsed consumed=${change.isConsumed} pagerPage=${playerMenuPagerState.currentPage}"
-                                            )
-                                            finished = true
-                                        }
-                                    }
-                                    if (!finished) {
-                                        WristPipeDiagnosticLog.append(
-                                            this@MainActivity,
-                                            "PLAYER_TOUCH_CANCEL_OR_LOST",
-                                            "attempt=$attempt dx=${(lastX-startX).toInt()} dy=${(lastY-startY).toInt()} elapsedMs=${SystemClock.elapsedRealtime()-startedAt}"
-                                        )
-                                    }
-                                }
-                            }
-                        }
                 ) {
                     when (currentPage) {
                         0 -> WatchHomeMenu(
@@ -1388,33 +1314,6 @@ class MainActivity : ComponentActivity() {
                                     // Return instantly from secondary screens so reader controls are
                                     // interactive as soon as the reader becomes visible.
                                     playerMenuPagerState.scrollToPage(0)
-                                }
-                            }
-                            // Diagnostica non invasiva del riconoscimento del trascinamento:
-                            // registra inizio/fine scroll e spostamento massimo, senza consumare eventi touch.
-                            LaunchedEffect(playerMenuPagerState) {
-                                var dragStartedAt = 0L
-                                var maxOffset = 0f
-                                var wasScrolling = false
-                                snapshotFlow { playerMenuPagerState.isScrollInProgress }.collect { scrolling ->
-                                    if (scrolling && !wasScrolling) {
-                                        dragStartedAt = SystemClock.elapsedRealtime()
-                                        maxOffset = kotlin.math.abs(playerMenuPagerState.currentPageOffsetFraction)
-                                        WristPipeDiagnosticLog.append(
-                                            this@MainActivity,
-                                            "PLAYER_PAGER_DRAG_BEGIN",
-                                            "page=${playerMenuPagerState.currentPage} offset=${playerMenuPagerState.currentPageOffsetFraction}"
-                                        )
-                                    } else if (scrolling) {
-                                        maxOffset = maxOf(maxOffset, kotlin.math.abs(playerMenuPagerState.currentPageOffsetFraction))
-                                    } else if (!scrolling && wasScrolling) {
-                                        WristPipeDiagnosticLog.append(
-                                            this@MainActivity,
-                                            "PLAYER_PAGER_DRAG_END",
-                                            "settledPage=${playerMenuPagerState.settledPage} currentPage=${playerMenuPagerState.currentPage} maxOffset=$maxOffset elapsedMs=${SystemClock.elapsedRealtime()-dragStartedAt}"
-                                        )
-                                    }
-                                    wasScrolling = scrolling
                                 }
                             }
                             // Il menu resta la seconda pagina del Pager anche dopo il rilascio.
@@ -1443,11 +1342,7 @@ class MainActivity : ComponentActivity() {
                                 ),
                                 rotaryScrollableBehavior = null
                             ) { pagerPage ->
-                                AnimatedPage(
-                                    pageIndex = pagerPage,
-                                    pagerState = playerMenuPagerState
-                                ) {
-                                    when (pagerPage) {
+                                when (pagerPage) {
                                         0 -> {
                                 Box(
                                                             Modifier.fillMaxSize()
@@ -1465,10 +1360,6 @@ class MainActivity : ComponentActivity() {
                                                             BoxWithConstraints(Modifier.fillMaxSize()) {
                                                                 val compactPlayer = maxHeight < 250.dp
                                                                 val playerAvailableWidth = maxWidth
-                                                                val playbackProgress = playbackProgressFraction
-                                                                val playbackPercent = if (playbackDurationMs > 0) {
-                                                                    (playbackProgress * 100f).toInt().coerceIn(0, 100)
-                                                                } else null
                                                                 val sideInset = if (maxWidth < 220.dp) 23.dp else 27.dp
                                                                 Column(
                                                                     modifier = Modifier.fillMaxSize().padding(
@@ -1485,7 +1376,7 @@ class MainActivity : ComponentActivity() {
                                                                             color = Color(0xFF72DFFF), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                                                         Spacer(Modifier.height(2.dp))
                                                                         Text(selectedTrack?.name ?: remotePlayingName ?: "Scegli un brano",
-                                                                            modifier = Modifier.fillMaxWidth().height(16.dp).basicMarquee(iterations = Int.MAX_VALUE),
+                                                                            modifier = Modifier.fillMaxWidth().height(16.dp).basicMarquee(iterations = 2),
                                                                             fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1,
                                                                             overflow = TextOverflow.Clip, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                                                             color = Color.White)
@@ -1521,8 +1412,7 @@ class MainActivity : ComponentActivity() {
                                                                                 WearOutlineIcon(statusGlyph, Color(0xFF72DFFF), Modifier.size(10.dp))
                                                                             }
                                                                             Spacer(Modifier.size(3.dp))
-                                                                            Text(playbackPercent?.let { "$it%" } ?: "—",
-                                                                                fontSize = 9.sp, color = Color(0xFFB8D7EA), fontWeight = FontWeight.SemiBold)
+                                                                            PlaybackPercentLabel()
                                                                         }
                                                                     }
                                 
@@ -1539,7 +1429,7 @@ class MainActivity : ComponentActivity() {
                                                                                     WristPipeDiagnosticLog.append(
                                                                                         this@MainActivity,
                                                                                         "PLAYER_PHONE_CLICK_BEGIN",
-                                                                                        "page=$currentPage playing=$isPlaying touchAttempt=${playerTouchAttempt.get()}"
+                                                                                        "page=$currentPage playing=$isPlaying "
                                                                                     )
                                                                                     openMainTab(3)
                                                                                     WristPipeDiagnosticLog.append(
@@ -1627,7 +1517,7 @@ class MainActivity : ComponentActivity() {
                                                                                     WristPipeDiagnosticLog.append(
                                                                                         this@MainActivity,
                                                                                         "PLAYER_WATCH_CLICK_BEGIN",
-                                                                                        "page=$currentPage playing=$isPlaying touchAttempt=${playerTouchAttempt.get()}"
+                                                                                        "page=$currentPage playing=$isPlaying "
                                                                                     )
                                                                                     openMainTab(2)
                                                                                     WristPipeDiagnosticLog.append(
@@ -1666,7 +1556,7 @@ class MainActivity : ComponentActivity() {
                                                                                     style = Stroke(width = 6.dp.toPx()))
                                                                                 drawArc(Color(0xFF173B67), -90f, 360f, false, topLeft, arcSize,
                                                                                     style = Stroke(width = stroke))
-                                                                                val progress = playbackProgress
+                                                                                val progress = playbackProgressFraction
                                                                                 if (progress > 0f) {
                                                                                     drawArc(Color(0x8835DFFF), -90f, progress * 360f, false, topLeft, arcSize,
                                                                                         style = Stroke(width = 6.dp.toPx()))
@@ -1733,7 +1623,6 @@ class MainActivity : ComponentActivity() {
                                     onOpenCache = menuOnOpenCache
                                 )
                                     }
-                                }
                             }
                         }
                         2 -> LazyColumn(
@@ -3910,6 +3799,7 @@ class MainActivity : ComponentActivity() {
                     val preparedDuration = try { ready.duration.coerceAtLeast(0) } catch (_: Exception) { 0 }
                     playbackDurationMs = preparedDuration.takeIf { it > 0 } ?: remoteTrackDurationMs
                     playbackProgressFraction = 0f
+                    updatePlaybackProgress(ready)
                     WristPipeDiagnosticLog.append(this, "MEDIAPLAYER_PREPARED",
                         "remote=true duration=$playbackDurationMs")
                     startPreparedPlayback(
@@ -3972,6 +3862,7 @@ class MainActivity : ComponentActivity() {
             player.setOnPreparedListener { ready ->
                 if (mediaPlayer === ready) {
                     playerPrepared = true
+                    updatePlaybackProgress(ready)
                     startPreparedPlayback(ready, "Riproduzione dalla cache.")
                     updateVolumeLabel()
                 }
@@ -4000,6 +3891,36 @@ class MainActivity : ComponentActivity() {
             status = "Impossibile riprodurre la cache: ${error.localizedMessage}"
             releasePlayer()
         }
+    }
+
+    @Composable
+    private fun PlaybackPercentLabel() {
+        val percent = if (playbackDurationMs > 0) {
+            (playbackProgressFraction * 100f).toInt().coerceIn(0, 100)
+        } else null
+        Text(
+            percent?.let { "$it%" } ?: "—",
+            fontSize = 9.sp,
+            color = Color(0xFFB8D7EA),
+            fontWeight = FontWeight.SemiBold
+        )
+    }
+
+    private fun updatePlaybackProgress(player: MediaPlayer) {
+        if (mediaPlayer !== player || !playerPrepared) return
+        val playerDuration = try { player.duration.coerceAtLeast(0) } catch (_: Exception) { 0 }
+        val fallbackDuration = if (remotePlayingName != null) remoteTrackDurationMs else playbackDurationMs
+        val duration = playerDuration.takeIf { it > 0 }
+            ?: fallbackDuration.takeIf { it > 0 }
+            ?: playbackDurationMs
+        val position = try { player.currentPosition.coerceAtLeast(0) } catch (_: Exception) { playbackPositionMs }
+        val boundedPosition = if (duration > 0) position.coerceIn(0, duration) else position
+        playbackPositionMs = boundedPosition
+        if (duration > 0 && playbackDurationMs != duration) playbackDurationMs = duration
+        val progress = if (duration > 0) {
+            (boundedPosition.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+        } else 0f
+        if (playbackProgressFraction != progress) playbackProgressFraction = progress
     }
 
     private fun updateVolumeLabel() {
@@ -4145,7 +4066,12 @@ class MainActivity : ComponentActivity() {
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
                 resumeAfterFocusGain = isPlaying || (mediaPlayer != null && !playerPrepared)
                 focusHeld = false
-                try { if (isPlaying) mediaPlayer?.pause() } catch (_: Exception) { }
+                try {
+                    if (isPlaying) mediaPlayer?.let { active ->
+                        active.pause()
+                        updatePlaybackProgress(active)
+                    }
+                } catch (_: Exception) { }
                 isPlaying = false
                 ducked = false
                 status = "Riproduzione sospesa per una chiamata o un audio prioritario."
@@ -4153,7 +4079,12 @@ class MainActivity : ComponentActivity() {
             AudioManager.AUDIOFOCUS_LOSS -> {
                 resumeAfterFocusGain = false
                 focusHeld = false
-                try { mediaPlayer?.pause() } catch (_: Exception) { }
+                try {
+                    mediaPlayer?.let { active ->
+                        active.pause()
+                        updatePlaybackProgress(active)
+                    }
+                } catch (_: Exception) { }
                 isPlaying = false
                 ducked = false
                 status = "Audio interrotto da un'altra app."
@@ -4208,6 +4139,7 @@ class MainActivity : ComponentActivity() {
         if (!playerPrepared) return
         if (isPlaying) {
             current.pause()
+            updatePlaybackProgress(current)
             isPlaying = false
             resumeAfterFocusGain = false
             status = "Riproduzione in pausa."
@@ -4278,7 +4210,10 @@ class MainActivity : ComponentActivity() {
     private fun togglePlayback(track: MusicTrack) {
         if (playingName == track.name && playerPrepared) {
             if (isPlaying) {
-                mediaPlayer?.pause()
+                mediaPlayer?.let { active ->
+                    active.pause()
+                    updatePlaybackProgress(active)
+                }
                 isPlaying = false
                 resumeAfterFocusGain = false
                 status = "Riproduzione in pausa."
@@ -4326,6 +4261,7 @@ class MainActivity : ComponentActivity() {
             created.setOnPreparedListener { ready ->
                 if (mediaPlayer === ready) {
                     playerPrepared = true
+                    updatePlaybackProgress(ready)
                     startPreparedPlayback(ready, "Riproduzione avviata.")
                     updateVolumeLabel()
                 }
