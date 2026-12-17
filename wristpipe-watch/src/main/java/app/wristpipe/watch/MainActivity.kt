@@ -1163,10 +1163,12 @@ class MainActivity : ComponentActivity() {
                     rememberLazyListState(), // 12 modifica playlist
                     rememberLazyListState()  // 13 conferma eliminazione
                 )
-                val wearListState = wearListStates[currentPage.coerceIn(wearListStates.indices)]
                 // Il pager collega lettore e menu con il gesto orizzontale nativo Wear Compose.
                 // La pagina 0 è il lettore; la pagina 1 è il menu.
                 val playerMenuPagerState = rememberPagerState(pageCount = { 2 })
+                val isPlayerMenuPage = currentPage == 1 && playerMenuPagerState.currentPage == 1
+                val wearListState = if (isPlayerMenuPage) wearListStates[0]
+                    else wearListStates[currentPage.coerceIn(wearListStates.indices)]
                 val playerTouchAttempt = remember { AtomicInteger(0) }
                 var lastPlayerMenuSettledPage by remember(playerMenuPagerState) {
                     mutableStateOf(playerMenuPagerState.settledPage)
@@ -1220,9 +1222,9 @@ class MainActivity : ComponentActivity() {
                 AppScaffold {
                     ScreenScaffold(
                         scrollState = wearListState,
-                        timeText = if (currentPage == 1) ({}) else null,
+                        timeText = if (currentPage == 1 && !isPlayerMenuPage) ({}) else null,
                         scrollIndicator = {
-                            if (currentPage != 1) ScrollIndicator(state = wearListState)
+                            if (currentPage != 1 || isPlayerMenuPage) ScrollIndicator(state = wearListState)
                         }
                     ) { scaffoldPadding ->
                         LaunchedEffect(currentPage) {
@@ -1246,10 +1248,11 @@ class MainActivity : ComponentActivity() {
                                 goBack()
                             }
                         }
-                LaunchedEffect(currentPage) {
+                LaunchedEffect(currentPage, isPlayerMenuPage) {
                     if (currentPage == 1) {
                         delay(100)
-                        rotaryFocusRequester.requestFocus()
+                        if (isPlayerMenuPage) listRotaryFocusRequester.requestFocus()
+                        else rotaryFocusRequester.requestFocus()
                     }
                 }
                 LaunchedEffect(currentPage, playerPrepared, isPlaying, playingName, remotePlayingName) {
@@ -1306,7 +1309,7 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize()
                         .background(MaterialTheme.colorScheme.background)
                         .then(
-                            if (currentPage == 1) Modifier
+                            if (currentPage == 1 && !isPlayerMenuPage) Modifier
                             else Modifier
                                 .requestFocusOnHierarchyActive()
                                 .rotaryScrollable(
