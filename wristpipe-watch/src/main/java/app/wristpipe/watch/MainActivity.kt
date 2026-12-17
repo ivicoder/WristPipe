@@ -1175,7 +1175,9 @@ class MainActivity : ComponentActivity() {
                 // Il pager collega lettore e menu con il gesto orizzontale nativo Wear Compose.
                 // La pagina 0 è il lettore; la pagina 1 è il menu.
                 val playerMenuPagerState = rememberPagerState(pageCount = { 2 })
-                val isPlayerMenuPage = currentPage == 1 && playerMenuPagerState.currentPage == 1
+                // Usa la pagina stabilizzata: currentPage può cambiare a metà swipe.
+                // Cambiare focus e scrollState durante il drag interferisce con l'input del Pager.
+                val isPlayerMenuPage = currentPage == 1 && playerMenuPagerState.settledPage == 1
                 val wearListState = if (isPlayerMenuPage) wearListStates[0]
                     else wearListStates[currentPage.coerceIn(wearListStates.indices)]
                 var lastPlayerMenuSettledPage by remember(playerMenuPagerState) {
