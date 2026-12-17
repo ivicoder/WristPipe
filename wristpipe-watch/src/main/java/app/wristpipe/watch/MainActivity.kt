@@ -3617,10 +3617,6 @@ class MainActivity : ComponentActivity() {
         val pagerState = rememberPagerState(pageCount = { 2 })
         val playerMenuScope = rememberCoroutineScope()
         val menuRotaryBehavior = RotaryScrollableDefaults.behavior(scrollableState = menuListState)
-        var lastSettledPage by remember(pagerState) {
-            mutableIntStateOf(pagerState.settledPage)
-        }
-
         BackHandler(enabled = isActive) {
             if (pagerState.currentPage == 1) {
                 playerMenuScope.launch { pagerState.animateScrollToPage(0) }
@@ -3694,7 +3690,16 @@ class MainActivity : ComponentActivity() {
 
         HorizontalPager(
             state = pagerState,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().then(
+                if (isActive) Modifier else Modifier.pointerInput(isActive) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            event.changes.forEach { it.consume() }
+                        }
+                    }
+                }
+            ),
             beyondViewportPageCount = 1,
             userScrollEnabled = isActive,
             flingBehavior = PagerScaffoldDefaults.snapWithSpringFlingBehavior(state = pagerState),
