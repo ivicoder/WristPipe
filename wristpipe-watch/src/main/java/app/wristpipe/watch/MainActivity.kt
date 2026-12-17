@@ -707,6 +707,7 @@ class MainActivity : ComponentActivity() {
     private var phoneBatteryPercent by mutableStateOf(-1)
     private var batteryRequestInFlight = false
     private var batteryRequestAttempts = 0
+    private var batteryRequestGeneration = 0L
     private var batteryRequestTimeout: Runnable? = null
     private var activityResumed = false
     private var lastRemoteLibraryRequestAt = 0L
@@ -847,14 +848,45 @@ class MainActivity : ComponentActivity() {
                 "listener=$listenerRegistered inFlight=$batteryRequestInFlight attempts=$batteryRequestAttempts")
             return
         }
+        clearBatteryRequestTimeout()
         batteryRequestInFlight = true
         batteryRequestAttempts++
-        WristPipeDiagnosticLog.append(this, "BATTERY_REQUEST_BEGIN", "attempt=$batteryRequestAttempts")
+        val requestGeneration = ++batteryRequestGeneration
+        WristPipeDiagnosticLog.append(this, "BATTERY_REQUEST_BEGIN",
+            "attempt=$batteryRequestAttempts generation=$requestGeneration")
+
+        // Arm the timeout before any asynchronous node lookup/send operation.
+        // This prevents a fast response from arriving before the timeout exists.
+        val timeout = Runnable {
+            if (batteryRequestGeneration != requestGeneration || !batteryRequestInFlight) {
+                WristPipeDiagnosticLog.append(this, "BATTERY_TIMEOUT_IGNORED",
+                    "generation=$requestGeneration current=$batteryRequestGeneration inFlight=$batteryRequestInFlight")
+                return@Runnable
+            }
+            batteryRequestTimeout = null
+            batteryRequestInFlight = false
+            batteryRequestGeneration++
+            WristPipeDiagnosticLog.append(this, "BATTERY_RESPONSE_TIMEOUT",
+                "attempts=$batteryRequestAttempts generation=$requestGeneration page=$currentPage resumed=$activityResumed")
+            if (currentPage == 0 && activityResumed && batteryRequestAttempts < 2) {
+                requestPhoneBatteryStatus()
+            }
+        }
+        batteryRequestTimeout = timeout
+        Handler(Looper.getMainLooper()).postDelayed(timeout, PHONE_BATTERY_RESPONSE_TIMEOUT_MS)
+
         Wearable.getNodeClient(this).connectedNodes
             .addOnSuccessListener { nodes ->
+                if (batteryRequestGeneration != requestGeneration || !batteryRequestInFlight) {
+                    WristPipeDiagnosticLog.append(this, "BATTERY_NODE_RESULT_IGNORED",
+                        "generation=$requestGeneration current=$batteryRequestGeneration")
+                    return@addOnSuccessListener
+                }
                 WristPipeDiagnosticLog.append(this, "BATTERY_NODES_RESULT", "count=${nodes.size}")
                 if (nodes.isEmpty()) {
+                    clearBatteryRequestTimeout()
                     batteryRequestInFlight = false
+                    batteryRequestGeneration++
                     WristPipeDiagnosticLog.append(this, "BATTERY_NO_NODES")
                     return@addOnSuccessListener
                 }
@@ -866,28 +898,27 @@ class MainActivity : ComponentActivity() {
                     }.addOnFailureListener { error ->
                         WristPipeDiagnosticLog.append(this, "BATTERY_REQUEST_SEND_FAILED",
                             "node=${node.id} error=${error.javaClass.simpleName}")
-                        if (batteryRequestAttempts < 2 && currentPage == 0) {
+                        if (batteryRequestGeneration == requestGeneration && batteryRequestInFlight) {
+                            clearBatteryRequestTimeout()
                             batteryRequestInFlight = false
-                            requestPhoneBatteryStatus()
+                            batteryRequestGeneration++
+                            if (batteryRequestAttempts < 2 && currentPage == 0) {
+                                requestPhoneBatteryStatus()
+                            }
                         }
                     }
                 }
-                clearBatteryRequestTimeout()
-                val timeout = Runnable {
-                    batteryRequestTimeout = null
-                    batteryRequestInFlight = false
-                    WristPipeDiagnosticLog.append(this, "BATTERY_RESPONSE_TIMEOUT",
-                        "attempts=$batteryRequestAttempts page=$currentPage resumed=$activityResumed")
-                    if (currentPage == 0 && activityResumed && batteryRequestAttempts < 2) {
-                        requestPhoneBatteryStatus()
-                    }
-                }
-                batteryRequestTimeout = timeout
-                Handler(Looper.getMainLooper()).postDelayed(timeout, PHONE_BATTERY_RESPONSE_TIMEOUT_MS)
             }
             .addOnFailureListener { error ->
-                batteryRequestInFlight = false
-                WristPipeDiagnosticLog.append(this, "BATTERY_NODES_FAILED", error.javaClass.simpleName)
+                if (batteryRequestGeneration == requestGeneration && batteryRequestInFlight) {
+                    clearBatteryRequestTimeout()
+                    batteryRequestInFlight = false
+                    batteryRequestGeneration++
+                    WristPipeDiagnosticLog.append(this, "BATTERY_NODES_FAILED", error.javaClass.simpleName)
+                } else {
+                    WristPipeDiagnosticLog.append(this, "BATTERY_NODES_FAILURE_IGNORED",
+                        "generation=$requestGeneration current=$batteryRequestGeneration")
+                }
             }
     }
 
@@ -1016,11 +1047,13 @@ class MainActivity : ComponentActivity() {
                     WristPipeDiagnosticLog.append(this, "BATTERY_RESPONSE_RECEIVED", "level=$phoneBatteryPercent bytes=${event.data.size}")
                     batteryRequestInFlight = false
                     batteryRequestAttempts = 0
+                    batteryRequestGeneration++
                     clearBatteryRequestTimeout()
                 } catch (error: Exception) {
                     WristPipeDiagnosticLog.append(this, "BATTERY_RESPONSE_PARSE_FAILED", error.javaClass.simpleName)
                     phoneBatteryPercent = -1
                     batteryRequestInFlight = false
+                    batteryRequestGeneration++
                     clearBatteryRequestTimeout()
                 }
             }
