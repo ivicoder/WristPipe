@@ -83,6 +83,7 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.input.rotary.onRotaryScrollEvent
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -1163,6 +1164,7 @@ class MainActivity : ComponentActivity() {
                 // Il pager collega lettore e menu con il gesto orizzontale nativo Wear Compose.
                 // La pagina 0 è il lettore; la pagina 1 è il menu.
                 val playerMenuPagerState = rememberPagerState(pageCount = { 2 })
+                var playerTouchAttempt by remember { mutableStateOf(0) }
                 var lastPlayerMenuSettledPage by remember(playerMenuPagerState) {
                     mutableStateOf(playerMenuPagerState.settledPage)
                 }
@@ -1304,6 +1306,54 @@ class MainActivity : ComponentActivity() {
                                     focusRequester = listRotaryFocusRequester
                                 )
                         )
+                        .pointerInput(currentPage) {
+                            if (currentPage == 1) {
+                                var touchSequence = 0
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(
+                                        requireUnconsumed = false,
+                                        pass = PointerEventPass.Initial
+                                    )
+                                    touchSequence += 1
+                                    playerTouchAttempt = touchSequence
+                                    val attempt = touchSequence
+                                    val startedAt = SystemClock.elapsedRealtime()
+                                    val startX = down.position.x
+                                    val startY = down.position.y
+                                    var lastX = startX
+                                    var lastY = startY
+                                    WristPipeDiagnosticLog.append(
+                                        this@MainActivity,
+                                        "PLAYER_TOUCH_DOWN",
+                                        "attempt=$attempt x=${startX.toInt()} y=${startY.toInt()} consumed=${down.isConsumed} pagerPage=${playerMenuPagerState.currentPage}"
+                                    )
+                                    var finished = false
+                                    while (!finished) {
+                                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                                        val change = event.changes.firstOrNull { it.id == down.id }
+                                            ?: break
+                                        lastX = change.position.x
+                                        lastY = change.position.y
+                                        if (!change.pressed) {
+                                            val elapsed = SystemClock.elapsedRealtime() - startedAt
+                                            WristPipeDiagnosticLog.append(
+                                                this@MainActivity,
+                                                "PLAYER_TOUCH_UP",
+                                                "attempt=$attempt x=${lastX.toInt()} y=${lastY.toInt()} dx=${(lastX-startX).toInt()} dy=${(lastY-startY).toInt()} elapsedMs=$elapsed consumed=${change.isConsumed} pagerPage=${playerMenuPagerState.currentPage}"
+                                            )
+                                            finished = true
+                                        }
+                                    }
+                                    if (!finished) {
+                                        WristPipeDiagnosticLog.append(
+                                            this@MainActivity,
+                                            "PLAYER_TOUCH_CANCEL_OR_LOST",
+                                            "attempt=$attempt dx=${(lastX-startX).toInt()} dy=${(lastY-startY).toInt()} elapsedMs=${SystemClock.elapsedRealtime()-startedAt}"
+                                        )
+                                    }
+                                }
+                            }
+                        }
                 ) {
                     when (currentPage) {
                         0 -> WatchHomeMenu(
@@ -1325,6 +1375,33 @@ class MainActivity : ComponentActivity() {
                             LaunchedEffect(currentPage) {
                                 if (currentPage == 1 && playerMenuPagerState.settledPage != 0) {
                                     playerMenuPagerState.animateScrollToPage(0)
+                                }
+                            }
+                            // Diagnostica non invasiva del riconoscimento del trascinamento:
+                            // registra inizio/fine scroll e spostamento massimo, senza consumare eventi touch.
+                            LaunchedEffect(playerMenuPagerState) {
+                                var dragStartedAt = 0L
+                                var maxOffset = 0f
+                                var wasScrolling = false
+                                snapshotFlow { playerMenuPagerState.isScrollInProgress }.collect { scrolling ->
+                                    if (scrolling && !wasScrolling) {
+                                        dragStartedAt = SystemClock.elapsedRealtime()
+                                        maxOffset = kotlin.math.abs(playerMenuPagerState.currentPageOffsetFraction)
+                                        WristPipeDiagnosticLog.append(
+                                            this@MainActivity,
+                                            "PLAYER_PAGER_DRAG_BEGIN",
+                                            "page=${playerMenuPagerState.currentPage} offset=${playerMenuPagerState.currentPageOffsetFraction}"
+                                        )
+                                    } else if (scrolling) {
+                                        maxOffset = maxOf(maxOffset, kotlin.math.abs(playerMenuPagerState.currentPageOffsetFraction))
+                                    } else if (!scrolling && wasScrolling) {
+                                        WristPipeDiagnosticLog.append(
+                                            this@MainActivity,
+                                            "PLAYER_PAGER_DRAG_END",
+                                            "settledPage=${playerMenuPagerState.settledPage} currentPage=${playerMenuPagerState.currentPage} maxOffset=$maxOffset elapsedMs=${SystemClock.elapsedRealtime()-dragStartedAt}"
+                                        )
+                                    }
+                                    wasScrolling = scrolling
                                 }
                             }
                             // La navigazione applicativa cambia solo quando il trascinamento è terminato:
@@ -1448,7 +1525,7 @@ class MainActivity : ComponentActivity() {
                                                                                     WristPipeDiagnosticLog.append(
                                                                                         this@MainActivity,
                                                                                         "PLAYER_PHONE_CLICK_BEGIN",
-                                                                                        "page=$currentPage playing=$isPlaying"
+                                                                                        "page=$currentPage playing=$isPlaying touchAttempt=$playerTouchAttempt"
                                                                                     )
                                                                                     openMainTab(3)
                                                                                     WristPipeDiagnosticLog.append(
@@ -1536,7 +1613,7 @@ class MainActivity : ComponentActivity() {
                                                                                     WristPipeDiagnosticLog.append(
                                                                                         this@MainActivity,
                                                                                         "PLAYER_WATCH_CLICK_BEGIN",
-                                                                                        "page=$currentPage playing=$isPlaying"
+                                                                                        "page=$currentPage playing=$isPlaying touchAttempt=$playerTouchAttempt"
                                                                                     )
                                                                                     openMainTab(2)
                                                                                     WristPipeDiagnosticLog.append(
