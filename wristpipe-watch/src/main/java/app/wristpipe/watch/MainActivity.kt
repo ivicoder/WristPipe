@@ -340,7 +340,15 @@ private fun WearOutlineIcon(name: String, tint: Color, modifier: Modifier = Modi
             "music" -> { l(9f,17f,9f,5f); l(9f,5f,19f,3f); l(19f,3f,19f,15f); c(6.5f,18f,2.5f); c(16.5f,16f,2.5f) }
             "list" -> { l(9f,6f,21f,6f); l(9f,12f,21f,12f); l(9f,18f,21f,18f); c(4f,6f,0.8f); c(4f,12f,0.8f); c(4f,18f,0.8f) }
             "list-music" -> { l(4f,6f,13f,6f); l(4f,11f,13f,11f); l(4f,16f,10f,16f); l(18f,18f,18f,5f); l(18f,5f,22f,4f); c(15.5f,19f,2f) }
-            // Azione "riproduci da qui" nelle righe delle librerie Watch e Phone.
+            // Azione "riproduci da qui": freccia verso l'inizio della lista.
+            "list-start" -> {
+                l(9f,6f,21f,6f)
+                l(9f,12f,21f,12f)
+                l(9f,18f,21f,18f)
+                l(3f,6f,7f,6f)
+                l(5f,4f,7f,6f)
+                l(5f,8f,7f,6f)
+            }
             "list-play" -> {
                 l(3f,6f,10f,6f); l(3f,11f,10f,11f); l(3f,16f,7f,16f)
                 drawPath(androidx.compose.ui.graphics.Path().apply {
@@ -667,6 +675,8 @@ class MainActivity : ComponentActivity() {
     private var savedPlaylists by mutableStateOf<List<JSONObject>>(emptyList())
     private var activePlaylistQueue by mutableStateOf<List<PlaylistItem>>(emptyList())
     private var activePlaylistIndex by mutableStateOf(-1)
+    // Il prossimo MediaPlayer preparato deve restare in pausa (reset playlist).
+    private var pauseOnNextPreparedPlayback = false
     private var remotePlayingName by mutableStateOf<String?>(null)
     private var remotePlayingId by mutableStateOf<String?>(null)
     private var remoteExpectedSize by mutableStateOf(0L)
@@ -1658,7 +1668,7 @@ class MainActivity : ComponentActivity() {
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                             }
-                                            WearOutlineIcon("list-play", MaterialTheme.colorScheme.primary,
+                                            WearOutlineIcon("list-start", MaterialTheme.colorScheme.primary,
                                                 Modifier.size(18.dp).clickable {
                                                     libraryPlaybackMode = LibraryPlaybackMode.LOOP
                                                     playTrack(track)
@@ -2140,7 +2150,7 @@ class MainActivity : ComponentActivity() {
                                                 Text(track.name, modifier = Modifier.fillMaxWidth().basicMarquee(iterations = 2), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Clip)
                                                 Text(formatSize(track.size), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
-                                            WearOutlineIcon("list-play", MaterialTheme.colorScheme.primary,
+                                            WearOutlineIcon("list-start", MaterialTheme.colorScheme.primary,
                                                 Modifier.size(18.dp).clickable {
                                                     libraryPlaybackMode = LibraryPlaybackMode.LOOP
                                                     playRemoteTrack(track)
@@ -3105,8 +3115,9 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun playPlaylistItem(index: Int) {
+    private fun playPlaylistItem(index: Int, startPaused: Boolean = false) {
         val item = activePlaylistQueue.getOrNull(index) ?: return
+        pauseOnNextPreparedPlayback = startPaused
         activePlaylistIndex = index
         activePlaybackSource = "playlist"
         activePhoneTrackId = item.id.takeIf { item.source == "phone" }
@@ -3926,6 +3937,20 @@ class MainActivity : ComponentActivity() {
         waitingMessage: String = "Audio in attesa della disponibilità del sistema."
     ) {
         if (mediaPlayer !== player) return
+        if (pauseOnNextPreparedPlayback) {
+            pauseOnNextPreparedPlayback = false
+            try {
+                player.pause()
+                player.seekTo(0)
+                playbackPositionMs = 0
+                playbackProgressFraction = 0f
+            } catch (_: Exception) { }
+            isPlaying = false
+            resumeAfterFocusGain = false
+            status = "Playlist riportata all'inizio. In pausa."
+            updateVolumeLabel()
+            return
+        }
         ensurePlaybackServiceRunning()
         if (focusHeld) {
             try {
@@ -4041,20 +4066,14 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun restartPlaybackFromBeginning() {
-        // Una playlist attiva (anche mista) conserva il proprio ordine/ciclo corrente.
-        if (activePlaylistQueue.isNotEmpty()) {
-            playPlaylistItem(0)
-            return
-        }
-
-        // Per una riproduzione avviata direttamente da una libreria, ricostruisce
-        // la coda della relativa sorgente e riparte dal primo brano disponibile.
+        // Se è attiva una playlist salvata/mista, ne conserva l'ordine e torna al primo elemento.
         val source = activePlaybackSource
-        val queue = when (source) {
-            "phone" -> remoteTracks.map {
+        val queue = when {
+            activePlaylistQueue.isNotEmpty() -> activePlaylistQueue
+            source == "phone" -> remoteTracks.map {
                 PlaylistItem("phone", it.id, it.name, it.size)
             }
-            "watch" -> {
+            source == "watch" -> {
                 refreshLibrary()
                 tracks.map { PlaylistItem("watch", it.name, it.name, it.size) }
             }
@@ -4077,24 +4096,27 @@ class MainActivity : ComponentActivity() {
         shuffleEnabled = false
         activePlaylistQueue = queue
         activePlaylistIndex = 0
-        status = if (source == "phone") {
-            "Ripartenza dalla prima canzone Phone."
-        } else {
-            "Ripartenza dalla prima canzone Watch."
+        status = when (source) {
+            "phone" -> "Playlist Phone riportata all'inizio. In pausa."
+            "watch" -> "Playlist Watch riportata all'inizio. In pausa."
+            else -> "Playlist riportata all'inizio. In pausa."
         }
-        playPlaylistItem(0)
+        playPlaylistItem(0, startPaused = true)
     }
 
     private fun restartCurrentTrack() {
         val current = mediaPlayer ?: return
         if (!playerPrepared) return
         try {
+            if (isPlaying) current.pause()
+            isPlaying = false
+            resumeAfterFocusGain = false
             current.seekTo(0)
             playbackPositionMs = 0
             playbackProgressFraction = 0f
-            status = "Brano riportato all\u0027inizio."
+            status = "Brano riportato all'inizio. In pausa."
         } catch (error: Exception) {
-            status = "Impossibile riportare il brano all\u0027inizio: ${error.localizedMessage}"
+            status = "Impossibile riportare il brano all'inizio: ${error.localizedMessage}"
         }
     }
 
