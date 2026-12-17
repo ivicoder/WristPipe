@@ -3403,6 +3403,7 @@ class MainActivity : ComponentActivity() {
 
     private fun playRemoteTrack(track: RemoteMusicTrack, fromPlaylist: Boolean = false) {
         if (!fromPlaylist) {
+            pauseOnNextPreparedPlayback = false
             activePlaylistQueue = emptyList()
             activePlaylistIndex = -1
             activePlaybackSource = "phone"
@@ -4141,6 +4142,7 @@ class MainActivity : ComponentActivity() {
 
     private fun playTrack(track: MusicTrack, fromPlaylist: Boolean = false, source: String = "watch") {
         if (!fromPlaylist) {
+            pauseOnNextPreparedPlayback = false
             activePlaylistQueue = emptyList()
             activePlaylistIndex = -1
             activePlaybackSource = source
