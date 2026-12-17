@@ -659,6 +659,7 @@ class MainActivity : ComponentActivity() {
         }
     private var status by mutableStateOf("Pronta: invia un MP3 dal telefono.")
     private var currentPage by mutableStateOf(1)
+    private var menuVisible by mutableStateOf(false)
     private var offer by mutableStateOf<IncomingOffer?>(null)
     private var tracks by mutableStateOf<List<MusicTrack>>(emptyList())
     private var remoteTracks by mutableStateOf<List<RemoteMusicTrack>>(emptyList())
@@ -887,7 +888,7 @@ class MainActivity : ComponentActivity() {
             batteryRequestGeneration++
             WristPipeDiagnosticLog.append(this, "BATTERY_RESPONSE_TIMEOUT",
                 "attempts=$batteryRequestAttempts generation=$requestGeneration page=$currentPage resumed=$activityResumed")
-            if (currentPage == 0 && activityResumed && batteryRequestAttempts < 2) {
+            if (menuVisible && activityResumed && batteryRequestAttempts < 2) {
                 requestPhoneBatteryStatus()
             }
         }
@@ -921,7 +922,7 @@ class MainActivity : ComponentActivity() {
                             clearBatteryRequestTimeout()
                             batteryRequestInFlight = false
                             batteryRequestGeneration++
-                            if (batteryRequestAttempts < 2 && currentPage == 0) {
+                            if (batteryRequestAttempts < 2 && menuVisible) {
                                 requestPhoneBatteryStatus()
                             }
                         }
@@ -1250,7 +1251,6 @@ class MainActivity : ComponentActivity() {
                         }
                 LaunchedEffect(currentPage, isPlayerMenuPage) {
                     if (currentPage == 1) {
-                        delay(100)
                         if (isPlayerMenuPage) listRotaryFocusRequester.requestFocus()
                         else rotaryFocusRequester.requestFocus()
                     }
@@ -1385,7 +1385,9 @@ class MainActivity : ComponentActivity() {
                             // Il ritorno dal menu al lettore riallinea il pager alla prima pagina.
                             LaunchedEffect(currentPage) {
                                 if (currentPage == 1 && playerMenuPagerState.settledPage != 0) {
-                                    playerMenuPagerState.animateScrollToPage(0)
+                                    // Return instantly from secondary screens so reader controls are
+                                    // interactive as soon as the reader becomes visible.
+                                    playerMenuPagerState.scrollToPage(0)
                                 }
                             }
                             // Diagnostica non invasiva del riconoscimento del trascinamento:
@@ -1420,6 +1422,10 @@ class MainActivity : ComponentActivity() {
                                 snapshotFlow { playerMenuPagerState.settledPage }.collect { settledPage ->
                                     if (settledPage != lastPlayerMenuSettledPage) {
                                         lastPlayerMenuSettledPage = settledPage
+                                        menuVisible = settledPage == 1
+                                        if (settledPage == 1 && activityResumed && listenerRegistered) {
+                                            refreshMenuBatteryStatus()
+                                        }
                                         WristPipeDiagnosticLog.append(
                                             this@MainActivity,
                                             "PLAYER_PAGER_SETTLED",
@@ -2947,7 +2953,7 @@ class MainActivity : ComponentActivity() {
         if (isPlaying && currentPage != 1) navigateTo(1)
         WristPipeDiagnosticLog.append(this, "LIFECYCLE_RESUME", "page=$currentPage playing=$isPlaying pos=$playbackPositionMs")
         refreshPhoneConnection()
-        if (currentPage == 0) refreshMenuBatteryStatus()
+        if (menuVisible) refreshMenuBatteryStatus()
         connectionHandler.removeCallbacks(connectionMonitor)
         connectionHandler.postDelayed(connectionMonitor, 3000L)
         // Scansione libreria, playlist e cache fuori dal thread UI.
@@ -2968,7 +2974,7 @@ class MainActivity : ComponentActivity() {
             Wearable.getMessageClient(this).addListener(messageListener)
                 .addOnSuccessListener {
                     listenerRegistered = true
-                    if (activityResumed && currentPage == 0) refreshMenuBatteryStatus()
+                    if (activityResumed && menuVisible) refreshMenuBatteryStatus()
                     if (activityResumed) requestRemoteLibrary(showStatus = false, force = false)
                 }
                 .addOnFailureListener { error -> status = "Listener messaggi non disponibile: ${error.localizedMessage}" }
