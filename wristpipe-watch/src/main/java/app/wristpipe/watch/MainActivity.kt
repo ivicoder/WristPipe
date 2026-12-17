@@ -2496,7 +2496,6 @@ class MainActivity : ComponentActivity() {
                     }
                     }
                     }
-                    }
                 }
             }
         }
@@ -3715,16 +3714,34 @@ class MainActivity : ComponentActivity() {
 
         HorizontalPager(
             state = pagerState,
-            modifier = Modifier.fillMaxSize().then(
-                if (isActive) Modifier else Modifier.pointerInput(isActive) {
-                    awaitPointerEventScope {
-                        while (true) {
-                            val event = awaitPointerEvent()
+            modifier = Modifier.fillMaxSize().pointerInput(isActive) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(
+                            pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial
+                        )
+                        if (isActive) {
+                            event.changes.forEach { change ->
+                                if (!change.previousPressed && change.pressed) {
+                                    val eventAgeMs = (SystemClock.uptimeMillis() - change.uptimeMillis).coerceAtLeast(0L)
+                                    WristPipeDiagnosticLog.append(
+                                        this@MainActivity, "PLAYER_POINTER_DOWN",
+                                        "page=${pagerState.settledPage} currentPage=$currentPage eventAgeMs=$eventAgeMs x=${change.position.x.toInt()} y=${change.position.y.toInt()}"
+                                    )
+                                } else if (change.previousPressed && !change.pressed) {
+                                    val eventAgeMs = (SystemClock.uptimeMillis() - change.uptimeMillis).coerceAtLeast(0L)
+                                    WristPipeDiagnosticLog.append(
+                                        this@MainActivity, "PLAYER_POINTER_UP",
+                                        "page=${pagerState.settledPage} currentPage=$currentPage eventAgeMs=$eventAgeMs x=${change.position.x.toInt()} y=${change.position.y.toInt()}"
+                                    )
+                                }
+                            }
+                        } else {
                             event.changes.forEach { it.consume() }
                         }
                     }
                 }
-            ),
+            },
             beyondViewportPageCount = 1,
             userScrollEnabled = isActive,
             flingBehavior = PagerScaffoldDefaults.snapWithSpringFlingBehavior(state = pagerState),
