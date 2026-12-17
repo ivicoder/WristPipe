@@ -961,7 +961,8 @@ class MainActivity : ComponentActivity() {
             watchBatteryPercent = readCurrentBatteryPercent()
             return
         }
-        if (now - lastBatteryRefreshAtMs < PHONE_BATTERY_REFRESH_MIN_INTERVAL_MS) {
+        if (lastBatteryRefreshAtMs != 0L &&
+            now - lastBatteryRefreshAtMs < PHONE_BATTERY_REFRESH_MIN_INTERVAL_MS) {
             WristPipeDiagnosticLog.append(this, "BATTERY_REFRESH_SKIPPED",
                 "reason=throttled elapsedMs=${now - lastBatteryRefreshAtMs}")
             watchBatteryPercent = readCurrentBatteryPercent()
