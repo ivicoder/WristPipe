@@ -1218,15 +1218,18 @@ class MainActivity : ComponentActivity() {
                 }
                 AppScaffold {
                     BackHandler(enabled = currentPage != 1) { goBack() }
-                    if (currentPage == 1) {
+                    // Il player Pager resta montato anche quando una scheda secondaria
+                    // lo copre: il rientro non deve ricreare l'intera gerarchia touch.
+                    Box(Modifier.fillMaxSize()) {
                         PlayerPagerScreen(
+                            isActive = currentPage == 1,
                             menuListState = wearListStates[0],
                             onOpenWatchLibrary = menuOnOpenWatchLibrary,
                             onOpenPhoneLibrary = menuOnOpenPhoneLibrary,
                             onOpenPlaylists = menuOnOpenPlaylists,
                             onOpenCache = menuOnOpenCache
                         )
-                    } else {
+                        if (currentPage != 1) {
                         val wearListState = wearListStates[currentPage.coerceIn(wearListStates.indices)]
                         val listRotaryBehavior = RotaryScrollableDefaults.behavior(
                             scrollableState = wearListState
@@ -2477,6 +2480,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     }
+                    }
                 }
             }
         }
@@ -3603,6 +3607,7 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun PlayerPagerScreen(
+        isActive: Boolean,
         menuListState: LazyListState,
         onOpenWatchLibrary: () -> Unit,
         onOpenPhoneLibrary: () -> Unit,
@@ -3616,7 +3621,7 @@ class MainActivity : ComponentActivity() {
             mutableIntStateOf(pagerState.settledPage)
         }
 
-        BackHandler(enabled = true) {
+        BackHandler(enabled = isActive) {
             if (pagerState.currentPage == 1) {
                 playerMenuScope.launch { pagerState.animateScrollToPage(0) }
             } else {
@@ -3624,46 +3629,56 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        LaunchedEffect(pagerState) {
-            menuVisible = pagerState.settledPage == 1
-            if (pagerState.settledPage == 1) {
-                listRotaryFocusRequester.requestFocus()
-            } else {
-                rotaryFocusRequester.requestFocus()
+        LaunchedEffect(pagerState, isActive) {
+            if (!isActive) {
+                menuVisible = false
+                WristPipeDiagnosticLog.append(
+                    this@MainActivity, "PLAYER_TAB_INACTIVE",
+                    "pagerPage=${pagerState.settledPage} currentPage=$currentPage"
+                )
+                return@LaunchedEffect
             }
+
+            WristPipeDiagnosticLog.append(
+                this@MainActivity, "PLAYER_TAB_ACTIVE",
+                "pagerPage=${pagerState.settledPage} currentPage=$currentPage"
+            )
             snapshotFlow { pagerState.settledPage }.collect { settledPage ->
+                val menuWasVisible = menuVisible
                 menuVisible = settledPage == 1
-                if (settledPage != lastSettledPage) {
-                    lastSettledPage = settledPage
-                    if (settledPage == 1 && activityResumed && listenerRegistered) {
-                        refreshMenuBatteryStatus()
-                    }
-                    WristPipeDiagnosticLog.append(
-                        this@MainActivity,
-                        "PLAYER_PAGER_SETTLED",
-                        "page=$settledPage currentPage=$currentPage offset=${pagerState.currentPageOffsetFraction}"
-                    )
+                if (settledPage == 1 && !menuWasVisible && activityResumed && listenerRegistered) {
+                    refreshMenuBatteryStatus()
                 }
-                if (settledPage == 1) {
+
+                WristPipeDiagnosticLog.append(
+                    this@MainActivity,
+                    "PLAYER_PAGER_SETTLED",
+                    "page=$settledPage currentPage=$currentPage offset=${pagerState.currentPageOffsetFraction}"
+                )
+                val focusGranted = if (settledPage == 1) {
                     listRotaryFocusRequester.requestFocus()
                 } else {
                     rotaryFocusRequester.requestFocus()
                 }
+                WristPipeDiagnosticLog.append(
+                    this@MainActivity, "PLAYER_FOCUS_RESTORED",
+                    "target=${if (settledPage == 1) "menu" else "player"} granted=$focusGranted active=$isActive"
+                )
             }
         }
 
         // Gli stati del playback vengono osservati nel flusso, non nelle chiavi di
         // LaunchedEffect: il Pager non deve ricomporsi ad ogni aggiornamento del progresso.
-        LaunchedEffect(pagerState) {
+        LaunchedEffect(pagerState, isActive) {
             snapshotFlow {
                 Triple(
-                    pagerState.settledPage == 0 && activityResumed && playerPrepared && isPlaying,
+                    isActive && pagerState.settledPage == 0 && activityResumed && playerPrepared && isPlaying,
                     mediaPlayer,
                     playerPrepared
                 )
             }.collectLatest { (shouldPoll, activePlayer, prepared) ->
                 if (shouldPoll && activePlayer != null) {
-                    while (pagerState.settledPage == 0 && activityResumed &&
+                    while (isActive && pagerState.settledPage == 0 && activityResumed &&
                         playerPrepared && isPlaying && mediaPlayer === activePlayer
                     ) {
                         updatePlaybackProgress(activePlayer)
@@ -3681,6 +3696,7 @@ class MainActivity : ComponentActivity() {
             state = pagerState,
             modifier = Modifier.fillMaxSize(),
             beyondViewportPageCount = 1,
+            userScrollEnabled = isActive,
             flingBehavior = PagerScaffoldDefaults.snapWithSpringFlingBehavior(state = pagerState),
             rotaryScrollableBehavior = null
         ) { pagerPage ->
@@ -3692,7 +3708,6 @@ class MainActivity : ComponentActivity() {
                 ) { scaffoldPadding ->
                     Box(
                         Modifier.fillMaxSize()
-                            .requestFocusOnHierarchyActive()
                             .rotaryScrollable(
                                 behavior = menuRotaryBehavior,
                                 focusRequester = listRotaryFocusRequester
