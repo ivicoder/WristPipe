@@ -168,6 +168,8 @@ private data class MusicTrack(val file: File) {
     val size: Long get() = file.length()
 }
 
+private enum class LibraryPlaybackMode { NORMAL, SINGLE, LOOP }
+
 
 @Composable
 private fun WearPageTitle(title: String, subtitle: String? = null) {
@@ -338,6 +340,7 @@ private fun WearOutlineIcon(name: String, tint: Color, modifier: Modifier = Modi
             "music" -> { l(9f,17f,9f,5f); l(9f,5f,19f,3f); l(19f,3f,19f,15f); c(6.5f,18f,2.5f); c(16.5f,16f,2.5f) }
             "list" -> { l(9f,6f,21f,6f); l(9f,12f,21f,12f); l(9f,18f,21f,18f); c(4f,6f,0.8f); c(4f,12f,0.8f); c(4f,18f,0.8f) }
             "list-music" -> { l(4f,6f,13f,6f); l(4f,11f,13f,11f); l(4f,16f,10f,16f); l(18f,18f,18f,5f); l(18f,5f,22f,4f); c(15.5f,19f,2f) }
+            "list-play" -> { l(3f,6f,11f,6f); l(3f,11f,11f,11f); l(3f,16f,8f,16f); drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(13f*k,8f*k); lineTo(21f*k,12f*k); lineTo(13f*k,16f*k); close() }, tint, style = Stroke(1.8f*k)) }
             "plus" -> { l(12f,4f,12f,20f); l(4f,12f,20f,12f) }
             "more-horizontal" -> { c(5f,12f,1f); c(12f,12f,1f); c(19f,12f,1f) }
             "search" -> { c(10.5f,10.5f,6f); l(15f,15f,21f,21f,2f) }
@@ -684,6 +687,7 @@ class MainActivity : ComponentActivity() {
     private var selectedTrack by mutableStateOf<MusicTrack?>(null)
     // Keeps the library origin independent from the physical file used for playback.
     private var activePlaybackSource by mutableStateOf("watch")
+    private var libraryPlaybackMode by mutableStateOf(LibraryPlaybackMode.NORMAL)
     private var activePhoneTrackId by mutableStateOf<String?>(null)
     private var pendingDelete by mutableStateOf<MusicTrack?>(null)
     private var playingName by mutableStateOf<String?>(null)
@@ -1590,6 +1594,7 @@ class MainActivity : ComponentActivity() {
                                 items(tracks, key = { "watch-library-${it.name}" }) { track ->
                                     Card(
                                         onClick = {
+                                            libraryPlaybackMode = LibraryPlaybackMode.SINGLE
                                             playTrack(track)
                                             navigateTo(1)
                                         },
@@ -1614,7 +1619,12 @@ class MainActivity : ComponentActivity() {
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                             }
-                                            WearOutlineIcon("play", MaterialTheme.colorScheme.primary, Modifier.size(16.dp))
+                                            WearOutlineIcon("list-play", MaterialTheme.colorScheme.primary,
+                                                Modifier.size(18.dp).clickable {
+                                                    libraryPlaybackMode = LibraryPlaybackMode.LOOP
+                                                    playTrack(track)
+                                                    navigateTo(1)
+                                                })
                                         }
                                     }
                                 }
@@ -2067,7 +2077,11 @@ class MainActivity : ComponentActivity() {
                             
                     ) {
  
-                                    Card(onClick = { playRemoteTrack(track); navigateTo(1) }, modifier = Modifier.fillMaxWidth()) {
+                                    Card(onClick = {
+                                        libraryPlaybackMode = LibraryPlaybackMode.SINGLE
+                                        playRemoteTrack(track)
+                                        navigateTo(1)
+                                    }, modifier = Modifier.fillMaxWidth()) {
                                         val offlineAvailable = tracks.any {
                                             canonicalLibraryName(it.name) == canonicalLibraryName(track.name)
                                         }
@@ -2087,13 +2101,17 @@ class MainActivity : ComponentActivity() {
                                                 Text(track.name, modifier = Modifier.fillMaxWidth().basicMarquee(iterations = 2), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Clip)
                                                 Text(formatSize(track.size), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
-                                            WearOutlineIcon("play", MaterialTheme.colorScheme.primary, Modifier.size(16.dp))
+                                            WearOutlineIcon("list-play", MaterialTheme.colorScheme.primary,
+                                                Modifier.size(18.dp).clickable {
+                                                    libraryPlaybackMode = LibraryPlaybackMode.LOOP
+                                                    playRemoteTrack(track)
+                                                    navigateTo(1)
+                                                })
                                         }
                                     }
                                 
                 }
 }
-                            }
                             item {
                     
                     Box(
@@ -4098,9 +4116,15 @@ class MainActivity : ComponentActivity() {
                 if (mediaPlayer === created) {
                     if (activePlaylistQueue.isNotEmpty()) { if (shuffleEnabled) playNext() else advancePlaylist(); return@setOnCompletionListener }
                     if (activePlaybackSource == "phone") { playNextPhoneTrackOrFinish(); return@setOnCompletionListener }
+                    if (libraryPlaybackMode == LibraryPlaybackMode.SINGLE) {
+                        releasePlayer()
+                        status = "Brano terminato."
+                        return@setOnCompletionListener
+                    }
                     if (shuffleEnabled) { playNext(); return@setOnCompletionListener }
                     val currentIndex = tracks.indexOfFirst { it.name == track.name }
                     val next = tracks.getOrNull(currentIndex + 1)
+                        ?: if (libraryPlaybackMode == LibraryPlaybackMode.LOOP) tracks.firstOrNull() else null
                     if (next != null) {
                         playTrack(next)
                     } else {
@@ -4122,12 +4146,18 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun playNextPhoneTrackOrFinish() {
+        if (libraryPlaybackMode == LibraryPlaybackMode.SINGLE) {
+            releasePlayer()
+            status = "Brano Phone terminato."
+            return
+        }
         val currentPhoneId = remotePlayingId ?: activePhoneTrackId
         val index = remoteTracks.indexOfFirst { it.id == currentPhoneId }
         val next = if (shuffleEnabled) {
             remoteTracks.filter { it.id != currentPhoneId }.randomOrNull()
         } else {
             if (index < 0) remoteTracks.firstOrNull() else remoteTracks.getOrNull(index + 1)
+                ?: if (libraryPlaybackMode == LibraryPlaybackMode.LOOP) remoteTracks.firstOrNull() else null
         }
         if (next == null) {
             releasePlayer()
