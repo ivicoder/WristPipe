@@ -340,6 +340,12 @@ private fun WearOutlineIcon(name: String, tint: Color, modifier: Modifier = Modi
             "music" -> { l(9f,17f,9f,5f); l(9f,5f,19f,3f); l(19f,3f,19f,15f); c(6.5f,18f,2.5f); c(16.5f,16f,2.5f) }
             "list" -> { l(9f,6f,21f,6f); l(9f,12f,21f,12f); l(9f,18f,21f,18f); c(4f,6f,0.8f); c(4f,12f,0.8f); c(4f,18f,0.8f) }
             "list-music" -> { l(4f,6f,13f,6f); l(4f,11f,13f,11f); l(4f,16f,10f,16f); l(18f,18f,18f,5f); l(18f,5f,22f,4f); c(15.5f,19f,2f) }
+            "list-play" -> {
+                l(3f,6f,10f,6f); l(3f,11f,10f,11f); l(3f,16f,7f,16f)
+                drawPath(androidx.compose.ui.graphics.Path().apply {
+                    moveTo(13f*k,8f*k); lineTo(21f*k,12f*k); lineTo(13f*k,16f*k); close()
+                }, tint, style = Stroke(1.8f*k))
+            }
             "plus" -> { l(12f,4f,12f,20f); l(4f,12f,20f,12f) }
             "more-horizontal" -> { c(5f,12f,1f); c(12f,12f,1f); c(19f,12f,1f) }
             "search" -> { c(10.5f,10.5f,6f); l(15f,15f,21f,21f,2f) }
