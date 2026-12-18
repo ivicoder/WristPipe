@@ -1519,171 +1519,60 @@ class MainActivity : ComponentActivity() {
                                                             }
                                                         }
                                                 }
-                                                WatchDestination.WatchTrackPicker -> LazyColumn(
-                                                    state = wearListState,
-                                                    modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
+                                                WatchDestination.WatchTrackPicker -> TrackPickerScreen(
+                                                    listState = wearListState,
                                                     contentPadding = scaffoldPadding,
-                                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                                    verticalArrangement = Arrangement.spacedBy(3.dp)
-                                                ) {
-                                                    item {
-                                            
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    
-                                            ) {
-                         WearPageTitle("BRANI SUL WATCH", "Tocca un brano per selezionarlo") 
-                                        }
-                        }
-                                                    if (tracks.isEmpty()) {
-                                                        item {
-                                            
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    
-                                            ) {
-                         Text("Nessun brano offline sul Watch.", fontSize = 12.sp,
-                                                            color = MaterialTheme.colorScheme.onSurfaceVariant) 
-                                        }
-                        }
-                                                    } else {
-                                                        items(tracks, key = { "playlist-watch-${it.name}" }) {
-                                            track ->
-                                             
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    
-                                            ) {
-                         
-                                                            val key = "watch:" + track.name
-                                                            val chosen = playlistSelection.contains(key)
-                                                            val duplicateName = !chosen &&
-                                                                selectedPlaylistNames(excludingKey = key).contains(normalizedPlaylistName(track.name))
-                                                            Card(
-                                                                onClick = {
-                                                                    setPlaylistTrackSelected(
-                                                                        source = key.substringBefore(':'),
-                                                                        id = key.substringAfter(':'),
-                                                                        name = track.name,
-                                                                        size = track.size,
-                                                                        selected = !chosen
-                                                                    )
-                                                                },
-                                                                enabled = chosen || !duplicateName, modifier = Modifier.fillMaxWidth().graphicsLayer {
-                                                                alpha = if (duplicateName) 0.38f else 1f
-                                                            }) {
-                                                                Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
-                                                                    WearOutlineIcon(if (chosen) "check-circle" else "circle", MaterialTheme.colorScheme.primary, Modifier.size(17.dp))
-                                                                    Text(track.name, modifier = Modifier.weight(1f).padding(start = 7.dp).basicMarquee(iterations = 2),
-                                                                        fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Clip)
-                                                                    WearOutlineIcon("play", MaterialTheme.colorScheme.primary, Modifier.size(17.dp).clickable { playTrack(track); navigateTo(WatchDestination.PlayerAndMenu) })
-                                                                }
-                                                            }
-                                                        
-                                        }
-                        }
+                                                    title = "BRANI SUL WATCH",
+                                                    emptyMessage = "Nessun brano offline sul Watch.",
+                                                    selectedCount = playlistSelection.size,
+                                                    tracks = tracks,
+                                                    trackKey = { it.name },
+                                                    trackId = { it.name },
+                                                    trackName = { it.name },
+                                                    trackSize = { it.size },
+                                                    formatSize = { formatSize(it) },
+                                                    selectedKeys = playlistSelection,
+                                                    source = "watch",
+                                                    isDuplicate = { source, id, name ->
+                                                        selectedPlaylistNames(excludingKey = "$source:$id")
+                                                            .contains(normalizedPlaylistName(name))
+                                                    },
+                                                    showTrackSize = false,
+                                                    onSelectionChange = { id, name, size, selected ->
+                                                        setPlaylistTrackSelected("watch", id, name, size, selected)
+                                                    },
+                                                    onPlay = { track ->
+                                                        playTrack(track)
+                                                        navigateTo(WatchDestination.PlayerAndMenu)
                                                     }
-                                                    item {
-                                            
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    
-                                            ) {
-                        
-                                                        Text("\${playlistSelection.size} selezionati", fontSize = 12.sp,
-                                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                    
-                                        }
-                        }
-                                                }
-                                                WatchDestination.PhoneTrackPicker -> LazyColumn(
-                                                    state = wearListState,
-                                                    modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
+                                                )
+                                                WatchDestination.PhoneTrackPicker -> TrackPickerScreen(
+                                                    listState = wearListState,
                                                     contentPadding = scaffoldPadding,
-                                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                                    verticalArrangement = Arrangement.spacedBy(3.dp)
-                                                ) {
-                                                    item {
-                                            
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    
-                                            ) {
-                         WearPageTitle("BRANI SUL TELEFONO", "Tocca un brano per selezionarlo") 
-                                        }
-                        }
-                                                    if (remoteTracks.isEmpty()) {
-                                                        item {
-                                            
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    
-                                            ) {
-                         Text("Nessun brano trovato. Verifica la connessione con il telefono.", fontSize = 12.sp,
-                                                            color = MaterialTheme.colorScheme.onSurfaceVariant) 
-                                        }
-                        }
-                                                    } else {
-                                                        items(remoteTracks, key = { "playlist-phone-${it.id}" }) {
-                                            track ->
-                                             
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    
-                                            ) {
-                         
-                                                            val key = "phone:" + track.id
-                                                            val chosen = playlistSelection.contains(key)
-                                                            val duplicateName = !chosen &&
-                                                                selectedPlaylistNames(excludingKey = key).contains(normalizedPlaylistName(track.name))
-                                                            Card(
-                                                                onClick = {
-                                                                    setPlaylistTrackSelected(
-                                                                        source = key.substringBefore(':'),
-                                                                        id = key.substringAfter(':'),
-                                                                        name = track.name,
-                                                                        size = track.size,
-                                                                        selected = !chosen
-                                                                    )
-                                                                },
-                                                                enabled = chosen || !duplicateName, modifier = Modifier.fillMaxWidth().graphicsLayer {
-                                                                alpha = if (duplicateName) 0.38f else 1f
-                                                            }) {
-                                                                Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
-                                                                    WearOutlineIcon(if (chosen) "check-circle" else "circle", MaterialTheme.colorScheme.primary, Modifier.size(17.dp))
-                                                                    Column(Modifier.weight(1f).padding(start = 7.dp)) {
-                                                                        Text(track.name, modifier = Modifier.fillMaxWidth().basicMarquee(iterations = 2), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Clip)
-                                                                        Text(formatSize(track.size), fontSize = 12.sp,
-                                                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                                    }
-                                                                    WearOutlineIcon("play", MaterialTheme.colorScheme.primary, Modifier.size(17.dp).clickable { playRemoteTrack(track); navigateTo(WatchDestination.PlayerAndMenu) })
-                                                                }
-                                                            }
-                                                        
-                                        }
-                        }
+                                                    title = "BRANI SUL TELEFONO",
+                                                    emptyMessage = "Nessun brano trovato. Verifica la connessione con il telefono.",
+                                                    selectedCount = playlistSelection.size,
+                                                    tracks = remoteTracks,
+                                                    trackKey = { it.id },
+                                                    trackId = { it.id },
+                                                    trackName = { it.name },
+                                                    trackSize = { it.size },
+                                                    formatSize = { formatSize(it) },
+                                                    selectedKeys = playlistSelection,
+                                                    source = "phone",
+                                                    isDuplicate = { source, id, name ->
+                                                        selectedPlaylistNames(excludingKey = "$source:$id")
+                                                            .contains(normalizedPlaylistName(name))
+                                                    },
+                                                    showTrackSize = true,
+                                                    onSelectionChange = { id, name, size, selected ->
+                                                        setPlaylistTrackSelected("phone", id, name, size, selected)
+                                                    },
+                                                    onPlay = { track ->
+                                                        playRemoteTrack(track)
+                                                        navigateTo(WatchDestination.PlayerAndMenu)
                                                     }
-                                                    item {
-                                            
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    
-                                            ) {
-                        
-                                                        Text("\${playlistSelection.size} selezionati", fontSize = 12.sp,
-                                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                    
-                                        }
-                        }
-                                                }
+                                                )
                                                 WatchDestination.DownloadBuffer -> DownloadBufferScreen(
                                                     listState = wearListState,
                                                     contentPadding = scaffoldPadding,
