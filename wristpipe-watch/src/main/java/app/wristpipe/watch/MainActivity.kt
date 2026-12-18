@@ -1491,9 +1491,8 @@ class MainActivity : ComponentActivity() {
                                                 scrollState = wearListState,
                                                 scrollIndicator = { ScrollIndicator(state = wearListState) }
                                             ) { scaffoldPadding ->
-                                                LaunchedEffect(currentPage) {
-                                                    if (currentPage != 0 && currentPage != 1) wearListState.scrollToItem(0)
-                                                }
+                                                // Ogni destinazione mantiene il proprio LazyListState nel livello radice.
+                                                // Non riportare la lista a zero quando si rientra da un'altra schermata.
                                                 LaunchedEffect(
                                                     currentPage, isActiveDestination,
                                                     pendingRemoteRequestId, remoteTransferFinalized, remoteTempFile
