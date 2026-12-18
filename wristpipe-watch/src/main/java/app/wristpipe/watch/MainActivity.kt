@@ -2230,6 +2230,18 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun installPreparedListener(
+        player: MediaPlayer,
+        onPrepared: (MediaPlayer) -> Unit
+    ) {
+        player.setOnPreparedListener { ready ->
+            if (mediaPlayer === ready) {
+                playerPrepared = true
+                onPrepared(ready)
+            }
+        }
+    }
+
     private fun installRemoteCompletionListener(player: MediaPlayer) {
         player.setOnCompletionListener {
             if (mediaPlayer === player) {
@@ -2255,22 +2267,19 @@ class MainActivity : ComponentActivity() {
             resetBufferingState()
             installBufferingListener(player)
             player.setDataSource(source)
-            player.setOnPreparedListener { ready ->
-                if (mediaPlayer === ready) {
-                    playerPrepared = true
-                    val preparedDuration = try { ready.duration.coerceAtLeast(0) } catch (_: Exception) { 0 }
-                    playbackDurationMs = preparedDuration.takeIf { it > 0 } ?: remoteTrackDurationMs
-                    playbackProgressFraction = 0f
-                    updatePlaybackProgress(ready)
-                    WristPipeDiagnosticLog.append(this, "MEDIAPLAYER_PREPARED",
-                        "remote=true duration=$playbackDurationMs")
-                    startPreparedPlayback(
-                        ready,
-                        "Riproduzione dal telefono · buffer progressivo attivo.",
-                        "Buffer pronto. Attendo disponibilità audio."
-                    )
-                    updateVolumeLabel()
-                }
+            installPreparedListener(player) { ready ->
+                val preparedDuration = try { ready.duration.coerceAtLeast(0) } catch (_: Exception) { 0 }
+                playbackDurationMs = preparedDuration.takeIf { it > 0 } ?: remoteTrackDurationMs
+                playbackProgressFraction = 0f
+                updatePlaybackProgress(ready)
+                WristPipeDiagnosticLog.append(this, "MEDIAPLAYER_PREPARED",
+                    "remote=true duration=$playbackDurationMs")
+                startPreparedPlayback(
+                    ready,
+                    "Riproduzione dal telefono · buffer progressivo attivo.",
+                    "Buffer pronto. Attendo disponibilità audio."
+                )
+                updateVolumeLabel()
             }
             installRemoteCompletionListener(player)
             player.setOnErrorListener { failedPlayer, what, extra ->
@@ -2306,13 +2315,10 @@ class MainActivity : ComponentActivity() {
             resetBufferingState()
             installBufferingListener(player)
             player.setDataSource(file.absolutePath)
-            player.setOnPreparedListener { ready ->
-                if (mediaPlayer === ready) {
-                    playerPrepared = true
-                    updatePlaybackProgress(ready)
-                    startPreparedPlayback(ready, "Riproduzione dalla cache.")
-                    updateVolumeLabel()
-                }
+            installPreparedListener(player) { ready ->
+                updatePlaybackProgress(ready)
+                startPreparedPlayback(ready, "Riproduzione dalla cache.")
+                updateVolumeLabel()
             }
             installRemoteCompletionListener(player)
             player.setOnErrorListener { _, what, extra ->
@@ -3060,13 +3066,10 @@ class MainActivity : ComponentActivity() {
             resetBufferingState()
             installBufferingListener(created)
             created.setDataSource(track.file.absolutePath)
-            created.setOnPreparedListener { ready ->
-                if (mediaPlayer === ready) {
-                    playerPrepared = true
-                    updatePlaybackProgress(ready)
-                    startPreparedPlayback(ready, "Riproduzione avviata.")
-                    updateVolumeLabel()
-                }
+            installPreparedListener(created) { ready ->
+                updatePlaybackProgress(ready)
+                startPreparedPlayback(ready, "Riproduzione avviata.")
+                updateVolumeLabel()
             }
             created.setOnCompletionListener {
                 if (mediaPlayer === created) {
