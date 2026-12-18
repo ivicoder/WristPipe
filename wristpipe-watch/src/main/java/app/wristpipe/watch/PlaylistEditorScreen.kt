@@ -3,7 +3,6 @@ package app.wristpipe.watch
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -46,12 +45,12 @@ internal fun <W, P> PlaylistEditorScreen(
     isDuplicate: (source: String, id: String, name: String) -> Boolean,
     formatTrackSize: (Long) -> String,
     onTrackSelectionChange: (source: String, id: String, name: String, size: Long, selected: Boolean) -> Unit,
-    watchId: (W) -> String = { (it as MusicTrack).name },
-    watchName: (W) -> String = { (it as MusicTrack).name },
-    watchSize: (W) -> Long = { (it as MusicTrack).size },
-    phoneId: (P) -> String = { (it as RemoteMusicTrack).id },
-    phoneName: (P) -> String = { (it as RemoteMusicTrack).name },
-    phoneSize: (P) -> Long = { (it as RemoteMusicTrack).size }
+    watchId: (W) -> String,
+    watchName: (W) -> String,
+    watchSize: (W) -> Long,
+    phoneId: (P) -> String,
+    phoneName: (P) -> String,
+    phoneSize: (P) -> Long
 ) {
     LazyColumn(
         state = listState,
