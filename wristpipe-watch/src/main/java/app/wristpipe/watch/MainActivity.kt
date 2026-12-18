@@ -1484,9 +1484,9 @@ class MainActivity : ComponentActivity() {
                         // la destinazione è quella in cima al back stack.
                         val isActiveDestination = this@MainActivity.currentPage == currentPage
                         val wearListState = wearListStates[currentPage.coerceIn(wearListStates.indices)]
-                        val listRotaryBehavior = remember(wearListState) {
-                            RotaryScrollableDefaults.behavior(scrollableState = wearListState)
-                        }
+                        val listRotaryBehavior = RotaryScrollableDefaults.behavior(
+                            scrollableState = wearListState
+                        )
                                             ScreenScaffold(
                                                 scrollState = wearListState,
                                                 scrollIndicator = { ScrollIndicator(state = wearListState) }
