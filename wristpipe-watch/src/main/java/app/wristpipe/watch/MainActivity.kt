@@ -2230,6 +2230,24 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun installRemoteCompletionListener(player: MediaPlayer) {
+        player.setOnCompletionListener {
+            if (mediaPlayer === player) {
+                when {
+                    activePlaylistQueue.isNotEmpty() -> {
+                        if (shuffleEnabled) playNext() else advancePlaylist()
+                    }
+                    activePlaybackSource == "phone" -> playNextPhoneTrackOrFinish()
+                    shuffleEnabled -> playNext()
+                    else -> {
+                        releasePlayer()
+                        status = "Riproduzione remota terminata."
+                    }
+                }
+            }
+        }
+    }
+
     private fun startRemoteStreamPlayback(source: ProgressiveAudioDataSource) {
         try {
             val player = mediaPlayerFactory.create()
@@ -2254,20 +2272,7 @@ class MainActivity : ComponentActivity() {
                     updateVolumeLabel()
                 }
             }
-            player.setOnCompletionListener {
-                if (mediaPlayer === player) {
-                    if (activePlaylistQueue.isNotEmpty()) {
-                        if (shuffleEnabled) playNext() else advancePlaylist()
-                    } else if (activePlaybackSource == "phone") {
-                        playNextPhoneTrackOrFinish()
-                    } else if (shuffleEnabled) {
-                        playNext()
-                    } else {
-                        releasePlayer()
-                        status = "Riproduzione remota terminata."
-                    }
-                }
-            }
+            installRemoteCompletionListener(player)
             player.setOnErrorListener { failedPlayer, what, extra ->
                 if (mediaPlayer === failedPlayer) {
                     val resumePosition = try { failedPlayer.currentPosition.coerceAtLeast(0) } catch (_: Exception) { playbackPositionMs }
@@ -2309,20 +2314,7 @@ class MainActivity : ComponentActivity() {
                     updateVolumeLabel()
                 }
             }
-            player.setOnCompletionListener {
-                if (mediaPlayer === player) {
-                    if (activePlaylistQueue.isNotEmpty()) {
-                        if (shuffleEnabled) playNext() else advancePlaylist()
-                    } else if (activePlaybackSource == "phone") {
-                        playNextPhoneTrackOrFinish()
-                    } else if (shuffleEnabled) {
-                        playNext()
-                    } else {
-                        releasePlayer()
-                        status = "Riproduzione remota terminata."
-                    }
-                }
-            }
+            installRemoteCompletionListener(player)
             player.setOnErrorListener { _, what, extra ->
                 status = "Errore lettore remoto ($what/$extra)."
                 releasePlayer()
