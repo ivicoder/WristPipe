@@ -1319,25 +1319,8 @@ class MainActivity : ComponentActivity() {
                     error = Color(0xFFFF7185)
                 )
             ) {
-                // Stato LazyList standard e indipendente per ogni schermata.
-                // Le liste restano lazy e non compongono tutti i brani in una volta,
-                // ma non eseguono trasformazioni di altezza/scala durante lo scroll.
-                val wearListStates = listOf(
-                    rememberLazyListState(), // 0 menu
-                    rememberLazyListState(), // 1 player
-                    rememberLazyListState(), // 2 libreria Watch
-                    rememberLazyListState(), // 3 libreria Phone
-                    rememberLazyListState(), // 4 playlist
-                    rememberLazyListState(), // 5 cache
-                    rememberLazyListState(), // 6 selezione playlist Watch
-                    rememberLazyListState(), // 7 selezione playlist Phone
-                    rememberLazyListState(), // 8 trasferimento
-                    rememberLazyListState(), // 9 gestione playlist
-                    rememberLazyListState(), // 10 dettaglio cache
-                    rememberLazyListState(), // 11 playlist salvate
-                    rememberLazyListState(), // 12 modifica playlist
-                    rememberLazyListState()  // 13 conferma eliminazione
-                )
+                // Stato scroll isolato per destinazione, mantenuto dalla composable dedicata.
+                val wearListStates = rememberWearListStates()
                 // Callback stabili: un cambio di stato in Activity non invalida
                 // tutte le card del menu solo perché sono state create nuove lambda.
                 val menuOnOpenWatchLibrary = remember(this@MainActivity) { { mainTabsParentPage = 1; navigateTo(2); refreshLibraryAsync() } }
