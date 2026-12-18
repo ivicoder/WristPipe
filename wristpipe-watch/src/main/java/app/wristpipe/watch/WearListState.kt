@@ -5,26 +5,60 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 
 /**
- * Keeps scroll position independently for every legacy page slot while the
- * remaining screens are migrated to typed Navigation 3 destinations.
+ * Named, stable scroll states for the watch destinations.
  *
- * The numeric slots intentionally preserve the existing page-to-list mapping
- * so this extraction does not change screen behavior during the migration.
+ * The legacy numeric page mapping is isolated in [forPage] while destinations
+ * are progressively migrated. Each list keeps its own position across navigation.
  */
+internal class WearListStates(
+    val homeMenu: LazyListState,
+    val player: LazyListState,
+    val watchLibrary: LazyListState,
+    val phoneLibrary: LazyListState,
+    val legacyPlaylist: LazyListState,
+    val legacyCache: LazyListState,
+    val watchTrackPicker: LazyListState,
+    val phoneTrackPicker: LazyListState,
+    val downloadBuffer: LazyListState,
+    val playlistEditor: LazyListState,
+    val cacheDetail: LazyListState,
+    val savedPlaylists: LazyListState,
+    val playlistActions: LazyListState,
+    val deleteTrack: LazyListState
+) {
+    fun forPage(page: Int): LazyListState = when (page) {
+        0 -> homeMenu
+        1 -> player
+        2 -> watchLibrary
+        3 -> phoneLibrary
+        4 -> legacyPlaylist
+        5 -> legacyCache
+        6 -> watchTrackPicker
+        7 -> phoneTrackPicker
+        8 -> downloadBuffer
+        9 -> playlistEditor
+        10 -> cacheDetail
+        11 -> savedPlaylists
+        12 -> playlistActions
+        13 -> deleteTrack
+        else -> player
+    }
+}
+
 @Composable
-internal fun rememberWearListStates(): List<LazyListState> = listOf(
-    rememberLazyListState(), // 0 menu
-    rememberLazyListState(), // 1 player
-    rememberLazyListState(), // 2 libreria Watch
-    rememberLazyListState(), // 3 libreria Phone
-    rememberLazyListState(), // 4 playlist
-    rememberLazyListState(), // 5 cache
-    rememberLazyListState(), // 6 selezione playlist Watch
-    rememberLazyListState(), // 7 selezione playlist Phone
-    rememberLazyListState(), // 8 trasferimento
-    rememberLazyListState(), // 9 gestione playlist
-    rememberLazyListState(), // 10 dettaglio cache
-    rememberLazyListState(), // 11 playlist salvate
-    rememberLazyListState(), // 12 modifica playlist
-    rememberLazyListState()  // 13 conferma eliminazione
+internal fun rememberWearListStates() = WearListStates(
+    homeMenu = rememberLazyListState(),
+    player = rememberLazyListState(),
+    watchLibrary = rememberLazyListState(),
+    phoneLibrary = rememberLazyListState(),
+    legacyPlaylist = rememberLazyListState(),
+    legacyCache = rememberLazyListState(),
+    watchTrackPicker = rememberLazyListState(),
+    phoneTrackPicker = rememberLazyListState(),
+    downloadBuffer = rememberLazyListState(),
+    playlistEditor = rememberLazyListState(),
+    cacheDetail = rememberLazyListState(),
+    savedPlaylists = rememberLazyListState(),
+    playlistActions = rememberLazyListState(),
+    deleteTrack = rememberLazyListState()
 )
