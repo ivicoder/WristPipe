@@ -247,8 +247,26 @@ class MainActivity : ComponentActivity() {
         }
     }
     private var screenStateReceiverRegistered = false
-    private var resumeAfterFocusGain = false
-    private var ducked = false
+    private val playbackFocusCoordinator by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        WatchPlaybackFocusCoordinator(
+            audioFocusController = audioFocusController,
+            isPlaying = { isPlaying },
+            hasPlayer = { mediaPlayer != null },
+            isPrepared = { playerPrepared },
+            pauseAndUpdateProgress = {
+                mediaPlayer?.let { active ->
+                    mediaPlayerSession.pause(active)
+                    updatePlaybackProgress(active)
+                }
+            },
+            resumePreparedPlayback = {
+                mediaPlayer?.let { startPreparedPlayback(it, "Riproduzione ripresa.") }
+            },
+            restoreVolume = { mediaPlayer?.setVolume(1f, 1f) },
+            setPlaying = { isPlaying = it },
+            setStatus = { status = it }
+        )
+    }
     private val executor = Executors.newSingleThreadExecutor()
     // I/O leggero e metadati hanno un thread dedicato: non contendono il thread UI
     // né la coda usata per i trasferimenti audio Wearable.
@@ -2855,7 +2873,7 @@ class MainActivity : ComponentActivity() {
             playbackPositionMs = 0
             playbackProgressFraction = 0f
             isPlaying = false
-            resumeAfterFocusGain = false
+            playbackFocusCoordinator.clearResumeRequest()
             status = "Playlist riportata all'inizio. In pausa."
             updateVolumeLabel()
             return
@@ -2865,64 +2883,24 @@ class MainActivity : ComponentActivity() {
             try {
                 mediaPlayerSession.start(player)
                 isPlaying = true
-                resumeAfterFocusGain = false
+                playbackFocusCoordinator.clearResumeRequest()
                 status = playingMessage
             } catch (error: Exception) {
                 isPlaying = false
-                resumeAfterFocusGain = false
+                playbackFocusCoordinator.clearResumeRequest()
                 status = "Impossibile avviare la riproduzione: ${error.localizedMessage ?: "errore"}"
             }
         } else {
             // Il brano è pronto, ma una chiamata o un'altra app sta usando l'audio.
             // Verrà avviato soltanto dopo il successivo AUDIOFOCUS_GAIN.
-            resumeAfterFocusGain = true
+            playbackFocusCoordinator.requestResumeAfterFocusGain()
             isPlaying = false
             status = waitingMessage
         }
     }
 
     private fun handleAudioFocusChange(change: Int) {
-        when (change) {
-            AudioManager.AUDIOFOCUS_GAIN -> {
-                audioFocusController.updateFocusState(true)
-                if (ducked) {
-                    mediaPlayer?.setVolume(1f, 1f)
-                    ducked = false
-                }
-                // Se il focus torna prima che MediaPlayer termini la preparazione,
-                // il flag resta attivo e startPreparedPlayback avvierà il brano appena pronto.
-                if (resumeAfterFocusGain && playerPrepared) {
-                    mediaPlayer?.let { startPreparedPlayback(it, "Riproduzione ripresa.") }
-                }
-            }
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
-                resumeAfterFocusGain = isPlaying || (mediaPlayer != null && !playerPrepared)
-                audioFocusController.updateFocusState(false)
-                try {
-                    if (isPlaying) mediaPlayer?.let { active ->
-                        mediaPlayerSession.pause(active)
-                        updatePlaybackProgress(active)
-                    }
-                } catch (_: Exception) { }
-                isPlaying = false
-                ducked = false
-                status = "Riproduzione sospesa per una chiamata o un audio prioritario."
-            }
-            AudioManager.AUDIOFOCUS_LOSS -> {
-                resumeAfterFocusGain = false
-                audioFocusController.updateFocusState(false)
-                try {
-                    mediaPlayer?.let { active ->
-                        mediaPlayerSession.pause(active)
-                        updatePlaybackProgress(active)
-                    }
-                } catch (_: Exception) { }
-                isPlaying = false
-                ducked = false
-                status = "Audio interrotto da un'altra app."
-            }
-        }
+        playbackFocusCoordinator.handleFocusChange(change)
     }
 
     private fun requestAudioFocus(): Boolean {
@@ -2957,7 +2935,7 @@ class MainActivity : ComponentActivity() {
             mediaPlayerSession.pause(current)
             updatePlaybackProgress(current)
             isPlaying = false
-            resumeAfterFocusGain = false
+            playbackFocusCoordinator.clearResumeRequest()
             status = "Riproduzione in pausa."
         } else if (requestAudioFocus()) {
             mediaPlayerSession.start(current)
@@ -3012,7 +2990,7 @@ class MainActivity : ComponentActivity() {
         try {
             if (isPlaying) mediaPlayerSession.pause(current)
             isPlaying = false
-            resumeAfterFocusGain = false
+            playbackFocusCoordinator.clearResumeRequest()
             mediaPlayerSession.seekTo(0, current)
             playbackPositionMs = 0
             playbackProgressFraction = 0f
@@ -3180,8 +3158,7 @@ class MainActivity : ComponentActivity() {
             audioFocusController.abandon()
         }
         stopPlaybackService()
-        resumeAfterFocusGain = false
-        ducked = false
+        playbackFocusCoordinator.clearResumeRequest()
         playingName = null
         remotePlayingName = null
         remotePlayingId = null
