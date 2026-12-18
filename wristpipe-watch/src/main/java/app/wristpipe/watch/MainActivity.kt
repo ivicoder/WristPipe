@@ -3262,7 +3262,7 @@ class MainActivity : ComponentActivity() {
 
     private fun acceptOffer(incoming: IncomingOffer) {
         status = "Invio accettazione…"
-        incomingTransferRepository.sendDecision(incoming, accepted = true)
+        incomingTransferRepository.sendDecision(incoming)
             .addOnSuccessListener {
                 offer = incoming
                 status = "Audio accettato. Attendo il canale dal telefono…"
@@ -3275,7 +3275,7 @@ class MainActivity : ComponentActivity() {
 
     private fun rejectOffer(incoming: IncomingOffer) {
         offer = null
-        incomingTransferRepository.sendDecision(incoming, accepted = false)
+        incomingTransferRepository.rejectDecision(incoming)
             .addOnSuccessListener { status = "Trasferimento rifiutato." }
             .addOnFailureListener { error -> status = "Rifiuto non inviato: ${error.localizedMessage}" }
     }

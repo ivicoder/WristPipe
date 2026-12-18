@@ -40,18 +40,27 @@ internal class WatchIncomingTransferRepository(context: Context) {
         return IncomingOffer(id, name, size, sha256, sourceNodeId)
     }
 
-    fun sendDecision(incoming: IncomingOffer, accepted: Boolean) {
-        val response = JSONObject()
-            .put("id", incoming.id)
-            .put("accepted", accepted)
-            .toString()
-            .toByteArray(Charsets.UTF_8)
+    fun sendDecision(incoming: IncomingOffer) =
         Wearable.getMessageClient(appContext).sendMessage(
             incoming.sourceNodeId,
             ACCEPT_PATH,
-            response
+            JSONObject()
+                .put("id", incoming.id)
+                .put("accepted", true)
+                .toString()
+                .toByteArray(Charsets.UTF_8)
         )
-    }
+
+    fun rejectDecision(incoming: IncomingOffer) =
+        Wearable.getMessageClient(appContext).sendMessage(
+            incoming.sourceNodeId,
+            ACCEPT_PATH,
+            JSONObject()
+                .put("id", incoming.id)
+                .put("accepted", false)
+                .toString()
+                .toByteArray(Charsets.UTF_8)
+        )
 
     fun receive(channel: ChannelClient.Channel, incoming: IncomingOffer): ReceivedTransfer {
         val client = Wearable.getChannelClient(appContext)
