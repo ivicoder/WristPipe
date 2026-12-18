@@ -71,8 +71,8 @@ internal class WatchIncomingTransferRepository(context: Context) {
             }
 
             val input = Tasks.await(client.getInputStream(channel))
-            FileOutputStream(tempFile, false).use { output ->
-                input.use { source ->
+            input.use { source ->
+                FileOutputStream(tempFile, false).use { output ->
                     val buffer = ByteArray(TRANSFER_BUFFER_SIZE)
                     while (true) {
                         val count = source.read(buffer)
