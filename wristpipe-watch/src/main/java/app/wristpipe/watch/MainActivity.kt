@@ -475,29 +475,6 @@ class MainActivity : ComponentActivity() {
         isBuffering = false
     }
 
-    private fun installBufferingListener(player: MediaPlayer) {
-        player.setOnInfoListener { source, what, extra ->
-            val buffering = when (what) {
-                MediaPlayer.MEDIA_INFO_BUFFERING_START -> true
-                MediaPlayer.MEDIA_INFO_BUFFERING_END -> false
-                else -> null
-            }
-            if (buffering == null) {
-                false
-            } else {
-                WristPipeDiagnosticLog.append(this, "MEDIAPLAYER_INFO",
-                    "what=$what extra=$extra buffering=$buffering")
-                runOnUiThread {
-                    if (mediaPlayer === source) {
-                        playerInfoBuffering = buffering
-                        refreshBufferingState()
-                    }
-                }
-                true
-            }
-        }
-    }
-
     // Le schede principali ricordano se sono state aperte dal lettore o dal menu.
     private fun parentDestination(destination: WatchDestination): WatchDestination = when (destination) {
         WatchDestination.WatchLibrary,
@@ -2234,43 +2211,25 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun installPreparedListener(
-        player: MediaPlayer,
-        onPrepared: (MediaPlayer) -> Unit
-    ) {
-        player.setOnPreparedListener { ready ->
-            if (mediaPlayer === ready) {
-                playerPrepared = true
-                onPrepared(ready)
-            }
-        }
-    }
-
-    private fun installRemoteCompletionListener(player: MediaPlayer) {
-        player.setOnCompletionListener {
-            if (mediaPlayer === player) {
-                when {
-                    activePlaylistQueue.isNotEmpty() -> {
-                        if (shuffleEnabled) playNext() else advancePlaylist()
-                    }
-                    activePlaybackSource == "phone" -> playNextPhoneTrackOrFinish()
-                    shuffleEnabled -> playNext()
-                    else -> {
-                        releasePlayer()
-                        status = "Riproduzione remota terminata."
-                    }
-                }
-            }
-        }
-    }
-
     private fun startRemoteStreamPlayback(source: ProgressiveAudioDataSource) {
         try {
             val player = mediaPlayerSession.create()
             resetBufferingState()
-            installBufferingListener(player)
+            mediaPlayerSession.installBufferingListener(player, onBufferingChanged = { buffering ->
+                runOnUiThread {
+                    if (mediaPlayer === player) {
+                        playerInfoBuffering = buffering
+                        refreshBufferingState()
+                    }
+                }
+            }, onInfo = { what, extra, buffering ->
+                WristPipeDiagnosticLog.append(this, "MEDIAPLAYER_INFO",
+                    "what=$what extra=$extra buffering=$buffering")
+            })
             player.setDataSource(source)
-            installPreparedListener(player) { ready ->
+            mediaPlayerSession.installPreparedListener(player) { ready ->
+                playerPrepared = true
+                
                 val preparedDuration = try { ready.duration.coerceAtLeast(0) } catch (_: Exception) { 0 }
                 playbackDurationMs = preparedDuration.takeIf { it > 0 } ?: remoteTrackDurationMs
                 playbackProgressFraction = 0f
@@ -2284,7 +2243,17 @@ class MainActivity : ComponentActivity() {
                 )
                 updateVolumeLabel()
             }
-            installRemoteCompletionListener(player)
+            mediaPlayerSession.installCompletionListener(player) { when {
+                    activePlaylistQueue.isNotEmpty() -> {
+                        if (shuffleEnabled) playNext() else advancePlaylist()
+                    }
+                    activePlaybackSource == "phone" -> playNextPhoneTrackOrFinish()
+                    shuffleEnabled -> playNext()
+                    else -> {
+                        releasePlayer()
+                        status = "Riproduzione remota terminata."
+                    }
+                } }
             player.setOnErrorListener { failedPlayer, what, extra ->
                 if (mediaPlayer === failedPlayer) {
                     val resumePosition = try { failedPlayer.currentPosition.coerceAtLeast(0) } catch (_: Exception) { playbackPositionMs }
@@ -2314,14 +2283,36 @@ class MainActivity : ComponentActivity() {
         try {
             val player = mediaPlayerSession.create()
             resetBufferingState()
-            installBufferingListener(player)
+            mediaPlayerSession.installBufferingListener(player, onBufferingChanged = { buffering ->
+                runOnUiThread {
+                    if (mediaPlayer === player) {
+                        playerInfoBuffering = buffering
+                        refreshBufferingState()
+                    }
+                }
+            }, onInfo = { what, extra, buffering ->
+                WristPipeDiagnosticLog.append(this, "MEDIAPLAYER_INFO",
+                    "what=$what extra=$extra buffering=$buffering")
+            })
             player.setDataSource(file.absolutePath)
-            installPreparedListener(player) { ready ->
+            mediaPlayerSession.installPreparedListener(player) { ready ->
+                playerPrepared = true
+                
                 updatePlaybackProgress(ready)
                 startPreparedPlayback(ready, "Riproduzione dalla cache.")
                 updateVolumeLabel()
             }
-            installRemoteCompletionListener(player)
+            mediaPlayerSession.installCompletionListener(player) { when {
+                    activePlaylistQueue.isNotEmpty() -> {
+                        if (shuffleEnabled) playNext() else advancePlaylist()
+                    }
+                    activePlaybackSource == "phone" -> playNextPhoneTrackOrFinish()
+                    shuffleEnabled -> playNext()
+                    else -> {
+                        releasePlayer()
+                        status = "Riproduzione remota terminata."
+                    }
+                } }
             player.setOnErrorListener { _, what, extra ->
                 status = "Errore lettore remoto ($what/$extra)."
                 releasePlayer()
@@ -3064,32 +3055,49 @@ class MainActivity : ComponentActivity() {
         try {
             val created = mediaPlayerSession.create()
             resetBufferingState()
-            installBufferingListener(created)
+            mediaPlayerSession.installBufferingListener(created, onBufferingChanged = { buffering ->
+                runOnUiThread {
+                    if (mediaPlayer === created) {
+                        playerInfoBuffering = buffering
+                        refreshBufferingState()
+                    }
+                }
+            }, onInfo = { what, extra, buffering ->
+                WristPipeDiagnosticLog.append(this, "MEDIAPLAYER_INFO",
+                    "what=$what extra=$extra buffering=$buffering")
+            })
             created.setDataSource(track.file.absolutePath)
-            installPreparedListener(created) { ready ->
+            mediaPlayerSession.installPreparedListener(created) { ready ->
+                playerPrepared = true
+                
                 updatePlaybackProgress(ready)
                 startPreparedPlayback(ready, "Riproduzione avviata.")
                 updateVolumeLabel()
             }
-            created.setOnCompletionListener {
-                if (mediaPlayer === created) {
-                    if (activePlaylistQueue.isNotEmpty()) { if (shuffleEnabled) playNext() else advancePlaylist(); return@setOnCompletionListener }
-                    if (activePlaybackSource == "phone") { playNextPhoneTrackOrFinish(); return@setOnCompletionListener }
-                    if (libraryPlaybackMode == LibraryPlaybackMode.SINGLE) {
-                        releasePlayer()
-                        status = "Brano terminato."
-                        return@setOnCompletionListener
-                    }
-                    if (shuffleEnabled) { playNext(); return@setOnCompletionListener }
-                    val currentIndex = tracks.indexOfFirst { it.name == track.name }
-                    val next = tracks.getOrNull(currentIndex + 1)
-                        ?: if (libraryPlaybackMode == LibraryPlaybackMode.LOOP) tracks.firstOrNull() else null
-                    if (next != null) {
-                        playTrack(next)
-                    } else {
-                        releasePlayer()
-                        status = "Playlist terminata."
-                    }
+            mediaPlayerSession.installCompletionListener(created) completion@{
+                if (activePlaylistQueue.isNotEmpty()) {
+                    if (shuffleEnabled) playNext() else advancePlaylist()
+                    return@completion
+                }
+                if (activePlaybackSource == "phone") {
+                    playNextPhoneTrackOrFinish()
+                    return@completion
+                }
+                if (libraryPlaybackMode == LibraryPlaybackMode.SINGLE) {
+                    releasePlayer()
+                    status = "Brano terminato."
+                    return@completion
+                }
+                if (shuffleEnabled) {
+                    playNext()
+                    return@completion
+                }
+                val currentIndex = tracks.indexOfFirst { it.name == track.name }
+                val next = tracks.getOrNull(currentIndex + 1)
+                    ?: if (libraryPlaybackMode == LibraryPlaybackMode.LOOP) tracks.firstOrNull() else null
+                if (next != null) playTrack(next) else {
+                    releasePlayer()
+                    status = "Playlist terminata."
                 }
             }
             created.setOnErrorListener { _, what, extra ->
