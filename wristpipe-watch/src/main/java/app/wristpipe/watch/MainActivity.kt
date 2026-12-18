@@ -1819,98 +1819,35 @@ class MainActivity : ComponentActivity() {
                                                     phoneName = { it.name },
                                                     phoneSize = { it.size }
                                                 )
-                                                WatchDestination.PlaylistActions -> LazyColumn(
-                                                    state = wearListState,
-                                                    modifier = Modifier.fillMaxSize(),
+                                                WatchDestination.PlaylistActions -> PlaylistActionsScreen(
+                                                    listState = wearListState,
                                                     contentPadding = scaffoldPadding,
-                                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                                    verticalArrangement = Arrangement.Center
-                                                ) {
-                                                    item {
-                                                        Box(Modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) {
-                                                            Column(
-                                                                horizontalAlignment = Alignment.CenterHorizontally,
-                                                                verticalArrangement = Arrangement.spacedBy(24.dp)
-                                                            ) {
-                                                                Row(horizontalArrangement = Arrangement.spacedBy(7.dp),
-                                                                    verticalAlignment = Alignment.CenterVertically) {
-                                                                    Box(Modifier.size(44.dp).clickable(enabled = playlistSelection.isNotEmpty()) { playSelectedTracks() }, contentAlignment = Alignment.Center) {
-                                                                        Box(Modifier.size(34.dp).clip(CircleShape)
-                                                                            .background(MaterialTheme.colorScheme.surfaceContainer)
-                                                                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
-                                                                            contentAlignment = Alignment.Center) {
-                                                                            WearOutlineIcon("play", MaterialTheme.colorScheme.primary, Modifier.size(19.dp))
-                                                                        }
-                                                                    }
-                                                                    Box(Modifier.size(44.dp).clickable(enabled = playlistSelection.isNotEmpty()) { createPlaylist() }, contentAlignment = Alignment.Center) {
-                                                                        Box(Modifier.size(34.dp).clip(CircleShape)
-                                                                            .background(MaterialTheme.colorScheme.surfaceContainer)
-                                                                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
-                                                                            contentAlignment = Alignment.Center) {
-                                                                            WearOutlineIcon("save", MaterialTheme.colorScheme.primary, Modifier.size(19.dp))
-                                                                        }
-                                                                    }
-                                                                    Box(Modifier.size(44.dp).clickable { navigateTo(WatchDestination.PlaylistEditor) }, contentAlignment = Alignment.Center) {
-                                                                        Box(Modifier.size(34.dp).clip(CircleShape)
-                                                                            .background(MaterialTheme.colorScheme.surfaceContainer)
-                                                                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
-                                                                            contentAlignment = Alignment.Center) {
-                                                                            WearOutlineIcon("arrow-left", MaterialTheme.colorScheme.primary, Modifier.size(19.dp))
-                                                                        }
-                                                                    }
-                                                                    Box(Modifier.size(44.dp).clickable {
-                                                                            clearPlaylistSelection()
-                                                                            playlistNameInput = ""
-                                                                            playlistShuffle = false
-                                                                            editingPlaylistId = null
-                                                                            playlistStatus = "Seleziona brani dalle due librerie."
-                                                                            navigateTo(playlistParentPage)
-                                                                        }, contentAlignment = Alignment.Center) {
-                                                                        Box(Modifier.size(34.dp).clip(CircleShape)
-                                                                            .background(MaterialTheme.colorScheme.surfaceContainer)
-                                                                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
-                                                                            contentAlignment = Alignment.Center) {
-                                                                            WearOutlineIcon("log-out", MaterialTheme.colorScheme.primary, Modifier.size(19.dp))
-                                                                        }
-                                                                    }
-                                                                }
-                                                            }
-                                                        }
+                                                    hasSelection = playlistSelection.isNotEmpty(),
+                                                    onPlay = { playSelectedTracks() },
+                                                    onSave = { createPlaylist() },
+                                                    onEdit = { navigateTo(WatchDestination.PlaylistEditor) },
+                                                    onCancel = {
+                                                        clearPlaylistSelection()
+                                                        playlistNameInput = ""
+                                                        playlistShuffle = false
+                                                        editingPlaylistId = null
+                                                        playlistStatus = "Seleziona brani dalle due librerie."
+                                                        navigateTo(playlistParentPage)
                                                     }
-                                                }
-                                                WatchDestination.DeleteTrack -> LazyColumn(
-                                                    state = wearListState,
-                                                    modifier = Modifier.fillMaxSize(),
+                                                )
+                                                WatchDestination.DeleteTrack -> DeleteTrackScreen(
+                                                    listState = wearListState,
                                                     contentPadding = scaffoldPadding,
-                                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                                    verticalArrangement = Arrangement.Center
-                                                ) {
-                                                    item {
-                                                        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp),
-                                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                                            verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                                                            Text("ELIMINA?", fontSize = 15.sp, fontWeight = FontWeight.Bold,
-                                                                color = MaterialTheme.colorScheme.error)
-                                                            Row(horizontalArrangement = Arrangement.spacedBy(28.dp),
-                                                                verticalAlignment = Alignment.CenterVertically) {
-                                                                Box(Modifier.size(40.dp).clip(CircleShape)
-                                                                    .background(MaterialTheme.colorScheme.surfaceContainer)
-                                                                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
-                                                                    .clickable { pendingDelete = null; selectedTrack = null; navigateTo(WatchDestination.WatchLibrary) },
-                                                                    contentAlignment = Alignment.Center) {
-                                                                    WearOutlineIcon("x", MaterialTheme.colorScheme.error, Modifier.size(21.dp))
-                                                                }
-                                                                Box(Modifier.size(40.dp).clip(CircleShape)
-                                                                    .background(MaterialTheme.colorScheme.surfaceContainer)
-                                                                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
-                                                                    .clickable { pendingDelete?.let { deleteTrack(it) }; navigateTo(WatchDestination.WatchLibrary) },
-                                                                    contentAlignment = Alignment.Center) {
-                                                                    WearOutlineIcon("check-circle", MaterialTheme.colorScheme.primary, Modifier.size(21.dp))
-                                                                }
-                                                            }
-                                                        }
+                                                    onCancel = {
+                                                        pendingDelete = null
+                                                        selectedTrack = null
+                                                        navigateTo(WatchDestination.WatchLibrary)
+                                                    },
+                                                    onConfirm = {
+                                                        pendingDelete?.let { deleteTrack(it) }
+                                                        navigateTo(WatchDestination.WatchLibrary)
                                                     }
-                                                }
+                                                )
                                                 else -> LazyColumn(
                                                     state = wearListState,
                                                     modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
