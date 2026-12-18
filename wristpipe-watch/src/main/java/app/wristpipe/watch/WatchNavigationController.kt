@@ -10,7 +10,10 @@ import androidx.navigation3.runtime.NavKey
  */
 internal object WatchNavigationController {
     fun navigateToPage(backStack: MutableList<NavKey>, page: Int) {
-        val destination = WatchDestination.forPage(page)
+        navigateToDestination(backStack, WatchDestination.forPage(page))
+    }
+
+    fun navigateToDestination(backStack: MutableList<NavKey>, destination: WatchDestination) {
         val existingIndex = backStack.indexOf(destination)
         if (existingIndex >= 0) {
             while (backStack.lastIndex > existingIndex) {
