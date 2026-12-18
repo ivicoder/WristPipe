@@ -190,7 +190,7 @@ private enum class LibraryPlaybackMode { NORMAL, SINGLE, LOOP }
 
 
 @Composable
-private fun WearPageTitle(title: String, subtitle: String? = null) {
+internal fun WearPageTitle(title: String, subtitle: String? = null) {
     Column(
         modifier = Modifier.fillMaxWidth().padding(top = 7.dp, bottom = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -1342,105 +1342,26 @@ class MainActivity : ComponentActivity() {
                                                     onOpenPlaylists = menuOnOpenPlaylists,
                                                     onOpenCache = menuOnOpenCache
                                                 )
-                                                WatchDestination.WatchLibrary -> LazyColumn(
-                                                    state = wearListState,
-                                                    modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
+                                                WatchDestination.WatchLibrary -> WatchLibraryScreen(
+                                                    tracks = tracks,
+                                                    listState = wearListState,
                                                     contentPadding = scaffoldPadding,
-                                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                                    verticalArrangement = Arrangement.spacedBy(3.dp)
-                                                ) {
-                                                    item {
-                                                        Column(
-                                                            Modifier.fillMaxWidth(),
-                                                            horizontalAlignment = Alignment.CenterHorizontally
-                                                        ) {
-                                                            WearPageTitle("MUSICA WATCH")
-                                                            Row(
-                                                                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp),
-                                                                horizontalArrangement = Arrangement.Center,
-                                                                verticalAlignment = Alignment.CenterVertically
-                                                            ) {
-                                                                WearOutlineIcon("watch", Color(0xFF72DFFF), Modifier.size(16.dp))
-                                                                Spacer(Modifier.size(6.dp))
-                                                                Text(
-                                                                    "${tracks.size} brani",
-                                                                    fontSize = 12.sp,
-                                                                    fontWeight = FontWeight.SemiBold,
-                                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                                )
-                                                            }
-                                                        }
+                                                    trackKey = { "watch-library-${it.name}" },
+                                                    trackName = { it.name },
+                                                    trackSizeLabel = { formatSize(it.size) },
+                                                    onRefresh = { refreshLibraryAsync() },
+                                                    onPlayAll = menuOnPlayAllWatch,
+                                                    onPlaySingle = { track ->
+                                                        libraryPlaybackMode = LibraryPlaybackMode.SINGLE
+                                                        playTrack(track)
+                                                        navigateTo(WatchDestination.PlayerAndMenu)
+                                                    },
+                                                    onPlayLoop = { track ->
+                                                        libraryPlaybackMode = LibraryPlaybackMode.LOOP
+                                                        playTrack(track)
+                                                        navigateTo(WatchDestination.PlayerAndMenu)
                                                     }
-                                                    item {
-                                                        Box(
-                                                            Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                                                            contentAlignment = Alignment.Center
-                                                        ) {
-                                                            Box(
-                                                                Modifier.size(44.dp).clickable(onClick = menuOnPlayAllWatch),
-                                                                contentAlignment = Alignment.Center
-                                                            ) {
-                                                                Box(
-                                                                    Modifier.size(34.dp).clip(CircleShape)
-                                                                        .background(Color(0x553B6E9D)),
-                                                                    contentAlignment = Alignment.Center
-                                                                ) {
-                                                                    WearOutlineIcon("play", Color(0xFF72DFFF), Modifier.size(18.dp))
-                                                                }
-                                                            }
-                                                        }
-                                                    }
-                                                    if (tracks.isEmpty()) {
-                                                        item {
-                                                            Card(onClick = { refreshLibraryAsync() }, modifier = Modifier.fillMaxWidth()) {
-                                                                Text(
-                                                                    "Nessun brano offline sul Watch. Tocca per aggiornare.",
-                                                                    modifier = Modifier.fillMaxWidth().padding(8.dp),
-                                                                    fontSize = 12.sp,
-                                                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                                                                )
-                                                            }
-                                                        }
-                                                    } else {
-                                                        items(tracks, key = { "watch-library-${it.name}" }) { track ->
-                                                            Card(
-                                                                onClick = {
-                                                                    libraryPlaybackMode = LibraryPlaybackMode.SINGLE
-                                                                    playTrack(track)
-                                                                    navigateTo(WatchDestination.PlayerAndMenu)
-                                                                },
-                                                                modifier = Modifier.fillMaxWidth()
-                                                            ) {
-                                                                Row(
-                                                                    Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 1.dp),
-                                                                    verticalAlignment = Alignment.CenterVertically
-                                                                ) {
-                                                                    WearOutlineIcon("music", Color(0xFF72DFFF), Modifier.size(16.dp))
-                                                                    Column(Modifier.weight(1f).padding(start = 7.dp)) {
-                                                                        Text(
-                                                                            track.name,
-                                                                            modifier = Modifier.fillMaxWidth().basicMarquee(iterations = 2),
-                                                                            fontSize = 12.sp,
-                                                                            maxLines = 1,
-                                                                            overflow = TextOverflow.Clip
-                                                                        )
-                                                                        Text(
-                                                                            formatSize(track.size),
-                                                                            fontSize = 10.sp,
-                                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                                        )
-                                                                    }
-                                                                    WearOutlineIcon("list-start", MaterialTheme.colorScheme.primary,
-                                                                        Modifier.size(18.dp).clickable {
-                                                                            libraryPlaybackMode = LibraryPlaybackMode.LOOP
-                                                                            playTrack(track)
-                                                                            navigateTo(WatchDestination.PlayerAndMenu)
-                                                                        })
-                                                                }
-                                                            }
-                                                        }
-                                                    }
-                                                }
+                                                )
                                                 WatchDestination.SavedPlaylists -> LazyColumn(
                                                     state = wearListState,
                                                     modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
