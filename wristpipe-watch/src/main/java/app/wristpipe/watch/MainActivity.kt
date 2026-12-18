@@ -1362,163 +1362,24 @@ class MainActivity : ComponentActivity() {
                                                         navigateTo(WatchDestination.PlayerAndMenu)
                                                     }
                                                 )
-                                                WatchDestination.SavedPlaylists -> LazyColumn(
-                                                    state = wearListState,
-                                                    modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
+                                                WatchDestination.SavedPlaylists -> SavedPlaylistsScreen(
+                                                    listState = wearListState,
                                                     contentPadding = scaffoldPadding,
-                                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                                    verticalArrangement = Arrangement.spacedBy(3.dp)
-                                                ) {
-                                                    item {
-                                                        Column(
-                                                            Modifier.fillMaxWidth(),
-                                                            horizontalAlignment = Alignment.CenterHorizontally
-                                                        ) {
-                                                            WearPageTitle("PLAYLIST", "${savedPlaylists.size} playlist")
-                                                            Box(
-                                                                Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                                                                contentAlignment = Alignment.Center
-                                                            ) {
-                                                                Box(
-                                                                    Modifier.size(44.dp).clickable(onClick = menuOnCreatePlaylist),
-                                                                    contentAlignment = Alignment.Center
-                                                                ) {
-                                                                    Box(
-                                                                        Modifier.size(34.dp).clip(CircleShape)
-                                                                            .background(Color(0x33317E65)),
-                                                                        contentAlignment = Alignment.Center
-                                                                    ) {
-                                                                        WearOutlineIcon("plus", Color(0xFF8EE6C2), Modifier.size(18.dp))
-                                                                    }
-                                                                }
-                                                            }
-                                                        }
+                                                    playlists = savedPlaylists,
+                                                    expandedPlaylistId = expandedPlaylistId,
+                                                    draggingTrackIndex = draggingPlaylistTrackIndex,
+                                                    onCreatePlaylist = menuOnCreatePlaylist,
+                                                    onToggleExpanded = { id ->
+                                                        expandedPlaylistId = if (expandedPlaylistId == id) null else id
+                                                    },
+                                                    onPlay = { playSavedPlaylist(it) },
+                                                    onEdit = { beginEditSavedPlaylist(it) },
+                                                    onDelete = { pendingPlaylistDeleteId = it },
+                                                    onDragIndexChange = { draggingPlaylistTrackIndex = it },
+                                                    onMoveTrack = { playlistId, from, to ->
+                                                        moveSavedPlaylistTrack(playlistId, from, to)
                                                     }
-                                                        if (savedPlaylists.isEmpty()) {
-                                                            item {
-                                                                
-                                                                Box(
-                                                                    modifier = Modifier
-                                                                        .fillMaxWidth()
-                                                                        
-                                                                ) {
-                                                                    Text(
-                                                                        "Non hai ancora creato playlist.",
-                                                                        fontSize = 12.sp,
-                                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                                                                    )
-                                                                }
-                                                            }
-                                                        } else {
-                                                            items(savedPlaylists, key = { "saved-playlist-" + it.optString("id") }) { playlist ->
-                                                                
-                                                                val playlistId = playlist.optString("id")
-                                                                val isExpanded = expandedPlaylistId == playlistId
-                                                                val playlistTracks = playlist.optJSONArray("tracks") ?: JSONArray()
-                                                                Box(
-                                                                    modifier = Modifier
-                                                                        .fillMaxWidth()
-                                                                        
-                                                                ) {
-                                                                    Card(modifier = Modifier.fillMaxWidth()) {
-                                                                        Column(Modifier.fillMaxWidth().padding(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                                                Column(
-                                                                                    modifier = Modifier.weight(1f).clickable {
-                                                                                        expandedPlaylistId = if (isExpanded) null else playlistId
-                                                                                    }
-                                                                                ) {
-                                                                                    Text(
-                                                                                        playlist.optString("name", "Playlist"),
-                                                                                        modifier = Modifier.fillMaxWidth().basicMarquee(iterations = 2),
-                                                                                        fontSize = 13.sp,
-                                                                                        fontWeight = FontWeight.Bold,
-                                                                                        maxLines = 1,
-                                                                                        overflow = TextOverflow.Clip
-                                                                                    )
-                                                                                    Text(
-                                                                                        "${playlistTracks.length()} brani",
-                                                                                        fontSize = 11.sp,
-                                                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                                                    )
-                                                                                }
-                                                                                Row(
-                                                                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                                                                    verticalAlignment = Alignment.CenterVertically
-                                                                                ) {
-                                                                                    Box(Modifier.size(23.dp).clickable { playSavedPlaylist(playlist) }, contentAlignment = Alignment.Center) {
-                                                                                        WearOutlineIcon("play", MaterialTheme.colorScheme.primary, Modifier.size(17.dp))
-                                                                                    }
-                                                                                    Box(Modifier.size(23.dp).clickable { beginEditSavedPlaylist(playlist) }, contentAlignment = Alignment.Center) {
-                                                                                        WearOutlineIcon("edit-3", MaterialTheme.colorScheme.primary, Modifier.size(17.dp))
-                                                                                    }
-                                                                                    Box(Modifier.size(23.dp).clickable { pendingPlaylistDeleteId = playlistId }, contentAlignment = Alignment.Center) {
-                                                                                        WearOutlineIcon("x", MaterialTheme.colorScheme.error, Modifier.size(17.dp))
-                                                                                    }
-                                                                                }
-                                                                            }
-                                                                            if (isExpanded) {
-                                                                                if (playlistTracks.length() == 0) {
-                                                                                    Text("Playlist vuota", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                                                } else {
-                                                                                    for (index in 0 until playlistTracks.length()) {
-                                                                                        val trackItem = playlistTracks.optJSONObject(index) ?: continue
-                                                                                        val source = trackItem.optString("source")
-                                                                                        val haptic = LocalHapticFeedback.current
-                                                                                        Row(
-                                                                                            Modifier.fillMaxWidth().padding(horizontal = 3.dp, vertical = 1.dp)
-                                                                                                 .pointerInput(playlistId, index) {
-                                                                                                     var accumulated = 0f
-                                                                                                     var currentIndex = index
-                                                                                                     detectDragGesturesAfterLongPress(
-                                                                                                         onDragStart = {
-                                                                                                             draggingPlaylistTrackIndex = currentIndex
-                                                                                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                                                                         },
-                                                                                                         onDragEnd = { draggingPlaylistTrackIndex = null },
-                                                                                                         onDragCancel = { draggingPlaylistTrackIndex = null }
-                                                                                                     ) { change, dragAmount ->
-                                                                                                         accumulated += dragAmount.y
-                                                                                                         if (abs(accumulated) >= 30.dp.toPx()) {
-                                                                                                             val step = if (accumulated > 0f) 1 else -1
-                                                                                                             val nextIndex = currentIndex + step
-                                                                                                             if (moveSavedPlaylistTrack(playlistId, currentIndex, nextIndex)) {
-                                                                                                                 currentIndex = nextIndex
-                                                                                                                 draggingPlaylistTrackIndex = currentIndex
-                                                                                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                                                                             }
-                                                                                                             accumulated = 0f
-                                                                                                         }
-                                                                                                         change.consume()
-                                                                                                     }
-                                                                                                 }
-                                                                                                 .graphicsLayer {
-                                                                                                     val active = draggingPlaylistTrackIndex == index
-                                                                                                     scaleX = if (active) 1.075f else 1f
-                                                                                                     scaleY = if (active) 1.075f else 1f
-                                                                                                     rotationZ = if (active) 2.4f else 0f
-                                                                                                 },
-                                                                                            verticalAlignment = Alignment.CenterVertically
-                                                                                        ) {
-                                                                                            WearOutlineIcon(if (source == "watch") "watch" else "smartphone", MaterialTheme.colorScheme.primary, Modifier.size(14.dp))
-                                                                                            Text(
-                                                                                                trackItem.optString("name", "Brano"),
-                                                                                                modifier = Modifier.weight(1f).padding(start = 7.dp).basicMarquee(iterations = 2),
-                                                                                                fontSize = 11.sp,
-                                                                                                maxLines = 1,
-                                                                                                overflow = TextOverflow.Clip
-                                                                                            )
-                                                                                        }
-                                                                                    }
-                                                                                }
-                                                                            }
-                                                                        }
-                                                                    }
-                                                                }
-                                                            }
-                                                        }
-                                                }
+                                                )
                                                 WatchDestination.WatchTrackPicker -> TrackPickerScreen(
                                                     listState = wearListState,
                                                     contentPadding = scaffoldPadding,
