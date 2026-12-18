@@ -46,7 +46,7 @@ internal class WatchIncomingTransferRepository(context: Context) {
             .put("accepted", accepted)
             .toString()
             .toByteArray(Charsets.UTF_8)
-        return Wearable.getMessageClient(appContext).sendMessage(
+        Wearable.getMessageClient(appContext).sendMessage(
             incoming.sourceNodeId,
             ACCEPT_PATH,
             response
