@@ -1427,20 +1427,10 @@ class MainActivity : ComponentActivity() {
 
                     DisposableEffect(watchBackStack) {
                         navigationDispatcher = { requestedPage ->
-                            val target = WatchDestination.forPage(requestedPage)
-                            val existingIndex = watchBackStack.indexOf(target)
-                            if (existingIndex >= 0) {
-                                while (watchBackStack.lastIndex > existingIndex) {
-                                    watchBackStack.removeAt(watchBackStack.lastIndex)
-                                }
-                            } else {
-                                watchBackStack.add(target)
-                            }
+                            WatchNavigationController.navigateToPage(watchBackStack, requestedPage)
                         }
                         backNavigationDispatcher = {
-                            if (watchBackStack.size > 1) {
-                                watchBackStack.removeAt(watchBackStack.lastIndex)
-                            }
+                            WatchNavigationController.navigateBack(watchBackStack)
                         }
                         onDispose {
                             navigationDispatcher = null
@@ -1449,7 +1439,7 @@ class MainActivity : ComponentActivity() {
                     }
 
                     LaunchedEffect(watchBackStack.lastOrNull()) {
-                        val page = (watchBackStack.lastOrNull() as? WatchDestination)?.page ?: 1
+                        val page = WatchNavigationController.currentDestination(watchBackStack).page
                         if (currentPage != page) {
                             currentPage = page
                             WristPipeDiagnosticLog.append(
