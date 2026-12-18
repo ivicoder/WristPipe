@@ -26,6 +26,22 @@ internal class WearListStates(
     val playlistActions: LazyListState,
     val deleteTrack: LazyListState
 ) {
+    fun forDestination(destination: WatchDestination): LazyListState = when (destination) {
+        WatchDestination.PlayerAndMenu -> player
+        WatchDestination.HomeMenu -> homeMenu
+        WatchDestination.WatchLibrary -> watchLibrary
+        WatchDestination.PhoneLibrary -> phoneLibrary
+        WatchDestination.WatchTrackPicker -> watchTrackPicker
+        WatchDestination.PhoneTrackPicker -> phoneTrackPicker
+        WatchDestination.DownloadBuffer -> downloadBuffer
+        WatchDestination.PlaylistEditor -> playlistEditor
+        WatchDestination.Cache -> cacheDetail
+        WatchDestination.SavedPlaylists -> savedPlaylists
+        WatchDestination.PlaylistActions -> playlistActions
+        WatchDestination.DeleteTrack -> deleteTrack
+        is WatchDestination.OtherPage -> forPage(destination.page)
+    }
+
     fun forPage(page: Int): LazyListState = when (page) {
         0 -> homeMenu
         1 -> player
