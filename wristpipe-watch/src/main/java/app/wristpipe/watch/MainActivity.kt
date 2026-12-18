@@ -126,9 +126,6 @@ private const val REMOTE_PLAY_READY = "/wristpipe/remote/play/ready"
 private const val REMOTE_PLAY_FAILED = "/wristpipe/remote/play/failed"
 private const val REMOTE_CHANNEL_PREFIX = "/wristpipe/remote/play/data/"
 private const val PLAYLIST_SYNC_PATH = "/wristpipe/playlist/sync"
-private const val PLAYLIST_PREFS = "wristpipe_playlists"
-private const val PLAYLIST_KEY = "items"
-private const val PLAYLIST_DELETED_KEY = "deleted_ids"
 private const val BUFFER_SIZE = 512 * 1024
 private const val PROGRESS_UPDATE_BYTES = 1024L * 1024L
 private const val PROGRESS_UPDATE_MS = 400L
@@ -174,6 +171,7 @@ class MainActivity : ComponentActivity() {
     private var playlistStatus by mutableStateOf("Seleziona brani dalle due librerie.")
     private var playlistShuffle by mutableStateOf(false)
     private var shuffleEnabled by mutableStateOf(false)
+    private val playlistRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { WatchPlaylistRepository(applicationContext) }
     private var savedPlaylists by mutableStateOf<List<JSONObject>>(emptyList())
     private var activePlaylistQueue by mutableStateOf<List<PlaylistItem>>(emptyList())
     private var activePlaylistIndex by mutableStateOf(-1)
@@ -297,14 +295,7 @@ class MainActivity : ComponentActivity() {
                 it.absolutePath to readTemporaryCacheDisplayName(it)
             }
 
-            val loadedPlaylists = try {
-                val raw = getSharedPreferences(PLAYLIST_PREFS, MODE_PRIVATE)
-                    .getString(PLAYLIST_KEY, "[]") ?: "[]"
-                val array = JSONArray(raw)
-                (0 until array.length()).mapNotNull { array.optJSONObject(it) }
-            } catch (_: Exception) {
-                emptyList()
-            }
+            val loadedPlaylists = playlistRepository.load().playlists
 
             // La snapshot Phone viene letta in background. Una risposta live già
             // arrivata dal telefono ha sempre la precedenza sulla cache locale.
@@ -1693,50 +1684,23 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun refreshSavedPlaylists() {
-        savedPlaylists = try {
-            val raw = getSharedPreferences(PLAYLIST_PREFS, MODE_PRIVATE).getString(PLAYLIST_KEY, "[]") ?: "[]"
-            val array = JSONArray(raw)
-            (0 until array.length()).mapNotNull { array.optJSONObject(it) }
-        } catch (_: Exception) { emptyList() }
+        savedPlaylists = playlistRepository.load().playlists
     }
 
     private fun sendWatchPlaylists(nodeId: String) {
-        val raw = getSharedPreferences(PLAYLIST_PREFS, MODE_PRIVATE).getString(PLAYLIST_KEY, "[]") ?: "[]"
-        val deleted = JSONArray(getSharedPreferences(PLAYLIST_PREFS, MODE_PRIVATE).getString(PLAYLIST_DELETED_KEY, "[]") ?: "[]")
-        val payload = JSONObject().put("version", 2).put("playlists", JSONArray(raw)).put("deletedIds", deleted)
-            .toString().toByteArray(Charsets.UTF_8)
-        Wearable.getMessageClient(this).sendMessage(nodeId, PLAYLIST_SYNC_PATH, payload)
+        Wearable.getMessageClient(this).sendMessage(nodeId, PLAYLIST_SYNC_PATH, playlistRepository.payload())
     }
-
-    private fun playlistRevision(item: JSONObject): Long =
-        item.optLong("updatedAt", item.optLong("createdAt", 0L))
 
     private fun receivePlaylistSync(data: ByteArray) {
         try {
             val root = JSONObject(String(data, Charsets.UTF_8))
             val incoming = root.optJSONArray("playlists") ?: JSONArray()
-            val prefs = getSharedPreferences(PLAYLIST_PREFS, MODE_PRIVATE)
-            val incomingDeleted = root.optJSONArray("deletedIds") ?: JSONArray()
-            val deleted = LinkedHashSet<String>()
-            val storedDeleted = JSONArray(prefs.getString(PLAYLIST_DELETED_KEY, "[]") ?: "[]")
-            for (i in 0 until storedDeleted.length()) storedDeleted.optString(i).takeIf { it.isNotBlank() }?.let { deleted.add(it) }
-            for (i in 0 until incomingDeleted.length()) incomingDeleted.optString(i).takeIf { it.isNotBlank() }?.let { deleted.add(it) }
-            val existing = JSONArray(prefs.getString(PLAYLIST_KEY, "[]") ?: "[]")
-            val merged = LinkedHashMap<String, JSONObject>()
-            for (i in 0 until existing.length()) existing.optJSONObject(i)?.let { if (it.optString("id") !in deleted) merged[it.optString("id")] = it }
-            for (i in 0 until incoming.length()) incoming.optJSONObject(i)?.let { item ->
-                val id = item.optString("id")
-                if (id.isNotBlank() && id !in deleted) {
-                    val previous = merged[id]
-                    if (previous == null || playlistRevision(item) > playlistRevision(previous)) merged[id] = item
-                }
-            }
-            val combined = JSONArray()
-            merged.values.forEach { combined.put(it) }
-            prefs.edit().putString(PLAYLIST_KEY, combined.toString()).putString(PLAYLIST_DELETED_KEY, JSONArray(deleted).toString()).apply()
+            val snapshot = playlistRepository.merge(
+                incoming,
+                root.optJSONArray("deletedIds") ?: JSONArray()
+            )
             refreshSavedPlaylists()
-            val reply = JSONObject().put("version", 2).put("playlists", combined).put("deletedIds", JSONArray(deleted))
-                .toString().toByteArray(Charsets.UTF_8)
+            val reply = playlistRepository.payload(snapshot)
             Wearable.getNodeClient(this).connectedNodes.addOnSuccessListener { nodes ->
                 nodes.firstOrNull()?.let { Wearable.getMessageClient(this).sendMessage(it.id, PLAYLIST_SYNC_PATH, reply) }
             }
@@ -1749,21 +1713,9 @@ class MainActivity : ComponentActivity() {
     private fun deleteSavedPlaylist(playlist: JSONObject) {
         try {
             val targetId = playlist.optString("id")
-            val prefs = getSharedPreferences(PLAYLIST_PREFS, MODE_PRIVATE)
-            val stored = JSONArray(prefs.getString(PLAYLIST_KEY, "[]") ?: "[]")
-            val remaining = JSONArray()
-            for (i in 0 until stored.length()) {
-                val item = stored.optJSONObject(i) ?: continue
-                if (item.optString("id") != targetId) remaining.put(item)
-            }
-            val deleted = JSONArray(prefs.getString(PLAYLIST_DELETED_KEY, "[]") ?: "[]")
-            val ids = LinkedHashSet<String>()
-            for (i in 0 until deleted.length()) deleted.optString(i).takeIf { it.isNotBlank() }?.let { ids.add(it) }
-            ids.add(targetId)
-            prefs.edit().putString(PLAYLIST_KEY, remaining.toString()).putString(PLAYLIST_DELETED_KEY, JSONArray(ids).toString()).apply()
+            val snapshot = playlistRepository.delete(targetId)
             refreshSavedPlaylists()
-            val payload = JSONObject().put("version", 2).put("playlists", remaining).put("deletedIds", JSONArray(ids))
-                .toString().toByteArray(Charsets.UTF_8)
+            val payload = playlistRepository.payload(snapshot)
             Wearable.getNodeClient(this).connectedNodes.addOnSuccessListener { nodes ->
                 nodes.forEach { node -> Wearable.getMessageClient(this).sendMessage(node.id, PLAYLIST_SYNC_PATH, payload) }
             }
@@ -1875,32 +1827,9 @@ class MainActivity : ComponentActivity() {
 
     private fun moveSavedPlaylistTrack(playlistId: String, from: Int, to: Int): Boolean {
         try {
-            val prefs = getSharedPreferences(PLAYLIST_PREFS, MODE_PRIVATE)
-            val stored = JSONArray(prefs.getString(PLAYLIST_KEY, "[]") ?: "[]")
-            val result = JSONArray()
-            var changed = false
-            for (i in 0 until stored.length()) {
-                val playlist = stored.optJSONObject(i) ?: continue
-                if (playlist.optString("id") != playlistId) { result.put(playlist); continue }
-                val source = playlist.optJSONArray("tracks") ?: JSONArray()
-                if (from in 0 until source.length() && to in 0 until source.length() && from != to) {
-                    val ordered = (0 until source.length()).mapNotNull { source.optJSONObject(it) }.toMutableList()
-                    val moved = ordered.removeAt(from)
-                    ordered.add(to, moved)
-                    val reordered = JSONArray()
-                    ordered.forEach { reordered.put(it) }
-                    playlist.put("tracks", reordered)
-                    playlist.put("updatedAt", System.currentTimeMillis())
-                    changed = true
-                }
-                result.put(playlist)
-            }
-            if (!changed) return false
-            prefs.edit().putString(PLAYLIST_KEY, result.toString()).apply()
+            val snapshot = playlistRepository.moveTrack(playlistId, from, to) ?: return false
             refreshSavedPlaylists()
-            val payload = JSONObject().put("version", 2).put("playlists", result)
-                .put("deletedIds", JSONArray(prefs.getString(PLAYLIST_DELETED_KEY, "[]") ?: "[]"))
-                .toString().toByteArray(Charsets.UTF_8)
+            val payload = playlistRepository.payload(snapshot)
             Wearable.getNodeClient(this).connectedNodes.addOnSuccessListener { nodes ->
                 nodes.forEach { node -> Wearable.getMessageClient(this).sendMessage(node.id, PLAYLIST_SYNC_PATH, payload) }
             }
@@ -1963,30 +1892,18 @@ class MainActivity : ComponentActivity() {
             return
         }
         try {
-            val prefs = getSharedPreferences(PLAYLIST_PREFS, MODE_PRIVATE)
-            val existing = JSONArray(prefs.getString(PLAYLIST_KEY, "[]") ?: "[]")
+            val existing = playlistRepository.load().playlists
             val entries = JSONArray()
             selected.forEach { item ->
                 entries.put(JSONObject().put("source", item.source).put("id", item.id).put("name", item.name).put("size", item.size))
             }
-            val playlistName = playlistNameInput.trim().ifBlank { "Playlist " + (existing.length() + 1) }
+            val playlistName = playlistNameInput.trim().ifBlank { "Playlist " + (existing.size + 1) }
             val targetId = editingPlaylistId ?: java.util.UUID.randomUUID().toString()
             val updated = JSONObject().put("id", targetId).put("name", playlistName)
                 .put("createdAt", System.currentTimeMillis()).put("updatedAt", System.currentTimeMillis())
                 .put("mode", if (playlistShuffle) "shuffle" else "linear").put("tracks", entries)
-            val result = JSONArray()
-            var replaced = false
-            for (i in 0 until existing.length()) {
-                val item = existing.optJSONObject(i) ?: continue
-                if (item.optString("id") == targetId) { result.put(updated); replaced = true } else result.put(item)
-            }
-            if (!replaced) result.put(updated)
-            val oldDeleted = JSONArray(prefs.getString(PLAYLIST_DELETED_KEY, "[]") ?: "[]")
-            val deletedIds = LinkedHashSet<String>()
-            for (i in 0 until oldDeleted.length()) oldDeleted.optString(i).takeIf { it.isNotBlank() && it != targetId }?.let { deletedIds.add(it) }
-            val deletedArray = JSONArray(deletedIds)
-            val payload = JSONObject().put("version", 2).put("playlists", result).put("deletedIds", deletedArray)
-            prefs.edit().putString(PLAYLIST_KEY, result.toString()).putString(PLAYLIST_DELETED_KEY, deletedArray.toString()).apply()
+            val snapshot = playlistRepository.upsert(updated)
+            val payload = playlistRepository.payload(snapshot)
             refreshSavedPlaylists()
             clearPlaylistSelection()
             playlistNameInput = ""
