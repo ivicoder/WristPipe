@@ -279,16 +279,13 @@ class MainActivity : ComponentActivity() {
                 ?: emptyList()
 
             val now = System.currentTimeMillis()
-            val cacheEntries = temporaryCacheRepository.entries()
-            cacheEntries.forEach { (file, completedAt) ->
-                val isProtected = file.absolutePath == protectedCachePath && protectActivePlayback
-                if (!isProtected && now - completedAt > TEMP_CACHE_TTL_MS) {
-                    try { file.delete() } catch (_: Exception) { }
-                    try { temporaryCacheRepository.metadataFile(file).delete() } catch (_: Exception) { }
-                    try { temporaryCacheRepository.completionFile(file).delete() } catch (_: Exception) { }
-                }
-            }
-            val remainingCacheEntries = cacheEntries.filter { it.first.exists() }
+            temporaryCacheRepository.deleteExpired(
+                protectedPath = protectedCachePath,
+                protectActivePlayback = protectActivePlayback,
+                now = now,
+                ttlMs = TEMP_CACHE_TTL_MS
+            )
+            val remainingCacheEntries = temporaryCacheRepository.entries()
             val remainingCacheFiles = remainingCacheEntries.map { it.first }
             val loadedCacheSize = remainingCacheFiles.sumOf { it.length() }
             val loadedCacheCompletionTimes = remainingCacheEntries.associate { it.first.absolutePath to it.second }
@@ -1524,18 +1521,8 @@ class MainActivity : ComponentActivity() {
         backgroundExecutor.execute {
             try {
                 require(source.exists()) { "Il file temporaneo non è più disponibile." }
-                val library = File(filesDir, "music").apply { mkdirs() }
-                val safeName = File(trackName).name.replace(Regex("[^A-Za-z0-9._ -]"), "_")
-                    .ifBlank { "audio.mp3" }
-                var destination = File(library, safeName)
-                if (destination.exists()) {
-                    destination = File(library, System.currentTimeMillis().toString() + "_" + safeName)
-                }
-                source.copyTo(destination, overwrite = false)
-                // Once saved offline, remove its temporary cache copy and metadata.
-                try { source.delete() } catch (_: Exception) { }
-                try { temporaryCacheRepository.metadataFile(source).delete() } catch (_: Exception) { }
-                try { temporaryCacheRepository.completionFile(source).delete() } catch (_: Exception) { }
+                val library = File(filesDir, "music")
+                val destination = temporaryCacheRepository.copyToLibrary(source, trackName, library)
                 runOnUiThread {
                     if (remoteTempFile == source) remoteTempFile = null
                     refreshLibraryAsync()
@@ -1562,9 +1549,7 @@ class MainActivity : ComponentActivity() {
         status = "Eliminazione file temporaneo…"
         try {
             backgroundExecutor.execute {
-                val deleted = try { file.delete() } catch (_: Exception) { false }
-                try { temporaryCacheRepository.metadataFile(file).delete() } catch (_: Exception) { }
-                try { temporaryCacheRepository.completionFile(file).delete() } catch (_: Exception) { }
+                val deleted = temporaryCacheRepository.delete(file)
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     refreshTemporaryCacheInfo()
@@ -1619,12 +1604,7 @@ class MainActivity : ComponentActivity() {
             remoteReceivedBytes = 0L
             remoteProgressBytes = 0L
         }
-        val deleted = files.count { file ->
-            val removed = try { file.delete() } catch (_: Exception) { false }
-            try { temporaryCacheRepository.metadataFile(file).delete() } catch (_: Exception) { }
-            try { temporaryCacheRepository.completionFile(file).delete() } catch (_: Exception) { }
-            removed
-        }
+        val deleted = files.count { file -> temporaryCacheRepository.delete(file) }
         refreshTemporaryCacheInfo()
         status = if (deleted == files.size) {
             "Cache svuotata: ${formatSize(bytes)} liberati."
