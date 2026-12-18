@@ -80,7 +80,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.input.rotary.onRotaryScrollEvent
@@ -106,7 +105,6 @@ import androidx.wear.compose.material3.ColorScheme
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Slider
 import androidx.wear.compose.material3.Text
-import androidx.wear.compose.foundation.requestFocusOnHierarchyActive
 import androidx.wear.compose.foundation.pager.HorizontalPager
 import androidx.wear.compose.foundation.pager.rememberPagerState
 import androidx.wear.compose.foundation.hierarchicalFocusGroup
@@ -3783,7 +3781,6 @@ class MainActivity : ComponentActivity() {
                 ) { scaffoldPadding ->
                     Box(
                         Modifier.fillMaxSize()
-                            .hierarchicalFocusGroup(active = pagerState.currentPage == 1)
                             .requestFocusOnHierarchyActive()
                             .rotaryScrollable(
                                 behavior = menuRotaryBehavior,
