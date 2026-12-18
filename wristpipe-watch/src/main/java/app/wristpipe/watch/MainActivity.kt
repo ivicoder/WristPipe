@@ -2697,6 +2697,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         // I dati locali vengono caricati da onResume tramite backgroundExecutor.
+        scheduleTouchViewDiagnostics()
     }
 
     override fun onNewIntent(intent: android.content.Intent) {
@@ -2706,7 +2707,6 @@ class MainActivity : ComponentActivity() {
             WristPipeDiagnosticLog.append(this, "ONGOING_ACTIVITY_TAPPED", "playing=$isPlaying pageBefore=$currentPage")
             navigateTo(1)
         }
-        scheduleTouchViewDiagnostics()
     }
 
     override fun onResume() {
