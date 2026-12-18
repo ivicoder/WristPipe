@@ -25,6 +25,7 @@ internal class WatchIncomingTransferRepository(context: Context) {
         val mime = json.optString("mime")
         val extension = File(name).extension.lowercase()
 
+        require(json.optInt("version", -1) == 1) { "Versione protocollo non supportata." }
         require(sourceNodeId.isNotBlank()) { "Nodo mittente non valido." }
         require(runCatching { UUID.fromString(id).toString() == id.lowercase() }.getOrDefault(false)) {
             "Identificativo trasferimento non valido."
