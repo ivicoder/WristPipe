@@ -1406,6 +1406,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     ) {
+                        val watchBackStack = rememberNavBackStack(WatchDestination.PlayerAndMenu as NavKey)
                         Box(
                             Modifier.fillMaxSize()
                                 .onFocusChanged {
@@ -1414,15 +1415,14 @@ class MainActivity : ComponentActivity() {
                                 .hierarchicalFocusGroup(active = watchBackStack.lastOrNull() == WatchDestination.PlayerAndMenu)
                         ) {
                             PlayerPagerScreen(
-                            isActive = watchBackStack.lastOrNull() == WatchDestination.PlayerAndMenu,
-                            menuListState = wearListStates[0],
-                            onOpenWatchLibrary = menuOnOpenWatchLibrary,
-                            onOpenPhoneLibrary = menuOnOpenPhoneLibrary,
-                            onOpenPlaylists = menuOnOpenPlaylists,
+                                isActive = watchBackStack.lastOrNull() == WatchDestination.PlayerAndMenu,
+                                menuListState = wearListStates[0],
+                                onOpenWatchLibrary = menuOnOpenWatchLibrary,
+                                onOpenPhoneLibrary = menuOnOpenPhoneLibrary,
+                                onOpenPlaylists = menuOnOpenPlaylists,
                                 onOpenCache = menuOnOpenCache
                             )
                         }
-                        val watchBackStack = rememberNavBackStack(WatchDestination.PlayerAndMenu as NavKey)
                     val swipeDismissableStrategy = rememberSwipeDismissableSceneStrategy<NavKey>()
 
                     DisposableEffect(watchBackStack) {
