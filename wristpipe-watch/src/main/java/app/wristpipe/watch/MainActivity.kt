@@ -247,8 +247,6 @@ class MainActivity : ComponentActivity() {
         }
     }
     private var screenStateReceiverRegistered = false
-    private var focusHeld = false
-    private var audioFocusRequested = false
     private var resumeAfterFocusGain = false
     private var ducked = false
     private val executor = Executors.newSingleThreadExecutor()
@@ -2863,7 +2861,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         ensurePlaybackServiceRunning()
-        if (focusHeld) {
+        if (audioFocusController.isHeld) {
             try {
                 mediaPlayerSession.start(player)
                 isPlaying = true
@@ -2886,7 +2884,7 @@ class MainActivity : ComponentActivity() {
     private fun handleAudioFocusChange(change: Int) {
         when (change) {
             AudioManager.AUDIOFOCUS_GAIN -> {
-                focusHeld = true
+                audioFocusController.updateFocusState(true)
                 if (ducked) {
                     mediaPlayer?.setVolume(1f, 1f)
                     ducked = false
@@ -2900,7 +2898,7 @@ class MainActivity : ComponentActivity() {
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
                 resumeAfterFocusGain = isPlaying || (mediaPlayer != null && !playerPrepared)
-                focusHeld = false
+                audioFocusController.updateFocusState(false)
                 try {
                     if (isPlaying) mediaPlayer?.let { active ->
                         mediaPlayerSession.pause(active)
@@ -2913,7 +2911,7 @@ class MainActivity : ComponentActivity() {
             }
             AudioManager.AUDIOFOCUS_LOSS -> {
                 resumeAfterFocusGain = false
-                focusHeld = false
+                audioFocusController.updateFocusState(false)
                 try {
                     mediaPlayer?.let { active ->
                         mediaPlayerSession.pause(active)
@@ -2928,9 +2926,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun requestAudioFocus(): Boolean {
-        focusHeld = audioFocusController.request()
-        audioFocusRequested = focusHeld
-        return focusHeld
+        return audioFocusController.request()
     }
 
     // Aggiorna la libreria fuori dal thread UI, così il cambio scheda resta immediato.
@@ -3180,12 +3176,10 @@ class MainActivity : ComponentActivity() {
         try { progressiveAudioSource?.close() } catch (_: Exception) { }
         progressiveAudioSource = null
         resetBufferingState()
-        if (audioFocusRequested) {
+        if (audioFocusController.isRequested) {
             audioFocusController.abandon()
         }
         stopPlaybackService()
-        audioFocusRequested = false
-        focusHeld = false
         resumeAfterFocusGain = false
         ducked = false
         playingName = null

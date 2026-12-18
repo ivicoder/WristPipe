@@ -18,17 +18,37 @@ internal class WatchAudioFocusController(
         .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
         .build()
 
+    var isHeld: Boolean = false
+        private set
+
+    var isRequested: Boolean = false
+        private set
+
     private val focusRequest: AudioFocusRequest by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
             .setAudioAttributes(audioAttributes)
-            .setOnAudioFocusChangeListener(onFocusChanged)
+            .setOnAudioFocusChangeListener { change ->
+                isHeld = change == AudioManager.AUDIOFOCUS_GAIN
+                onFocusChanged(change)
+            }
             .build()
     }
 
-    fun request(): Boolean =
-        audioManager.requestAudioFocus(focusRequest) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+    fun request(): Boolean {
+        val granted = audioManager.requestAudioFocus(focusRequest) ==
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        isHeld = granted
+        isRequested = granted
+        return granted
+    }
+
+    fun updateFocusState(held: Boolean) {
+        isHeld = held
+    }
 
     fun abandon() {
-        runCatching { audioManager.abandonAudioFocusRequest(focusRequest) }
+        if (isRequested) runCatching { audioManager.abandonAudioFocusRequest(focusRequest) }
+        isRequested = false
+        isHeld = false
     }
 }
