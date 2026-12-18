@@ -247,7 +247,7 @@ class MainActivity : ComponentActivity() {
         }
     }
     private var screenStateReceiverRegistered = false
-    private val playbackFocusCoordinator by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+    private val playbackFocusCoordinator: WatchPlaybackFocusCoordinator by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         WatchPlaybackFocusCoordinator(
             isPlaying = { isPlaying },
             hasPlayer = { mediaPlayer != null },
@@ -265,7 +265,7 @@ class MainActivity : ComponentActivity() {
             setStatus = { status = it }
         )
     }
-    private val playbackController by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+    private val playbackController: WatchPlaybackController by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         WatchPlaybackController(
             session = mediaPlayerSession,
             audioFocusController = audioFocusController,
@@ -295,7 +295,7 @@ class MainActivity : ComponentActivity() {
     // né la coda usata per i trasferimenti audio Wearable.
     private val backgroundExecutor = Executors.newSingleThreadExecutor()
     private var metadataLoadSequence = 0L
-    private val mediaPlayerSession by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+    private val mediaPlayerSession: WatchPlaybackSession by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         WatchPlaybackSession(mediaPlayerFactory)
     }
     private val mediaPlayer: MediaPlayer?
@@ -603,11 +603,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private val audioFocusController by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+    private val audioFocusController: WatchAudioFocusController by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         WatchAudioFocusController(this, ::handleAudioFocusChange)
     }
 
-    private val mediaPlayerFactory by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+    private val mediaPlayerFactory: WatchMediaPlayerFactory by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         WatchMediaPlayerFactory(applicationContext, audioFocusController.audioAttributes)
     }
 
