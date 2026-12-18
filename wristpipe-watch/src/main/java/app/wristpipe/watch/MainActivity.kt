@@ -1266,7 +1266,7 @@ class MainActivity : ComponentActivity() {
                         // Le side effect della schermata devono essere attivi solo quando
                         // la destinazione è quella in cima al back stack.
                         val isActiveDestination = watchBackStack.lastOrNull() == destination
-                        val wearListState = wearListStates.forPage(currentPage)
+                        val wearListState = wearListStates.forDestination(destination)
                         val listRotaryBehavior = RotaryScrollableDefaults.behavior(
                             scrollableState = wearListState
                         )
