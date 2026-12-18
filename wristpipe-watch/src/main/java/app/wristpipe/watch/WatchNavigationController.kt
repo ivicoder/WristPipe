@@ -9,10 +9,6 @@ import androidx.navigation3.runtime.NavKey
  * accepted only at the compatibility boundary used by existing UI callbacks.
  */
 internal object WatchNavigationController {
-    fun navigateToPage(backStack: MutableList<NavKey>, page: Int) {
-        navigateToDestination(backStack, WatchDestination.forPage(page))
-    }
-
     fun navigateToDestination(backStack: MutableList<NavKey>, destination: WatchDestination) {
         val existingIndex = backStack.indexOf(destination)
         if (existingIndex >= 0) {
