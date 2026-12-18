@@ -1412,10 +1412,10 @@ class MainActivity : ComponentActivity() {
                                 .onFocusChanged {
                                     traceFocusChange("PLAYER_GROUP", it.isFocused, it.hasFocus, it.isCaptured)
                                 }
-                                .hierarchicalFocusGroup(active = currentPage == 1)
+                                .hierarchicalFocusGroup(active = watchBackStack.lastOrNull() == WatchDestination.PlayerAndMenu)
                         ) {
                             PlayerPagerScreen(
-                            isActive = currentPage == 1,
+                            isActive = watchBackStack.lastOrNull() == WatchDestination.PlayerAndMenu,
                             menuListState = wearListStates[0],
                             onOpenWatchLibrary = menuOnOpenWatchLibrary,
                             onOpenPhoneLibrary = menuOnOpenPhoneLibrary,
@@ -1465,7 +1465,7 @@ class MainActivity : ComponentActivity() {
                         val currentPage = destination.page
                         // Le side effect della schermata devono essere attivi solo quando
                         // la destinazione è quella in cima al back stack.
-                        val isActiveDestination = this@MainActivity.currentPage == currentPage
+                        val isActiveDestination = watchBackStack.lastOrNull() == destination
                         val wearListState = wearListStates[currentPage.coerceIn(wearListStates.indices)]
                         val listRotaryBehavior = RotaryScrollableDefaults.behavior(
                             scrollableState = wearListState
