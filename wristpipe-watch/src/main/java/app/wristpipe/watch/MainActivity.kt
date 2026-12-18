@@ -99,8 +99,6 @@ import com.google.android.gms.wearable.Wearable
 import org.json.JSONObject
 import org.json.JSONArray
 import java.io.File
-import java.io.FileInputStream
-import java.io.FileOutputStream
 import java.io.BufferedInputStream
 import java.security.MessageDigest
 import java.util.concurrent.Executors
@@ -116,7 +114,6 @@ private const val BATTERY_RESPONSE_PATH = "/wristpipe/status/battery/response"
 private const val PHONE_BATTERY_RESPONSE_TIMEOUT_MS = 6_000L
 private const val PHONE_BATTERY_REFRESH_MIN_INTERVAL_MS = 5_000L
 private const val OFFER_PATH = "/wristpipe/transfer/offer"
-private const val ACCEPT_PATH = "/wristpipe/transfer/accept"
 private const val CHANNEL_PREFIX = "/wristpipe/transfer/data/"
 private const val REMOTE_LIBRARY_REQUEST = "/wristpipe/remote/library/request"
 private const val REMOTE_LIBRARY_RESPONSE = "/wristpipe/remote/library/response"
@@ -172,6 +169,7 @@ class MainActivity : ComponentActivity() {
     private var shuffleEnabled by mutableStateOf(false)
     private val playlistRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { WatchPlaylistRepository(applicationContext) }
     private val temporaryCacheRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { WatchTemporaryCacheRepository(applicationContext) }
+    private val incomingTransferRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { WatchIncomingTransferRepository(applicationContext) }
     private var savedPlaylists by mutableStateOf<List<JSONObject>>(emptyList())
     private var activePlaylistQueue by mutableStateOf<List<PlaylistItem>>(emptyList())
     private var activePlaylistIndex by mutableStateOf(-1)
@@ -1483,15 +1481,6 @@ class MainActivity : ComponentActivity() {
     }
 
 
-
-
-
-
-
-
-
-
-
     private fun formatCacheRemaining(file: File, now: Long = System.currentTimeMillis()): String {
         val completedAt = temporaryCacheCompletionTimes[file.absolutePath] ?: 0L
         val remainingMs = (TEMP_CACHE_TTL_MS - (now - completedAt)).coerceAtLeast(0L)
@@ -1501,7 +1490,6 @@ class MainActivity : ComponentActivity() {
         val minutes = remainingMinutes % 60L
         return if (hours > 0L) "${hours} h ${minutes} min" else "${minutes} min"
     }
-
 
 
     private fun temporaryCacheDisplayName(file: File): String =
@@ -3258,98 +3246,52 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun receiveOffer(event: MessageEvent) {
-        val json = try { JSONObject(String(event.data, Charsets.UTF_8)) } catch (_: Exception) {
-            status = "Richiesta di trasferimento non valida."
+        val incoming = try {
+            incomingTransferRepository.parseOffer(event.data, event.sourceNodeId)
+        } catch (error: Exception) {
+            status = if (error is org.json.JSONException) {
+                "Richiesta di trasferimento non valida."
+            } else {
+                "Richiesta rifiutata: metadati MP3 non validi."
+            }
             return
         }
-        val id = json.optString("id")
-        val name = json.optString("name")
-        val size = json.optLong("size", -1)
-        val sha = json.optString("sha256")
-        val safeName = File(name).name
-        if (json.optInt("version") != 1 || id.isBlank() || safeName != name ||
-            !(name.lowercase().endsWith(".mp3") || name.lowercase().endsWith(".m4a")) ||
-            (json.optString("mime") != "audio/mpeg" && json.optString("mime") != "audio/mp4") ||
-            size <= 0 || !sha.matches(Regex("[a-fA-F0-9]{64}"))) {
-            status = "Richiesta rifiutata: metadati MP3 non validi."
-            return
-        }
-        offer = IncomingOffer(id, safeName, size, sha.lowercase(), event.sourceNodeId)
+        offer = incoming
         status = "Audio in arrivo. Conferma per iniziare il trasferimento."
     }
 
     private fun acceptOffer(incoming: IncomingOffer) {
         status = "Invio accettazione…"
-        val response = JSONObject().put("id", incoming.id).put("accepted", true)
-        Wearable.getMessageClient(this).sendMessage(
-            incoming.sourceNodeId, ACCEPT_PATH, response.toString().toByteArray(Charsets.UTF_8)
-        ).addOnSuccessListener {
-            offer = incoming
-            status = "Audio accettato. Attendo il canale dal telefono…"
-        }.addOnFailureListener { error ->
-            offer = incoming
-            status = "Accettazione non inviata: ${error.localizedMessage}"
-        }
+        incomingTransferRepository.sendDecision(incoming, accepted = true)
+            .addOnSuccessListener {
+                offer = incoming
+                status = "Audio accettato. Attendo il canale dal telefono…"
+            }
+            .addOnFailureListener { error ->
+                offer = incoming
+                status = "Accettazione non inviata: ${error.localizedMessage}"
+            }
     }
 
     private fun rejectOffer(incoming: IncomingOffer) {
         offer = null
-        val response = JSONObject().put("id", incoming.id).put("accepted", false)
-        Wearable.getMessageClient(this).sendMessage(
-            incoming.sourceNodeId, ACCEPT_PATH, response.toString().toByteArray(Charsets.UTF_8)
-        ).addOnSuccessListener { status = "Trasferimento rifiutato." }
+        incomingTransferRepository.sendDecision(incoming, accepted = false)
+            .addOnSuccessListener { status = "Trasferimento rifiutato." }
             .addOnFailureListener { error -> status = "Rifiuto non inviato: ${error.localizedMessage}" }
     }
 
     private fun receiveChannel(channel: ChannelClient.Channel, incoming: IncomingOffer) {
-        val client = Wearable.getChannelClient(this)
-        val tempDir = File(filesDir, "incoming").apply { mkdirs() }
-        val tempFile = File(tempDir, "${incoming.id}.part")
         try {
-            val input = Tasks.await(client.getInputStream(channel))
-            FileOutputStream(tempFile).use { output ->
-                input.use { source ->
-                    val buffer = ByteArray(BUFFER_SIZE)
-                    while (true) {
-                        val count = source.read(buffer)
-                        if (count < 0) break
-                        output.write(buffer, 0, count)
-                    }
-                    output.fd.sync()
-                }
-            }
-            require(tempFile.length() == incoming.size) {
-                "Dimensione non corrispondente: ${tempFile.length()} / ${incoming.size} byte."
-            }
-            val digest = MessageDigest.getInstance("SHA-256")
-            FileInputStream(tempFile).use { inputFile ->
-                val buffer = ByteArray(BUFFER_SIZE)
-                while (true) {
-                    val count = inputFile.read(buffer)
-                    if (count < 0) break
-                    digest.update(buffer, 0, count)
-                }
-            }
-            val actualSha = digest.digest().joinToString("") { "%02x".format(it) }
-            require(actualSha == incoming.sha256) { "SHA-256 non corrispondente." }
-
-            val library = File(filesDir, "music").apply { mkdirs() }
-            val safeName = incoming.name.replace(Regex("[^A-Za-z0-9._ -]"), "_")
-            var destination = File(library, safeName)
-            if (destination.exists()) destination = File(library, "${incoming.id}_$safeName")
-            check(tempFile.renameTo(destination)) { "Impossibile spostare il file verificato nella libreria." }
+            val received = incomingTransferRepository.receive(channel, incoming)
             runOnUiThread {
-                offer = null
+                if (offer?.id == incoming.id) offer = null
                 refreshLibraryAsync()
-                status = "Trasferimento verificato! Salvato in Libreria: ${destination.name}\nSHA-256: $actualSha"
+                status = "Trasferimento verificato! Salvato in Libreria: ${received.file.name}\nSHA-256: ${received.sha256}"
             }
         } catch (error: Exception) {
-            tempFile.delete()
             runOnUiThread {
                 status = "Trasferimento non completato: ${error.cause?.localizedMessage ?: error.localizedMessage}"
             }
-        } finally {
-            try { client.close(channel) } catch (_: Exception) { }
         }
     }
 }
