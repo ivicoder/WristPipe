@@ -53,21 +53,4 @@ sealed interface WatchDestination : NavKey {
     @Serializable
     data class OtherPage(override val page: Int) : WatchDestination
 
-    companion object {
-        fun forPage(page: Int): WatchDestination = when (page) {
-            0 -> HomeMenu
-            1 -> PlayerAndMenu
-            2 -> WatchLibrary
-            3 -> PhoneLibrary
-            6 -> WatchTrackPicker
-            7 -> PhoneTrackPicker
-            8 -> DownloadBuffer
-            9 -> PlaylistEditor
-            10 -> Cache
-            11 -> SavedPlaylists
-            12 -> PlaylistActions
-            13 -> DeleteTrack
-            else -> OtherPage(page)
-        }
-    }
 }
