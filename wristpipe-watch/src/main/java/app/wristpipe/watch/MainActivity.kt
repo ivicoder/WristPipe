@@ -923,7 +923,7 @@ class MainActivity : ComponentActivity() {
 
     private fun goBack() {
         when (currentPage) {
-            0 -> navigateTo(1) // Dal menu, Indietro torna al lettore.
+            0 -> navigateTo(WatchDestination.PlayerAndMenu) // Dal menu, Indietro torna al lettore.
             1 -> finish()      // Dal lettore, Indietro esce dall'app.
             else -> {
                 val dispatch = backNavigationDispatcher
@@ -1147,7 +1147,7 @@ class MainActivity : ComponentActivity() {
                                 activePlaylistQueue = queue
                                 activePlaylistIndex = 0
                                 status = "Riproduzione di tutti i brani Watch (" + queue.size + ")."
-                                navigateTo(1)
+                                navigateTo(WatchDestination.PlayerAndMenu)
                                 playPlaylistItem(0)
                             }
                         }
@@ -1158,7 +1158,7 @@ class MainActivity : ComponentActivity() {
                     { playAllPhoneAfterLibrary = true; requestRemoteLibrary() }
                 }
                 val menuOnOpenPlaylists = remember(this@MainActivity) {
-                    { savedPlaylistsParentPage = 1; navigateTo(11); refreshLibraryAsync(); requestRemoteLibrary() }
+                    { savedPlaylistsParentPage = 1; navigateTo(WatchDestination.SavedPlaylists); refreshLibraryAsync(); requestRemoteLibrary() }
                 }
                 val menuOnCreatePlaylist = remember(this@MainActivity) {
                     {
@@ -1174,7 +1174,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 val menuOnOpenCache = remember(this@MainActivity) {
-                    { cacheParentPage = 1; refreshTemporaryCacheInfo(); navigateTo(10) }
+                    { cacheParentPage = 1; refreshTemporaryCacheInfo(); navigateTo(WatchDestination.Cache) }
                 }
                 AppScaffold {
                     // Mantiene il Pager vivo durante la navigazione secondaria: il ritorno
@@ -1289,7 +1289,7 @@ class MainActivity : ComponentActivity() {
                                                         cacheCompletionTimestampFile(completedFile).exists()) {
                                                         cacheParentPage = 0
                                                         refreshTemporaryCacheInfo()
-                                                        navigateTo(10)
+                                                        navigateTo(WatchDestination.Cache)
                                                     }
                                                 }
                                         LaunchedEffect(currentPage, isActiveDestination) {
@@ -1407,7 +1407,7 @@ class MainActivity : ComponentActivity() {
                                                                 onClick = {
                                                                     libraryPlaybackMode = LibraryPlaybackMode.SINGLE
                                                                     playTrack(track)
-                                                                    navigateTo(1)
+                                                                    navigateTo(WatchDestination.PlayerAndMenu)
                                                                 },
                                                                 modifier = Modifier.fillMaxWidth()
                                                             ) {
@@ -1434,7 +1434,7 @@ class MainActivity : ComponentActivity() {
                                                                         Modifier.size(18.dp).clickable {
                                                                             libraryPlaybackMode = LibraryPlaybackMode.LOOP
                                                                             playTrack(track)
-                                                                            navigateTo(1)
+                                                                            navigateTo(WatchDestination.PlayerAndMenu)
                                                                         })
                                                                 }
                                                             }
@@ -1658,7 +1658,7 @@ class MainActivity : ComponentActivity() {
                                                                     WearOutlineIcon(if (chosen) "check-circle" else "circle", MaterialTheme.colorScheme.primary, Modifier.size(17.dp))
                                                                     Text(track.name, modifier = Modifier.weight(1f).padding(start = 7.dp).basicMarquee(iterations = 2),
                                                                         fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Clip)
-                                                                    WearOutlineIcon("play", MaterialTheme.colorScheme.primary, Modifier.size(17.dp).clickable { playTrack(track); navigateTo(1) })
+                                                                    WearOutlineIcon("play", MaterialTheme.colorScheme.primary, Modifier.size(17.dp).clickable { playTrack(track); navigateTo(WatchDestination.PlayerAndMenu) })
                                                                 }
                                                             }
                                                         
@@ -1742,7 +1742,7 @@ class MainActivity : ComponentActivity() {
                                                                         Text(formatSize(track.size), fontSize = 12.sp,
                                                                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                                                                     }
-                                                                    WearOutlineIcon("play", MaterialTheme.colorScheme.primary, Modifier.size(17.dp).clickable { playRemoteTrack(track); navigateTo(1) })
+                                                                    WearOutlineIcon("play", MaterialTheme.colorScheme.primary, Modifier.size(17.dp).clickable { playRemoteTrack(track); navigateTo(WatchDestination.PlayerAndMenu) })
                                                                 }
                                                             }
                                                         
@@ -1891,7 +1891,7 @@ class MainActivity : ComponentActivity() {
                                                             Card(onClick = {
                                                                 libraryPlaybackMode = LibraryPlaybackMode.SINGLE
                                                                 playRemoteTrack(track)
-                                                                navigateTo(1)
+                                                                navigateTo(WatchDestination.PlayerAndMenu)
                                                             }, modifier = Modifier.fillMaxWidth()) {
                                                                 val offlineAvailable = tracks.any {
                                                                     canonicalLibraryName(it.name) == canonicalLibraryName(track.name)
@@ -1916,7 +1916,7 @@ class MainActivity : ComponentActivity() {
                                                                         Modifier.size(18.dp).clickable {
                                                                             libraryPlaybackMode = LibraryPlaybackMode.LOOP
                                                                             playRemoteTrack(track)
-                                                                            navigateTo(1)
+                                                                            navigateTo(WatchDestination.PlayerAndMenu)
                                                                         })
                                                                 }
                                                             }
@@ -2316,7 +2316,7 @@ class MainActivity : ComponentActivity() {
                                                                             WearOutlineIcon("save", MaterialTheme.colorScheme.primary, Modifier.size(19.dp))
                                                                         }
                                                                     }
-                                                                    Box(Modifier.size(44.dp).clickable { navigateTo(9) }, contentAlignment = Alignment.Center) {
+                                                                    Box(Modifier.size(44.dp).clickable { navigateTo(WatchDestination.PlaylistEditor) }, contentAlignment = Alignment.Center) {
                                                                         Box(Modifier.size(34.dp).clip(CircleShape)
                                                                             .background(MaterialTheme.colorScheme.surfaceContainer)
                                                                             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
@@ -2362,14 +2362,14 @@ class MainActivity : ComponentActivity() {
                                                                 Box(Modifier.size(40.dp).clip(CircleShape)
                                                                     .background(MaterialTheme.colorScheme.surfaceContainer)
                                                                     .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
-                                                                    .clickable { pendingDelete = null; selectedTrack = null; navigateTo(2) },
+                                                                    .clickable { pendingDelete = null; selectedTrack = null; navigateTo(WatchDestination.WatchLibrary) },
                                                                     contentAlignment = Alignment.Center) {
                                                                     WearOutlineIcon("x", MaterialTheme.colorScheme.error, Modifier.size(21.dp))
                                                                 }
                                                                 Box(Modifier.size(40.dp).clip(CircleShape)
                                                                     .background(MaterialTheme.colorScheme.surfaceContainer)
                                                                     .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
-                                                                    .clickable { pendingDelete?.let { deleteTrack(it) }; navigateTo(2) },
+                                                                    .clickable { pendingDelete?.let { deleteTrack(it) }; navigateTo(WatchDestination.WatchLibrary) },
                                                                     contentAlignment = Alignment.Center) {
                                                                     WearOutlineIcon("check-circle", MaterialTheme.colorScheme.primary, Modifier.size(21.dp))
                                                                 }
@@ -2435,7 +2435,7 @@ class MainActivity : ComponentActivity() {
                                                     
                                             ) {
                          
-                                                            Card(onClick = { playTrack(track); navigateTo(1) }, modifier = Modifier.fillMaxWidth()) {
+                                                            Card(onClick = { playTrack(track); navigateTo(WatchDestination.PlayerAndMenu) }, modifier = Modifier.fillMaxWidth()) {
                                                                 Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
                                                                     WearOutlineIcon(if (playingName == track.name && isPlaying) "audio-lines" else "music", MaterialTheme.colorScheme.primary, Modifier.size(17.dp), animated = playingName == track.name && isPlaying)
                                                                     Column(Modifier.weight(1f).padding(start = 7.dp)) {
@@ -2576,14 +2576,14 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         if (intent.getBooleanExtra("app.wristpipe.watch.OPEN_READER", false)) {
             WristPipeDiagnosticLog.append(this, "ONGOING_ACTIVITY_TAPPED", "playing=$isPlaying pageBefore=$currentPage")
-            navigateTo(1)
+            navigateTo(WatchDestination.PlayerAndMenu)
         }
     }
 
     override fun onResume() {
         super.onResume()
         activityResumed = true
-        if (isPlaying && currentPage != 1) navigateTo(1)
+        if (isPlaying && currentPage != 1) navigateTo(WatchDestination.PlayerAndMenu)
         WristPipeDiagnosticLog.append(this, "LIFECYCLE_RESUME", "page=$currentPage playing=$isPlaying pos=$playbackPositionMs")
         refreshPhoneConnection()
         if (currentPage == 1 && menuVisible) refreshMenuBatteryStatus()
@@ -2944,7 +2944,7 @@ class MainActivity : ComponentActivity() {
             activePlaylistQueue = queue
             activePlaylistIndex = 0
             playlistStatus = "Riproduzione: ${playlist.optString("name", "Playlist")}" 
-            navigateTo(1)
+            navigateTo(WatchDestination.PlayerAndMenu)
             playPlaylistItem(0)
         } catch (error: Exception) {
             status = "Impossibile aprire la playlist: ${error.localizedMessage}"
@@ -2999,7 +2999,7 @@ class MainActivity : ComponentActivity() {
         activePlaylistIndex = 0
         playlistStatus = "Riproduzione di \${selected.size} brani selezionati."
         playPlaylistItem(0)
-        navigateTo(1)
+        navigateTo(WatchDestination.PlayerAndMenu)
     }
 
     private fun beginEditSavedPlaylist(playlist: JSONObject) {
@@ -3020,7 +3020,7 @@ class MainActivity : ComponentActivity() {
         playlistSelectionEntries = restoredSelection.associateBy { it.key }
         requestRemoteLibrary()
         playlistStatus = "Playlist caricata: modifica nome, ordine e brani."
-        navigateTo(9)
+        navigateTo(WatchDestination.PlaylistEditor)
     }
 
     private fun cancelPlaylistDraft() {
@@ -3217,14 +3217,14 @@ class MainActivity : ComponentActivity() {
                         activePlaylistQueue = queue
                         activePlaylistIndex = 0
                         status = "Riproduzione di tutti i brani Phone (" + queue.size + ")."
-                        navigateTo(1)
+                        navigateTo(WatchDestination.PlayerAndMenu)
                         playPlaylistItem(0)
                     }
                 }
                 // Il conteggio viene mostrato nella schermata Musica telefono, non nel messaggio globale.
                 if (returnToPlaylistAfterLibrary) {
                     returnToPlaylistAfterLibrary = false
-                    navigateTo(4)
+                    navigateTo(WatchDestination.OtherPage(4))
                 }
             }
         } catch (error: Exception) {
