@@ -1227,7 +1227,7 @@ class MainActivity : ComponentActivity() {
                         ) {
                             PlayerPagerScreen(
                                 isActive = watchBackStack.lastOrNull() == WatchDestination.PlayerAndMenu,
-                                menuListState = wearListStates[0],
+                                menuListState = wearListStates.homeMenu,
                                 onOpenWatchLibrary = menuOnOpenWatchLibrary,
                                 onOpenPhoneLibrary = menuOnOpenPhoneLibrary,
                                 onOpenPlaylists = menuOnOpenPlaylists,
@@ -1266,7 +1266,7 @@ class MainActivity : ComponentActivity() {
                         // Le side effect della schermata devono essere attivi solo quando
                         // la destinazione è quella in cima al back stack.
                         val isActiveDestination = watchBackStack.lastOrNull() == destination
-                        val wearListState = wearListStates[currentPage.coerceIn(wearListStates.indices)]
+                        val wearListState = wearListStates.forPage(currentPage)
                         val listRotaryBehavior = RotaryScrollableDefaults.behavior(
                             scrollableState = wearListState
                         )
@@ -1328,7 +1328,7 @@ class MainActivity : ComponentActivity() {
                                             when (destination) {
                                                 WatchDestination.HomeMenu -> WatchHomeMenu(
                                                     scaffoldPadding = scaffoldPadding,
-                                                    listState = wearListStates[0],
+                                                    listState = wearListStates.homeMenu,
                                                     watchTrackCount = tracks.size,
                                                     phoneTrackCount = remoteTracks.size,
                                                     playlistCount = savedPlaylists.size,
