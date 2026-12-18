@@ -1431,11 +1431,7 @@ class MainActivity : ComponentActivity() {
                     val swipeDismissableStrategy = rememberSwipeDismissableSceneStrategy<NavKey>()
 
                     LaunchedEffect(currentPage) {
-                        val target: NavKey = if (currentPage == 1) {
-                            WatchDestination.PlayerAndMenu
-                        } else {
-                            WatchDestination.Secondary(currentPage)
-                        }
+                        val target: NavKey = WatchDestination.forPage(currentPage)
                         val existingIndex = watchBackStack.indexOf(target)
                         if (existingIndex >= 0) {
                             while (watchBackStack.lastIndex > existingIndex) {
@@ -1447,12 +1443,1279 @@ class MainActivity : ComponentActivity() {
                     }
 
                     LaunchedEffect(watchBackStack.lastOrNull()) {
-                        val page = when (val destination = watchBackStack.lastOrNull()) {
-                            WatchDestination.PlayerAndMenu -> 1
-                            is WatchDestination.Secondary -> destination.page
-                            else -> 1
-                        }
+                        val page = (watchBackStack.lastOrNull() as? WatchDestination)?.page ?: 1
                         if (currentPage != page) currentPage = page
+                    }
+
+                    @Composable
+                    fun SecondaryScreenContent() {
+                        val wearListState = wearListStates[currentPage.coerceIn(wearListStates.indices)]
+                                                val listRotaryBehavior = RotaryScrollableDefaults.behavior(
+                                                    scrollableState = wearListState
+                                                )
+                                            ScreenScaffold(
+                                                scrollState = wearListState,
+                                                scrollIndicator = { ScrollIndicator(state = wearListState) }
+                                            ) { scaffoldPadding ->
+                                                LaunchedEffect(currentPage) {
+                                                    if (currentPage != 0 && currentPage != 1) wearListState.scrollToItem(0)
+                                                }
+                                                LaunchedEffect(currentPage, pendingRemoteRequestId, remoteTransferFinalized, remoteTempFile) {
+                                                    val completedFile = remoteTempFile
+                                                    if (currentPage == 8 && pendingRemoteRequestId == null &&
+                                                        remoteTransferFinalized && completedFile != null && completedFile.exists() &&
+                                                        cacheCompletionTimestampFile(completedFile).exists()) {
+                                                        cacheParentPage = 0
+                                                        refreshTemporaryCacheInfo()
+                                                        navigateTo(10)
+                                                    }
+                                                }
+                                        LaunchedEffect(currentPage) {
+                                            if (currentPage == 10) {
+                                                while (currentPage == 10) {
+                                                    cacheCountdownTick = System.currentTimeMillis()
+                                                    delay(60_000L)
+                                                }
+                                            }
+                                        }
+                                        Box(
+                                            modifier = Modifier.fillMaxSize()
+                                                .background(MaterialTheme.colorScheme.background)
+                                                .onFocusChanged {
+                                                    traceFocusChange("SECONDARY_GROUP", it.isFocused, it.hasFocus, it.isCaptured)
+                                                }
+                                                .hierarchicalFocusGroup(active = currentPage != 1)
+                                                // Questo nodo stabile copre l'intero schermo secondario:
+                                                // i tocchi restano nella gerarchia di questa schermata e
+                                                // non raggiungono il Pager sottostante. Non consuma eventi,
+                                                // quindi i clickable dei figli continuano a funzionare.
+                                                .pointerInput(Unit) {
+                                                    awaitPointerEventScope {
+                                                        while (true) {
+                                                            val event = awaitPointerEvent(
+                                                                pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial
+                                                            )
+                                                            event.changes.forEach { traceComposePointer("SECONDARY", it) }
+                                                        }
+                                                    }
+                                                }
+                                                .requestFocusOnHierarchyActive()
+                                                .rotaryScrollable(
+                                                    behavior = listRotaryBehavior,
+                                                    focusRequester = listRotaryFocusRequester
+                                                )
+                                        ) {
+                                            when (currentPage) {
+                                                0 -> WatchHomeMenu(
+                                                    scaffoldPadding = scaffoldPadding,
+                                                    listState = wearListStates[0],
+                                                    watchTrackCount = tracks.size,
+                                                    phoneTrackCount = remoteTracks.size,
+                                                    playlistCount = savedPlaylists.size,
+                                                    phoneConnected = phoneConnected,
+                                                    watchBatteryPercent = watchBatteryPercent,
+                                                    phoneBatteryPercent = phoneBatteryPercent,
+                                                    onOpenWatchLibrary = menuOnOpenWatchLibrary,
+                                                    onOpenPhoneLibrary = menuOnOpenPhoneLibrary,
+                                                    onOpenPlaylists = menuOnOpenPlaylists,
+                                                    onOpenCache = menuOnOpenCache
+                                                )
+                                                2 -> LazyColumn(
+                                                    state = wearListState,
+                                                    modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
+                                                    contentPadding = scaffoldPadding,
+                                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                                ) {
+                                                    item {
+                                                        Column(
+                                                            Modifier.fillMaxWidth(),
+                                                            horizontalAlignment = Alignment.CenterHorizontally
+                                                        ) {
+                                                            WearPageTitle("MUSICA WATCH")
+                                                            Row(
+                                                                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp),
+                                                                horizontalArrangement = Arrangement.Center,
+                                                                verticalAlignment = Alignment.CenterVertically
+                                                            ) {
+                                                                WearOutlineIcon("watch", Color(0xFF72DFFF), Modifier.size(16.dp))
+                                                                Spacer(Modifier.size(6.dp))
+                                                                Text(
+                                                                    "${tracks.size} brani",
+                                                                    fontSize = 12.sp,
+                                                                    fontWeight = FontWeight.SemiBold,
+                                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                    item {
+                                                        Box(
+                                                            Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                                                            contentAlignment = Alignment.Center
+                                                        ) {
+                                                            Box(
+                                                                Modifier.size(44.dp).clickable(onClick = menuOnPlayAllWatch),
+                                                                contentAlignment = Alignment.Center
+                                                            ) {
+                                                                Box(
+                                                                    Modifier.size(34.dp).clip(CircleShape)
+                                                                        .background(Color(0x553B6E9D)),
+                                                                    contentAlignment = Alignment.Center
+                                                                ) {
+                                                                    WearOutlineIcon("play", Color(0xFF72DFFF), Modifier.size(18.dp))
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                    if (tracks.isEmpty()) {
+                                                        item {
+                                                            Card(onClick = { refreshLibraryAsync() }, modifier = Modifier.fillMaxWidth()) {
+                                                                Text(
+                                                                    "Nessun brano offline sul Watch. Tocca per aggiornare.",
+                                                                    modifier = Modifier.fillMaxWidth().padding(8.dp),
+                                                                    fontSize = 12.sp,
+                                                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                                                )
+                                                            }
+                                                        }
+                                                    } else {
+                                                        items(tracks, key = { "watch-library-${it.name}" }) { track ->
+                                                            Card(
+                                                                onClick = {
+                                                                    libraryPlaybackMode = LibraryPlaybackMode.SINGLE
+                                                                    playTrack(track)
+                                                                    navigateTo(1)
+                                                                },
+                                                                modifier = Modifier.fillMaxWidth()
+                                                            ) {
+                                                                Row(
+                                                                    Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 1.dp),
+                                                                    verticalAlignment = Alignment.CenterVertically
+                                                                ) {
+                                                                    WearOutlineIcon("music", Color(0xFF72DFFF), Modifier.size(16.dp))
+                                                                    Column(Modifier.weight(1f).padding(start = 7.dp)) {
+                                                                        Text(
+                                                                            track.name,
+                                                                            modifier = Modifier.fillMaxWidth().basicMarquee(iterations = 2),
+                                                                            fontSize = 12.sp,
+                                                                            maxLines = 1,
+                                                                            overflow = TextOverflow.Clip
+                                                                        )
+                                                                        Text(
+                                                                            formatSize(track.size),
+                                                                            fontSize = 10.sp,
+                                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                                        )
+                                                                    }
+                                                                    WearOutlineIcon("list-start", MaterialTheme.colorScheme.primary,
+                                                                        Modifier.size(18.dp).clickable {
+                                                                            libraryPlaybackMode = LibraryPlaybackMode.LOOP
+                                                                            playTrack(track)
+                                                                            navigateTo(1)
+                                                                        })
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                                11 -> LazyColumn(
+                                                    state = wearListState,
+                                                    modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
+                                                    contentPadding = scaffoldPadding,
+                                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                                ) {
+                                                    item {
+                                                        Column(
+                                                            Modifier.fillMaxWidth(),
+                                                            horizontalAlignment = Alignment.CenterHorizontally
+                                                        ) {
+                                                            WearPageTitle("PLAYLIST", "${savedPlaylists.size} playlist")
+                                                            Box(
+                                                                Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                                                                contentAlignment = Alignment.Center
+                                                            ) {
+                                                                Box(
+                                                                    Modifier.size(44.dp).clickable(onClick = menuOnCreatePlaylist),
+                                                                    contentAlignment = Alignment.Center
+                                                                ) {
+                                                                    Box(
+                                                                        Modifier.size(34.dp).clip(CircleShape)
+                                                                            .background(Color(0x33317E65)),
+                                                                        contentAlignment = Alignment.Center
+                                                                    ) {
+                                                                        WearOutlineIcon("plus", Color(0xFF8EE6C2), Modifier.size(18.dp))
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                        if (savedPlaylists.isEmpty()) {
+                                                            item {
+                                                                
+                                                                Box(
+                                                                    modifier = Modifier
+                                                                        .fillMaxWidth()
+                                                                        
+                                                                ) {
+                                                                    Text(
+                                                                        "Non hai ancora creato playlist.",
+                                                                        fontSize = 12.sp,
+                                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                                                    )
+                                                                }
+                                                            }
+                                                        } else {
+                                                            items(savedPlaylists, key = { "saved-playlist-" + it.optString("id") }) { playlist ->
+                                                                
+                                                                val playlistId = playlist.optString("id")
+                                                                val isExpanded = expandedPlaylistId == playlistId
+                                                                val playlistTracks = playlist.optJSONArray("tracks") ?: JSONArray()
+                                                                Box(
+                                                                    modifier = Modifier
+                                                                        .fillMaxWidth()
+                                                                        
+                                                                ) {
+                                                                    Card(modifier = Modifier.fillMaxWidth()) {
+                                                                        Column(Modifier.fillMaxWidth().padding(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                                                Column(
+                                                                                    modifier = Modifier.weight(1f).clickable {
+                                                                                        expandedPlaylistId = if (isExpanded) null else playlistId
+                                                                                    }
+                                                                                ) {
+                                                                                    Text(
+                                                                                        playlist.optString("name", "Playlist"),
+                                                                                        modifier = Modifier.fillMaxWidth().basicMarquee(iterations = 2),
+                                                                                        fontSize = 13.sp,
+                                                                                        fontWeight = FontWeight.Bold,
+                                                                                        maxLines = 1,
+                                                                                        overflow = TextOverflow.Clip
+                                                                                    )
+                                                                                    Text(
+                                                                                        "${playlistTracks.length()} brani",
+                                                                                        fontSize = 11.sp,
+                                                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                                                    )
+                                                                                }
+                                                                                Row(
+                                                                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                                                    verticalAlignment = Alignment.CenterVertically
+                                                                                ) {
+                                                                                    Box(Modifier.size(23.dp).clickable { playSavedPlaylist(playlist) }, contentAlignment = Alignment.Center) {
+                                                                                        WearOutlineIcon("play", MaterialTheme.colorScheme.primary, Modifier.size(17.dp))
+                                                                                    }
+                                                                                    Box(Modifier.size(23.dp).clickable { beginEditSavedPlaylist(playlist) }, contentAlignment = Alignment.Center) {
+                                                                                        WearOutlineIcon("edit-3", MaterialTheme.colorScheme.primary, Modifier.size(17.dp))
+                                                                                    }
+                                                                                    Box(Modifier.size(23.dp).clickable { pendingPlaylistDeleteId = playlistId }, contentAlignment = Alignment.Center) {
+                                                                                        WearOutlineIcon("x", MaterialTheme.colorScheme.error, Modifier.size(17.dp))
+                                                                                    }
+                                                                                }
+                                                                            }
+                                                                            if (isExpanded) {
+                                                                                if (playlistTracks.length() == 0) {
+                                                                                    Text("Playlist vuota", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                                                } else {
+                                                                                    for (index in 0 until playlistTracks.length()) {
+                                                                                        val trackItem = playlistTracks.optJSONObject(index) ?: continue
+                                                                                        val source = trackItem.optString("source")
+                                                                                        val haptic = LocalHapticFeedback.current
+                                                                                        Row(
+                                                                                            Modifier.fillMaxWidth().padding(horizontal = 3.dp, vertical = 1.dp)
+                                                                                                 .pointerInput(playlistId, index) {
+                                                                                                     var accumulated = 0f
+                                                                                                     var currentIndex = index
+                                                                                                     detectDragGesturesAfterLongPress(
+                                                                                                         onDragStart = {
+                                                                                                             draggingPlaylistTrackIndex = currentIndex
+                                                                                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                                                                         },
+                                                                                                         onDragEnd = { draggingPlaylistTrackIndex = null },
+                                                                                                         onDragCancel = { draggingPlaylistTrackIndex = null }
+                                                                                                     ) { change, dragAmount ->
+                                                                                                         accumulated += dragAmount.y
+                                                                                                         if (abs(accumulated) >= 30.dp.toPx()) {
+                                                                                                             val step = if (accumulated > 0f) 1 else -1
+                                                                                                             val nextIndex = currentIndex + step
+                                                                                                             if (moveSavedPlaylistTrack(playlistId, currentIndex, nextIndex)) {
+                                                                                                                 currentIndex = nextIndex
+                                                                                                                 draggingPlaylistTrackIndex = currentIndex
+                                                                                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                                                                             }
+                                                                                                             accumulated = 0f
+                                                                                                         }
+                                                                                                         change.consume()
+                                                                                                     }
+                                                                                                 }
+                                                                                                 .graphicsLayer {
+                                                                                                     val active = draggingPlaylistTrackIndex == index
+                                                                                                     scaleX = if (active) 1.075f else 1f
+                                                                                                     scaleY = if (active) 1.075f else 1f
+                                                                                                     rotationZ = if (active) 2.4f else 0f
+                                                                                                 },
+                                                                                            verticalAlignment = Alignment.CenterVertically
+                                                                                        ) {
+                                                                                            WearOutlineIcon(if (source == "watch") "watch" else "smartphone", MaterialTheme.colorScheme.primary, Modifier.size(14.dp))
+                                                                                            Text(
+                                                                                                trackItem.optString("name", "Brano"),
+                                                                                                modifier = Modifier.weight(1f).padding(start = 7.dp).basicMarquee(iterations = 2),
+                                                                                                fontSize = 11.sp,
+                                                                                                maxLines = 1,
+                                                                                                overflow = TextOverflow.Clip
+                                                                                            )
+                                                                                        }
+                                                                                    }
+                                                                                }
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                }
+                                                6 -> LazyColumn(
+                                                    state = wearListState,
+                                                    modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
+                                                    contentPadding = scaffoldPadding,
+                                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                                ) {
+                                                    item {
+                                            
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    
+                                            ) {
+                         WearPageTitle("BRANI SUL WATCH", "Tocca un brano per selezionarlo") 
+                                        }
+                        }
+                                                    if (tracks.isEmpty()) {
+                                                        item {
+                                            
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    
+                                            ) {
+                         Text("Nessun brano offline sul Watch.", fontSize = 12.sp,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant) 
+                                        }
+                        }
+                                                    } else {
+                                                        items(tracks, key = { "playlist-watch-${it.name}" }) {
+                                            track ->
+                                             
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    
+                                            ) {
+                         
+                                                            val key = "watch:" + track.name
+                                                            val chosen = playlistSelection.contains(key)
+                                                            val duplicateName = !chosen &&
+                                                                selectedPlaylistNames(excludingKey = key).contains(normalizedPlaylistName(track.name))
+                                                            Card(
+                                                                onClick = {
+                                                                    setPlaylistTrackSelected(
+                                                                        source = key.substringBefore(':'),
+                                                                        id = key.substringAfter(':'),
+                                                                        name = track.name,
+                                                                        size = track.size,
+                                                                        selected = !chosen
+                                                                    )
+                                                                },
+                                                                enabled = chosen || !duplicateName, modifier = Modifier.fillMaxWidth().graphicsLayer {
+                                                                alpha = if (duplicateName) 0.38f else 1f
+                                                            }) {
+                                                                Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                                    WearOutlineIcon(if (chosen) "check-circle" else "circle", MaterialTheme.colorScheme.primary, Modifier.size(17.dp))
+                                                                    Text(track.name, modifier = Modifier.weight(1f).padding(start = 7.dp).basicMarquee(iterations = 2),
+                                                                        fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Clip)
+                                                                    WearOutlineIcon("play", MaterialTheme.colorScheme.primary, Modifier.size(17.dp).clickable { playTrack(track); navigateTo(1) })
+                                                                }
+                                                            }
+                                                        
+                                        }
+                        }
+                                                    }
+                                                    item {
+                                            
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    
+                                            ) {
+                        
+                                                        Text("\${playlistSelection.size} selezionati", fontSize = 12.sp,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                    
+                                        }
+                        }
+                                                }
+                                                7 -> LazyColumn(
+                                                    state = wearListState,
+                                                    modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
+                                                    contentPadding = scaffoldPadding,
+                                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                                ) {
+                                                    item {
+                                            
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    
+                                            ) {
+                         WearPageTitle("BRANI SUL TELEFONO", "Tocca un brano per selezionarlo") 
+                                        }
+                        }
+                                                    if (remoteTracks.isEmpty()) {
+                                                        item {
+                                            
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    
+                                            ) {
+                         Text("Nessun brano trovato. Verifica la connessione con il telefono.", fontSize = 12.sp,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant) 
+                                        }
+                        }
+                                                    } else {
+                                                        items(remoteTracks, key = { "playlist-phone-${it.id}" }) {
+                                            track ->
+                                             
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    
+                                            ) {
+                         
+                                                            val key = "phone:" + track.id
+                                                            val chosen = playlistSelection.contains(key)
+                                                            val duplicateName = !chosen &&
+                                                                selectedPlaylistNames(excludingKey = key).contains(normalizedPlaylistName(track.name))
+                                                            Card(
+                                                                onClick = {
+                                                                    setPlaylistTrackSelected(
+                                                                        source = key.substringBefore(':'),
+                                                                        id = key.substringAfter(':'),
+                                                                        name = track.name,
+                                                                        size = track.size,
+                                                                        selected = !chosen
+                                                                    )
+                                                                },
+                                                                enabled = chosen || !duplicateName, modifier = Modifier.fillMaxWidth().graphicsLayer {
+                                                                alpha = if (duplicateName) 0.38f else 1f
+                                                            }) {
+                                                                Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                                    WearOutlineIcon(if (chosen) "check-circle" else "circle", MaterialTheme.colorScheme.primary, Modifier.size(17.dp))
+                                                                    Column(Modifier.weight(1f).padding(start = 7.dp)) {
+                                                                        Text(track.name, modifier = Modifier.fillMaxWidth().basicMarquee(iterations = 2), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Clip)
+                                                                        Text(formatSize(track.size), fontSize = 12.sp,
+                                                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                                    }
+                                                                    WearOutlineIcon("play", MaterialTheme.colorScheme.primary, Modifier.size(17.dp).clickable { playRemoteTrack(track); navigateTo(1) })
+                                                                }
+                                                            }
+                                                        
+                                        }
+                        }
+                                                    }
+                                                    item {
+                                            
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    
+                                            ) {
+                        
+                                                        Text("\${playlistSelection.size} selezionati", fontSize = 12.sp,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                    
+                                        }
+                        }
+                                                }
+                                                8 -> LazyColumn(
+                                                    state = wearListState,
+                                                    modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
+                                                    contentPadding = scaffoldPadding,
+                                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                                ) {
+                                                    item {
+                                            
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    
+                                            ) {
+                         WearPageTitle("DOWNLOAD E BUFFERING") 
+                                        }
+                        }
+                                                    item {
+                                            
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    
+                                            ) {
+                        
+                                                        Card(modifier = Modifier.fillMaxWidth()) {
+                                                            Column(Modifier.fillMaxWidth().padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                                                                verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                                Text("STATO ATTUALE", fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                                                                    color = MaterialTheme.colorScheme.primary)
+                                                                val transferProgress = if (remoteExpectedSize > 0L)
+                                                                    (remoteProgressBytes.toFloat() / remoteExpectedSize.toFloat()).coerceIn(0f, 1f)
+                                                                    else 0f
+                                                                Canvas(Modifier.fillMaxWidth().height(5.dp)) {
+                                                                    drawRoundRect(Color(0xFF27334B), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2))
+                                                                    if (transferProgress > 0f) drawRoundRect(
+                                                                        Color(0xFF65D7F2), size = androidx.compose.ui.geometry.Size(size.width * transferProgress, size.height),
+                                                                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2)
+                                                                    )
+                                                                }
+                                                                if (remoteExpectedSize > 0L) Row(verticalAlignment = Alignment.CenterVertically) {
+                                                                    WearOutlineIcon("download", MaterialTheme.colorScheme.primary, Modifier.size(14.dp))
+                                                                    Spacer(Modifier.size(5.dp))
+                                                                    Text("${(transferProgress * 100).toInt()}% · ${formatSize(remoteProgressBytes)} / ${formatSize(remoteExpectedSize)}",
+                                                                        fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+                                                                }
+                                                            }
+                                                        }
+                                                    
+                                        }
+                        }
+                                                }
+                                                3 -> LazyColumn(
+                                                    state = wearListState,
+                                                    modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
+                                                    contentPadding = scaffoldPadding,
+                                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                                ) {
+                                                    item {
+                                                        Column(
+                                                            Modifier.fillMaxWidth(),
+                                                            horizontalAlignment = Alignment.CenterHorizontally
+                                                        ) {
+                                                            WearPageTitle("MUSICA PHONE")
+                                                            Row(
+                                                                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp),
+                                                                horizontalArrangement = Arrangement.Center,
+                                                                verticalAlignment = Alignment.CenterVertically
+                                                            ) {
+                                                                WearOutlineIcon("smartphone", Color(0xFFC5B4FF), Modifier.size(16.dp))
+                                                                Spacer(Modifier.size(6.dp))
+                                                                Text(
+                                                                    "${remoteTracks.size} brani",
+                                                                    fontSize = 12.sp,
+                                                                    fontWeight = FontWeight.SemiBold,
+                                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                    item {
+                                                        Box(
+                                                            Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                                                            contentAlignment = Alignment.Center
+                                                        ) {
+                                                            Box(
+                                                                Modifier.size(44.dp).clickable(onClick = menuOnPlayAllPhone),
+                                                                contentAlignment = Alignment.Center
+                                                            ) {
+                                                                Box(
+                                                                    Modifier.size(34.dp).clip(CircleShape)
+                                                                        .background(Color(0x553B6E9D)),
+                                                                    contentAlignment = Alignment.Center
+                                                                ) {
+                                                                    WearOutlineIcon("play", Color(0xFFC5B4FF), Modifier.size(18.dp))
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                    if (remoteTracks.isEmpty()) {
+                                                        item {
+                                            
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    
+                                            ) {
+                        
+                                                            Card(onClick = { requestRemoteLibrary() }, modifier = Modifier.fillMaxWidth()) {
+                                                                Text("Aggiorna libreria remota", modifier = Modifier.fillMaxWidth().padding(8.dp), fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                                            }
+                                                        
+                                        }
+                        }
+                                                    } else {
+                                                        items(remoteTracks, key = { "remote-" + it.id }) {
+                                            track ->
+                                             
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    
+                                            ) {
+                         
+                                                            Card(onClick = {
+                                                                libraryPlaybackMode = LibraryPlaybackMode.SINGLE
+                                                                playRemoteTrack(track)
+                                                                navigateTo(1)
+                                                            }, modifier = Modifier.fillMaxWidth()) {
+                                                                val offlineAvailable = tracks.any {
+                                                                    canonicalLibraryName(it.name) == canonicalLibraryName(track.name)
+                                                                }
+                                                                val cachedFile = remoteCacheFile(track)
+                                                                val cacheAvailable = !offlineAvailable &&
+                                                                    track.size > 0L && cachedFile.exists() && cachedFile.length() == track.size
+                                                                Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                                                        WearIconBadge("smartphone", Color(0xFFC5B4FF), Color(0x334E3E91))
+                                                                        if (offlineAvailable) {
+                                                                            WearOutlineIcon("watch", Color(0xFF77E2D2), Modifier.size(13.dp))
+                                                                        } else if (cacheAvailable) {
+                                                                            WearOutlineIcon("clock", Color(0xFFFFCF78), Modifier.size(13.dp))
+                                                                        }
+                                                                    }
+                                                                    Column(Modifier.weight(1f).padding(start = 7.dp)) {
+                                                                        Text(track.name, modifier = Modifier.fillMaxWidth().basicMarquee(iterations = 2), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Clip)
+                                                                        Text(formatSize(track.size), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                                    }
+                                                                    WearOutlineIcon("list-start", MaterialTheme.colorScheme.primary,
+                                                                        Modifier.size(18.dp).clickable {
+                                                                            libraryPlaybackMode = LibraryPlaybackMode.LOOP
+                                                                            playRemoteTrack(track)
+                                                                            navigateTo(1)
+                                                                        })
+                                                                }
+                                                            }
+                                                        
+                                        }
+                        }
+                                                    }
+                                                    item {
+                                            
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    
+                                            ) {
+                         Card(onClick = { requestRemoteLibrary() }, modifier = Modifier.fillMaxWidth()) { Text("AGGIORNA ELENCO", modifier = Modifier.fillMaxWidth().padding(9.dp), fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center) } 
+                                        }
+                        }
+                                                }
+                                                10 -> LazyColumn(
+                                                    state = wearListState,
+                                                    modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
+                                                    contentPadding = scaffoldPadding,
+                                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                                ) {
+                                                    item {
+                                            
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    
+                                            ) {
+                         WearPageTitle("CACHE", "Scadenza automatica: 24 ore") 
+                                        }
+                        }
+                                                    val cacheFiles = temporaryCacheFilesState
+                                                    val cacheTransferInProgress = remotePlayingName != null &&
+                                                        !remoteTransferFinalized && remoteExpectedSize > 0L
+                                                    if (cacheTransferInProgress) {
+                                                        item {
+                                                            val received = remoteProgressBytes.coerceIn(0L, remoteExpectedSize)
+                                                            val progress = (received.toFloat() / remoteExpectedSize.toFloat()).coerceIn(0f, 1f)
+                                                            val percent = (progress * 100f).toInt().coerceIn(0, 100)
+                                                            
+                                                            Box(
+                                                                modifier = Modifier.fillMaxWidth()
+                                                            ) {
+                                                                Card(modifier = Modifier.fillMaxWidth()) {
+                                                                    Column(
+                                                                        Modifier.fillMaxWidth().padding(10.dp),
+                                                                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                                                                    ) {
+                                                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                                                            WearOutlineIcon("download", MaterialTheme.colorScheme.primary, Modifier.size(16.dp))
+                                                                            Text("TRASFERIMENTO IN CORSO", modifier = Modifier.padding(start = 6.dp),
+                                                                                fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                                                                                color = MaterialTheme.colorScheme.primary)
+                                                                        }
+                                                                        Text(remotePlayingName ?: "Audio dal Phone", fontSize = 13.sp,
+                                                                            fontWeight = FontWeight.SemiBold, maxLines = 2,
+                                                                            overflow = TextOverflow.Ellipsis)
+                                                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                                                            Text("$percent%", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                                                            Text("${formatSize(received)} / ${formatSize(remoteExpectedSize)}",
+                                                                                fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                                        }
+                                                                        Box(Modifier.fillMaxWidth().height(7.dp).clip(CircleShape)
+                                                                            .background(Color(0x553B6E9D))) {
+                                                                            Box(Modifier.fillMaxWidth(progress).height(7.dp).clip(CircleShape)
+                                                                                .background(Color(0xFF38C8F4)))
+                                                                        }
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                    item {
+                                                        Row(
+                                                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 3.dp),
+                                                            horizontalArrangement = Arrangement.Center,
+                                                            verticalAlignment = Alignment.CenterVertically
+                                                        ) {
+                                                            WearOutlineIcon("hard-drive", MaterialTheme.colorScheme.primary, Modifier.size(17.dp))
+                                                            Text(formatSize(temporaryCacheSize), modifier = Modifier.padding(start = 7.dp),
+                                                                fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                                                        }
+                                                    }
+                                                    if (cacheFiles.isEmpty() && !cacheTransferInProgress) {
+                                                        item {
+                                            
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    
+                                            ) {
+                        
+                                                            Card(modifier = Modifier.fillMaxWidth()) {
+                                                                Column(Modifier.fillMaxWidth().padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                                                    WearOutlineIcon("clock", MaterialTheme.colorScheme.primary, Modifier.size(26.dp))
+                                                                    Text("Cache vuota", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                                                    Text("I brani riprodotti dal telefono compariranno qui.",
+                                                                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                                                }
+                                                            }
+                                                        
+                                        }
+                        }
+                                                    } else {
+                                                        items(cacheFiles, key = { it.name }) {
+                                            cacheFile ->
+                                             
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    
+                                            ) {
+                         
+                                                            val cacheName = temporaryCacheDisplayName(cacheFile)
+                                                            val remaining = formatCacheRemaining(cacheFile, cacheCountdownTick)
+                                                            Card(onClick = {
+                                                                selectedCacheFile = if (selectedCacheFile == cacheFile) null else cacheFile
+                                                                pendingCacheActionFile = null
+                                                                pendingCacheAction = ""
+                                                            }, modifier = Modifier.fillMaxWidth()) {
+                                                                Column(Modifier.fillMaxWidth().padding(7.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                                    Text(cacheName, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                                                    Text("${formatSize(cacheFile.length())} · scadenza tra $remaining",
+                                                                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                                    if (selectedCacheFile == cacheFile) {
+                                                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End,
+                                                                            verticalAlignment = Alignment.CenterVertically) {
+                                                                            Box(Modifier.size(36.dp).clip(CircleShape).background(Color(0xFF176B58))
+                                                                                .clickable { pendingCacheActionFile = cacheFile; pendingCacheAction = "save" },
+                                                                                contentAlignment = Alignment.Center) {
+                                                                                Text("↓", fontSize = 21.sp, color = Color.White)
+                                                                            }
+                                                                            Spacer(Modifier.size(10.dp))
+                                                                            Box(Modifier.size(36.dp).clip(CircleShape).background(Color(0xFF9D3548))
+                                                                                .clickable { pendingCacheActionFile = cacheFile; pendingCacheAction = "delete" },
+                                                                                contentAlignment = Alignment.Center) {
+                                                                                Text("♲", fontSize = 19.sp, color = Color.White)
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                }
+                                                            }
+                                                        
+                                        }
+                        }
+                                                    }
+                                                    item {
+                                                        Card(
+                                                            onClick = { showClearCacheConfirmation = true },
+                                                            modifier = Modifier.fillMaxWidth()
+                                                        ) {
+                                                            Row(
+                                                                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp),
+                                                                verticalAlignment = Alignment.CenterVertically
+                                                            ) {
+                                                                WearIconBadge("trash-2", Color(0xFFFF9AA8), Color(0x335D2632))
+                                                                Column(Modifier.weight(1f).padding(start = 9.dp)) {
+                                                                    Text("SVUOTA CACHE", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                                                }
+                                                                WearOutlineIcon("chevron-right", MaterialTheme.colorScheme.onSurfaceVariant, Modifier.size(16.dp))
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                                9 -> LazyColumn(
+                                                    state = wearListState,
+                                                    modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
+                                                    contentPadding = scaffoldPadding,
+                                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                                ) {
+                                                    item {
+                                            
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    
+                                            ) {
+                         WearPageTitle("SELEZIONA BRANI", "${playlistSelection.size} selezionati") 
+                                        }
+                        }
+                                                    item {
+                                            
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    
+                                            ) {
+                                                Card(modifier = Modifier.fillMaxWidth()) {
+                                                    Column(Modifier.fillMaxWidth().padding(7.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                        BasicTextField(
+                                                            value = playlistNameInput,
+                                                            onValueChange = { playlistNameInput = it },
+                                                            singleLine = true,
+                                                            textStyle = androidx.compose.ui.text.TextStyle(
+                                                                color = MaterialTheme.colorScheme.onSurface,
+                                                                fontSize = 14.sp
+                                                            ),
+                                                            decorationBox = { inner ->
+                                                                if (playlistNameInput.isBlank()) {
+                                                                    Text("Nome playlist", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                                }
+                                                                inner()
+                                                            }
+                                                        )
+                                                        Text(
+                                                            if (playlistShuffle) "Ordine casuale" else "Ordine lineare",
+                                                            modifier = Modifier.clickable { playlistShuffle = !playlistShuffle },
+                                                            fontSize = 12.sp,
+                                                            color = MaterialTheme.colorScheme.primary
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                                    item {
+                                            
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    
+                                            ) {
+                         Text("MUSICA WATCH", fontSize = 13.sp, fontWeight = FontWeight.Bold) 
+                                        }
+                        }
+                                                    if (tracks.isEmpty()) {
+                                                        item {
+                                            
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    
+                                            ) {
+                         Text("Nessun brano offline.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) 
+                                        }
+                        }
+                                                    } else {
+                                                        items(tracks, key = { "newpl-watch-${it.name}" }) {
+                                            track ->
+                                             
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    
+                                            ) {
+                         
+                                                            val key = "watch:" + track.name
+                                                            val chosen = playlistSelection.contains(key)
+                                                            val duplicateName = !chosen &&
+                                                                selectedPlaylistNames(excludingKey = key).contains(normalizedPlaylistName(track.name))
+                                                            Card(
+                                                                modifier = Modifier.fillMaxWidth().graphicsLayer {
+                                                                    alpha = if (duplicateName) 0.38f else 1f
+                                                                }) {
+                                                                Row(
+                                                                    Modifier.fillMaxWidth()
+                                                                        .clickable(enabled = chosen || !duplicateName) {
+                                                                            setPlaylistTrackSelected(
+                                                                                source = "watch",
+                                                                                id = track.name,
+                                                                                name = track.name,
+                                                                                size = track.size,
+                                                                                selected = !chosen
+                                                                            )
+                                                                        }
+                                                                        .padding(horizontal = 7.dp, vertical = 2.dp),
+                                                                    verticalAlignment = Alignment.CenterVertically
+                                                                ) {
+                                                                    WearOutlineIcon(if (chosen) "check-circle" else "circle", MaterialTheme.colorScheme.primary, Modifier.size(17.dp))
+                                                                    Text(track.name, modifier = Modifier.weight(1f).padding(start = 6.dp).basicMarquee(iterations = 2),
+                                                                        fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Clip)
+                                                                }
+                                                            }
+                                                        
+                                        }
+                        }
+                                                    }
+                                                    item {
+                                            
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    
+                                            ) {
+                         Text("MUSICA PHONE", fontSize = 13.sp, fontWeight = FontWeight.Bold) 
+                                        }
+                        }
+                                                    if (remoteTracks.isEmpty()) {
+                                                        item {
+                                            
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    
+                                            ) {
+                         Text("Nessun brano remoto. Controlla la cartella musicale sul Phone.", fontSize = 11.sp,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant) 
+                                        }
+                        }
+                                                    } else {
+                                                        items(remoteTracks, key = { "newpl-phone-${it.id}" }) {
+                                            track ->
+                                             
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    
+                                            ) {
+                         
+                                                            val key = "phone:" + track.id
+                                                            val chosen = playlistSelection.contains(key)
+                                                            val duplicateName = !chosen &&
+                                                                selectedPlaylistNames(excludingKey = key).contains(normalizedPlaylistName(track.name))
+                                                            Card(
+                                                                modifier = Modifier.fillMaxWidth().graphicsLayer {
+                                                                    alpha = if (duplicateName) 0.38f else 1f
+                                                                }) {
+                                                                Row(
+                                                                    Modifier.fillMaxWidth()
+                                                                        .clickable(enabled = chosen || !duplicateName) {
+                                                                            setPlaylistTrackSelected(
+                                                                                source = "phone",
+                                                                                id = track.id,
+                                                                                name = track.name,
+                                                                                size = track.size,
+                                                                                selected = !chosen
+                                                                            )
+                                                                        }
+                                                                        .padding(horizontal = 6.dp, vertical = 1.dp),
+                                                                    verticalAlignment = Alignment.CenterVertically
+                                                                ) {
+                                                                    WearOutlineIcon(if (chosen) "check-circle" else "circle", MaterialTheme.colorScheme.primary, Modifier.size(17.dp))
+                                                                    Column(Modifier.weight(1f).padding(start = 6.dp)) {
+                                                                        Text(track.name, modifier = Modifier.fillMaxWidth().basicMarquee(iterations = 2), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Clip)
+                                                                        Text(formatSize(track.size), fontSize = 11.sp,
+                                                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                                    }
+                                                                }
+                                                            }
+                                                        
+                                        }
+                        }
+                                                    }
+                                                    item {
+                                            
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    
+                                            ) {
+                        
+                                                        Text(
+                                                            "Torna indietro per scegliere Play, Salva o Annulla.",
+                                                            modifier = Modifier.fillMaxWidth(),
+                                                            fontSize = 10.sp,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                                        )
+                                                    
+                                        }
+                        }
+                                                }
+                                                12 -> LazyColumn(
+                                                    state = wearListState,
+                                                    modifier = Modifier.fillMaxSize(),
+                                                    contentPadding = scaffoldPadding,
+                                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                                    verticalArrangement = Arrangement.Center
+                                                ) {
+                                                    item {
+                                                        Box(Modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) {
+                                                            Column(
+                                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                                verticalArrangement = Arrangement.spacedBy(24.dp)
+                                                            ) {
+                                                                Row(horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                                                    verticalAlignment = Alignment.CenterVertically) {
+                                                                    Box(Modifier.size(44.dp).clickable(enabled = playlistSelection.isNotEmpty()) { playSelectedTracks() }, contentAlignment = Alignment.Center) {
+                                                                        Box(Modifier.size(34.dp).clip(CircleShape)
+                                                                            .background(MaterialTheme.colorScheme.surfaceContainer)
+                                                                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+                                                                            contentAlignment = Alignment.Center) {
+                                                                            WearOutlineIcon("play", MaterialTheme.colorScheme.primary, Modifier.size(19.dp))
+                                                                        }
+                                                                    }
+                                                                    Box(Modifier.size(44.dp).clickable(enabled = playlistSelection.isNotEmpty()) { createPlaylist() }, contentAlignment = Alignment.Center) {
+                                                                        Box(Modifier.size(34.dp).clip(CircleShape)
+                                                                            .background(MaterialTheme.colorScheme.surfaceContainer)
+                                                                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+                                                                            contentAlignment = Alignment.Center) {
+                                                                            WearOutlineIcon("save", MaterialTheme.colorScheme.primary, Modifier.size(19.dp))
+                                                                        }
+                                                                    }
+                                                                    Box(Modifier.size(44.dp).clickable { currentPage = 9 }, contentAlignment = Alignment.Center) {
+                                                                        Box(Modifier.size(34.dp).clip(CircleShape)
+                                                                            .background(MaterialTheme.colorScheme.surfaceContainer)
+                                                                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+                                                                            contentAlignment = Alignment.Center) {
+                                                                            WearOutlineIcon("arrow-left", MaterialTheme.colorScheme.primary, Modifier.size(19.dp))
+                                                                        }
+                                                                    }
+                                                                    Box(Modifier.size(44.dp).clickable {
+                                                                            clearPlaylistSelection()
+                                                                            playlistNameInput = ""
+                                                                            playlistShuffle = false
+                                                                            editingPlaylistId = null
+                                                                            playlistStatus = "Seleziona brani dalle due librerie."
+                                                                            currentPage = playlistParentPage
+                                                                        }, contentAlignment = Alignment.Center) {
+                                                                        Box(Modifier.size(34.dp).clip(CircleShape)
+                                                                            .background(MaterialTheme.colorScheme.surfaceContainer)
+                                                                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+                                                                            contentAlignment = Alignment.Center) {
+                                                                            WearOutlineIcon("log-out", MaterialTheme.colorScheme.primary, Modifier.size(19.dp))
+                                                                        }
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                                13 -> LazyColumn(
+                                                    state = wearListState,
+                                                    modifier = Modifier.fillMaxSize(),
+                                                    contentPadding = scaffoldPadding,
+                                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                                    verticalArrangement = Arrangement.Center
+                                                ) {
+                                                    item {
+                                                        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp),
+                                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                                            verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                                                            Text("ELIMINA?", fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                                                                color = MaterialTheme.colorScheme.error)
+                                                            Row(horizontalArrangement = Arrangement.spacedBy(28.dp),
+                                                                verticalAlignment = Alignment.CenterVertically) {
+                                                                Box(Modifier.size(40.dp).clip(CircleShape)
+                                                                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                                                                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                                                                    .clickable { pendingDelete = null; selectedTrack = null; currentPage = 2 },
+                                                                    contentAlignment = Alignment.Center) {
+                                                                    WearOutlineIcon("x", MaterialTheme.colorScheme.error, Modifier.size(21.dp))
+                                                                }
+                                                                Box(Modifier.size(40.dp).clip(CircleShape)
+                                                                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                                                                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                                                                    .clickable { pendingDelete?.let { deleteTrack(it) }; currentPage = 2 },
+                                                                    contentAlignment = Alignment.Center) {
+                                                                    WearOutlineIcon("check-circle", MaterialTheme.colorScheme.primary, Modifier.size(21.dp))
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                                else -> LazyColumn(
+                                                    state = wearListState,
+                                                    modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
+                                                    contentPadding = scaffoldPadding,
+                                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                                ) {
+                                                    item {
+                                            
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    
+                                            ) {
+                         WearPageTitle("BRANI WATCH") 
+                                        }
+                        }
+                                                    item {
+                                                        Row(
+                                                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 5.dp),
+                                                            horizontalArrangement = Arrangement.Center,
+                                                            verticalAlignment = Alignment.CenterVertically
+                                                        ) {
+                                                            WearOutlineIcon("hard-drive", MaterialTheme.colorScheme.primary, Modifier.size(17.dp))
+                                                            Text(formatSize(tracks.sumOf { it.size }), modifier = Modifier.padding(start = 7.dp),
+                                                                fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                                                        }
+                                                    }
+                                                    if (tracks.isEmpty()) {
+                                                        item {
+                                            
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    
+                                            ) {
+                        
+                                                            Card(modifier = Modifier.fillMaxWidth()) {
+                                                                Column(Modifier.fillMaxWidth().padding(9.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                                                    WearOutlineIcon("music", MaterialTheme.colorScheme.primary, Modifier.size(25.dp))
+                                                                    Text("Libreria vuota", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                                                    Text("Invia un MP3 dal telefono", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                                }
+                                                            }
+                                                        
+                                        }
+                        }
+                                                    } else {
+                                                        items(tracks, key = { it.name }) {
+                                            track ->
+                                             
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    
+                                            ) {
+                         
+                                                            Card(onClick = { playTrack(track); navigateTo(1) }, modifier = Modifier.fillMaxWidth()) {
+                                                                Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                                    WearOutlineIcon(if (playingName == track.name && isPlaying) "audio-lines" else "music", MaterialTheme.colorScheme.primary, Modifier.size(17.dp), animated = playingName == track.name && isPlaying)
+                                                                    Column(Modifier.weight(1f).padding(start = 7.dp)) {
+                                                                        Text(track.name, modifier = Modifier.fillMaxWidth().basicMarquee(iterations = 2), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Clip)
+                                                                        Text(formatSize(track.size), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                                    }
+                                                                    Box(Modifier.size(34.dp).clip(CircleShape)
+                                                                        .clickable { selectedTrack = track; pendingDelete = track; navigateTo(13) },
+                                                                        contentAlignment = Alignment.Center) {
+                                                                        WearOutlineIcon("trash-2", MaterialTheme.colorScheme.error, Modifier.size(18.dp))
+                                                                    }
+                                                                }
+                                                            }
+                                                        
+                                        }
+                        }
+                                                    }
+                                                    offer?.let { incoming ->
+                                                        item(key = "incoming-${incoming.id}") {
+                                            
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    
+                                            ) {
+                        
+                                                            Card(modifier = Modifier.fillMaxWidth()) {
+                                                                Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                                    Text("MP3 IN ARRIVO", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                                                    Text(incoming.name, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                                                        Button(onClick = { acceptOffer(incoming) }, modifier = Modifier.weight(1f)) { Text("Accetta", fontSize = 13.sp) }
+                                                                        Button(onClick = { rejectOffer(incoming) }, modifier = Modifier.weight(1f)) { Text("Rifiuta", fontSize = 13.sp) }
+                                                                    }
+                                                                }
+                                                            }
+                                                        
+                                        }
+                        }
+                                                    }
+                                                    item {
+                                            
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    
+                                            ) {
+                        
+                                                        Text(status, modifier = Modifier.padding(6.dp), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            maxLines = 3, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                                    
+                                        }
+                        }
+                                                }
+                                            }
+                                            if (showClearCacheConfirmation) {
+                                                IconChoiceDialog(
+                                                    title = "SVUOTARE LA CACHE?",
+                                                    message = "I file temporanei verranno eliminati.",
+                                                    onConfirm = ::clearTemporaryCache,
+                                                    onDismiss = { showClearCacheConfirmation = false }
+                                                )
+                                            }
+                                            pendingCacheActionFile?.let { file ->
+                                                val displayName = temporaryCacheDisplayName(file)
+                                                val saveAction = pendingCacheAction == "save"
+                                                IconChoiceDialog(
+                                                    title = if (saveAction) "SALVARE IL BRANO?" else "ELIMINARE IL FILE?",
+                                                    message = displayName,
+                                                    destructive = !saveAction,
+                                                    onConfirm = {
+                                                        if (saveAction) saveCacheFileToLibrary(file, displayName)
+                                                        else deleteTemporaryCacheFile(file)
+                                                        pendingCacheActionFile = null
+                                                        pendingCacheAction = ""
+                                                        selectedCacheFile = null
+                                                    },
+                                                    onDismiss = {
+                                                        pendingCacheActionFile = null
+                                                        pendingCacheAction = ""
+                                                        selectedCacheFile = null
+                                                    }
+                                                )
+                                            }
+                                            pendingPlaylistDeleteId?.let { playlistId ->
+                                                val playlist = savedPlaylists.firstOrNull { it.optString("id") == playlistId }
+                                                if (playlist != null) {
+                                                    IconChoiceDialog(
+                                                        title = "ELIMINARE LA PLAYLIST?",
+                                                        message = playlist.optString("name", "Playlist"),
+                                                        onConfirm = {
+                                                            deleteSavedPlaylist(playlist)
+                                                            pendingPlaylistDeleteId = null
+                                                        },
+                                                        onDismiss = { pendingPlaylistDeleteId = null }
+                                                    )
+                                                } else {
+                                                    pendingPlaylistDeleteId = null
+                                                }
+                                            }
+                                                }
+                                            }
                     }
 
                     NavDisplay(
@@ -1464,1275 +2727,18 @@ class MainActivity : ComponentActivity() {
                             entry<WatchDestination.PlayerAndMenu> {
                                 Box(Modifier.fillMaxSize())
                             }
-                            entry<WatchDestination.Secondary> {
-                                val wearListState = wearListStates[currentPage.coerceIn(wearListStates.indices)]
-                        val listRotaryBehavior = RotaryScrollableDefaults.behavior(
-                            scrollableState = wearListState
-                        )
-                    ScreenScaffold(
-                        scrollState = wearListState,
-                        scrollIndicator = { ScrollIndicator(state = wearListState) }
-                    ) { scaffoldPadding ->
-                        LaunchedEffect(currentPage) {
-                            if (currentPage != 0 && currentPage != 1) wearListState.scrollToItem(0)
-                        }
-                        LaunchedEffect(currentPage, pendingRemoteRequestId, remoteTransferFinalized, remoteTempFile) {
-                            val completedFile = remoteTempFile
-                            if (currentPage == 8 && pendingRemoteRequestId == null &&
-                                remoteTransferFinalized && completedFile != null && completedFile.exists() &&
-                                cacheCompletionTimestampFile(completedFile).exists()) {
-                                cacheParentPage = 0
-                                refreshTemporaryCacheInfo()
-                                navigateTo(10)
-                            }
-                        }
-                LaunchedEffect(currentPage) {
-                    if (currentPage == 10) {
-                        while (currentPage == 10) {
-                            cacheCountdownTick = System.currentTimeMillis()
-                            delay(60_000L)
-                        }
-                    }
-                }
-                Box(
-                    modifier = Modifier.fillMaxSize()
-                        .background(MaterialTheme.colorScheme.background)
-                        .onFocusChanged {
-                            traceFocusChange("SECONDARY_GROUP", it.isFocused, it.hasFocus, it.isCaptured)
-                        }
-                        .hierarchicalFocusGroup(active = currentPage != 1)
-                        // Questo nodo stabile copre l'intero schermo secondario:
-                        // i tocchi restano nella gerarchia di questa schermata e
-                        // non raggiungono il Pager sottostante. Non consuma eventi,
-                        // quindi i clickable dei figli continuano a funzionare.
-                        .pointerInput(Unit) {
-                            awaitPointerEventScope {
-                                while (true) {
-                                    val event = awaitPointerEvent(
-                                        pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial
-                                    )
-                                    event.changes.forEach { traceComposePointer("SECONDARY", it) }
-                                }
-                            }
-                        }
-                        .requestFocusOnHierarchyActive()
-                        .rotaryScrollable(
-                            behavior = listRotaryBehavior,
-                            focusRequester = listRotaryFocusRequester
-                        )
-                ) {
-                    when (currentPage) {
-                        0 -> WatchHomeMenu(
-                            scaffoldPadding = scaffoldPadding,
-                            listState = wearListStates[0],
-                            watchTrackCount = tracks.size,
-                            phoneTrackCount = remoteTracks.size,
-                            playlistCount = savedPlaylists.size,
-                            phoneConnected = phoneConnected,
-                            watchBatteryPercent = watchBatteryPercent,
-                            phoneBatteryPercent = phoneBatteryPercent,
-                            onOpenWatchLibrary = menuOnOpenWatchLibrary,
-                            onOpenPhoneLibrary = menuOnOpenPhoneLibrary,
-                            onOpenPlaylists = menuOnOpenPlaylists,
-                            onOpenCache = menuOnOpenCache
-                        )
-                        2 -> LazyColumn(
-                            state = wearListState,
-                            modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
-                            contentPadding = scaffoldPadding,
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            item {
-                                Column(
-                                    Modifier.fillMaxWidth(),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    WearPageTitle("MUSICA WATCH")
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp),
-                                        horizontalArrangement = Arrangement.Center,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        WearOutlineIcon("watch", Color(0xFF72DFFF), Modifier.size(16.dp))
-                                        Spacer(Modifier.size(6.dp))
-                                        Text(
-                                            "${tracks.size} brani",
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                            }
-                            item {
-                                Box(
-                                    Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Box(
-                                        Modifier.size(44.dp).clickable(onClick = menuOnPlayAllWatch),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Box(
-                                            Modifier.size(34.dp).clip(CircleShape)
-                                                .background(Color(0x553B6E9D)),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            WearOutlineIcon("play", Color(0xFF72DFFF), Modifier.size(18.dp))
-                                        }
-                                    }
-                                }
-                            }
-                            if (tracks.isEmpty()) {
-                                item {
-                                    Card(onClick = { refreshLibraryAsync() }, modifier = Modifier.fillMaxWidth()) {
-                                        Text(
-                                            "Nessun brano offline sul Watch. Tocca per aggiornare.",
-                                            modifier = Modifier.fillMaxWidth().padding(8.dp),
-                                            fontSize = 12.sp,
-                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                                        )
-                                    }
-                                }
-                            } else {
-                                items(tracks, key = { "watch-library-${it.name}" }) { track ->
-                                    Card(
-                                        onClick = {
-                                            libraryPlaybackMode = LibraryPlaybackMode.SINGLE
-                                            playTrack(track)
-                                            navigateTo(1)
-                                        },
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Row(
-                                            Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 1.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            WearOutlineIcon("music", Color(0xFF72DFFF), Modifier.size(16.dp))
-                                            Column(Modifier.weight(1f).padding(start = 7.dp)) {
-                                                Text(
-                                                    track.name,
-                                                    modifier = Modifier.fillMaxWidth().basicMarquee(iterations = 2),
-                                                    fontSize = 12.sp,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Clip
-                                                )
-                                                Text(
-                                                    formatSize(track.size),
-                                                    fontSize = 10.sp,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
-                                            WearOutlineIcon("list-start", MaterialTheme.colorScheme.primary,
-                                                Modifier.size(18.dp).clickable {
-                                                    libraryPlaybackMode = LibraryPlaybackMode.LOOP
-                                                    playTrack(track)
-                                                    navigateTo(1)
-                                                })
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        11 -> LazyColumn(
-                            state = wearListState,
-                            modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
-                            contentPadding = scaffoldPadding,
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            item {
-                                Column(
-                                    Modifier.fillMaxWidth(),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    WearPageTitle("PLAYLIST", "${savedPlaylists.size} playlist")
-                                    Box(
-                                        Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Box(
-                                            Modifier.size(44.dp).clickable(onClick = menuOnCreatePlaylist),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Box(
-                                                Modifier.size(34.dp).clip(CircleShape)
-                                                    .background(Color(0x33317E65)),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                WearOutlineIcon("plus", Color(0xFF8EE6C2), Modifier.size(18.dp))
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                                if (savedPlaylists.isEmpty()) {
-                                    item {
-                                        
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                
-                                        ) {
-                                            Text(
-                                                "Non hai ancora creato playlist.",
-                                                fontSize = 12.sp,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                                            )
-                                        }
-                                    }
-                                } else {
-                                    items(savedPlaylists, key = { "saved-playlist-" + it.optString("id") }) { playlist ->
-                                        
-                                        val playlistId = playlist.optString("id")
-                                        val isExpanded = expandedPlaylistId == playlistId
-                                        val playlistTracks = playlist.optJSONArray("tracks") ?: JSONArray()
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                
-                                        ) {
-                                            Card(modifier = Modifier.fillMaxWidth()) {
-                                                Column(Modifier.fillMaxWidth().padding(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                                        Column(
-                                                            modifier = Modifier.weight(1f).clickable {
-                                                                expandedPlaylistId = if (isExpanded) null else playlistId
-                                                            }
-                                                        ) {
-                                                            Text(
-                                                                playlist.optString("name", "Playlist"),
-                                                                modifier = Modifier.fillMaxWidth().basicMarquee(iterations = 2),
-                                                                fontSize = 13.sp,
-                                                                fontWeight = FontWeight.Bold,
-                                                                maxLines = 1,
-                                                                overflow = TextOverflow.Clip
-                                                            )
-                                                            Text(
-                                                                "${playlistTracks.length()} brani",
-                                                                fontSize = 11.sp,
-                                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                            )
-                                                        }
-                                                        Row(
-                                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                                            verticalAlignment = Alignment.CenterVertically
-                                                        ) {
-                                                            Box(Modifier.size(23.dp).clickable { playSavedPlaylist(playlist) }, contentAlignment = Alignment.Center) {
-                                                                WearOutlineIcon("play", MaterialTheme.colorScheme.primary, Modifier.size(17.dp))
-                                                            }
-                                                            Box(Modifier.size(23.dp).clickable { beginEditSavedPlaylist(playlist) }, contentAlignment = Alignment.Center) {
-                                                                WearOutlineIcon("edit-3", MaterialTheme.colorScheme.primary, Modifier.size(17.dp))
-                                                            }
-                                                            Box(Modifier.size(23.dp).clickable { pendingPlaylistDeleteId = playlistId }, contentAlignment = Alignment.Center) {
-                                                                WearOutlineIcon("x", MaterialTheme.colorScheme.error, Modifier.size(17.dp))
-                                                            }
-                                                        }
-                                                    }
-                                                    if (isExpanded) {
-                                                        if (playlistTracks.length() == 0) {
-                                                            Text("Playlist vuota", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                        } else {
-                                                            for (index in 0 until playlistTracks.length()) {
-                                                                val trackItem = playlistTracks.optJSONObject(index) ?: continue
-                                                                val source = trackItem.optString("source")
-                                                                val haptic = LocalHapticFeedback.current
-                                                                Row(
-                                                                    Modifier.fillMaxWidth().padding(horizontal = 3.dp, vertical = 1.dp)
-                                                                         .pointerInput(playlistId, index) {
-                                                                             var accumulated = 0f
-                                                                             var currentIndex = index
-                                                                             detectDragGesturesAfterLongPress(
-                                                                                 onDragStart = {
-                                                                                     draggingPlaylistTrackIndex = currentIndex
-                                                                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                                                 },
-                                                                                 onDragEnd = { draggingPlaylistTrackIndex = null },
-                                                                                 onDragCancel = { draggingPlaylistTrackIndex = null }
-                                                                             ) { change, dragAmount ->
-                                                                                 accumulated += dragAmount.y
-                                                                                 if (abs(accumulated) >= 30.dp.toPx()) {
-                                                                                     val step = if (accumulated > 0f) 1 else -1
-                                                                                     val nextIndex = currentIndex + step
-                                                                                     if (moveSavedPlaylistTrack(playlistId, currentIndex, nextIndex)) {
-                                                                                         currentIndex = nextIndex
-                                                                                         draggingPlaylistTrackIndex = currentIndex
-                                                                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                                                     }
-                                                                                     accumulated = 0f
-                                                                                 }
-                                                                                 change.consume()
-                                                                             }
-                                                                         }
-                                                                         .graphicsLayer {
-                                                                             val active = draggingPlaylistTrackIndex == index
-                                                                             scaleX = if (active) 1.075f else 1f
-                                                                             scaleY = if (active) 1.075f else 1f
-                                                                             rotationZ = if (active) 2.4f else 0f
-                                                                         },
-                                                                    verticalAlignment = Alignment.CenterVertically
-                                                                ) {
-                                                                    WearOutlineIcon(if (source == "watch") "watch" else "smartphone", MaterialTheme.colorScheme.primary, Modifier.size(14.dp))
-                                                                    Text(
-                                                                        trackItem.optString("name", "Brano"),
-                                                                        modifier = Modifier.weight(1f).padding(start = 7.dp).basicMarquee(iterations = 2),
-                                                                        fontSize = 11.sp,
-                                                                        maxLines = 1,
-                                                                        overflow = TextOverflow.Clip
-                                                                    )
-                                                                }
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                        }
-                        6 -> LazyColumn(
-                            state = wearListState,
-                            modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
-                            contentPadding = scaffoldPadding,
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            item {
-                    
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            
-                    ) {
- WearPageTitle("BRANI SUL WATCH", "Tocca un brano per selezionarlo") 
-                }
-}
-                            if (tracks.isEmpty()) {
-                                item {
-                    
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            
-                    ) {
- Text("Nessun brano offline sul Watch.", fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant) 
-                }
-}
-                            } else {
-                                items(tracks, key = { "playlist-watch-${it.name}" }) {
-                    track ->
-                     
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            
-                    ) {
- 
-                                    val key = "watch:" + track.name
-                                    val chosen = playlistSelection.contains(key)
-                                    val duplicateName = !chosen &&
-                                        selectedPlaylistNames(excludingKey = key).contains(normalizedPlaylistName(track.name))
-                                    Card(
-                                        onClick = {
-                                            setPlaylistTrackSelected(
-                                                source = key.substringBefore(':'),
-                                                id = key.substringAfter(':'),
-                                                name = track.name,
-                                                size = track.size,
-                                                selected = !chosen
-                                            )
-                                        },
-                                        enabled = chosen || !duplicateName, modifier = Modifier.fillMaxWidth().graphicsLayer {
-                                        alpha = if (duplicateName) 0.38f else 1f
-                                    }) {
-                                        Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
-                                            WearOutlineIcon(if (chosen) "check-circle" else "circle", MaterialTheme.colorScheme.primary, Modifier.size(17.dp))
-                                            Text(track.name, modifier = Modifier.weight(1f).padding(start = 7.dp).basicMarquee(iterations = 2),
-                                                fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Clip)
-                                            WearOutlineIcon("play", MaterialTheme.colorScheme.primary, Modifier.size(17.dp).clickable { playTrack(track); navigateTo(1) })
-                                        }
-                                    }
-                                
-                }
-}
-                            }
-                            item {
-                    
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            
-                    ) {
-
-                                Text("\${playlistSelection.size} selezionati", fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            
-                }
-}
-                        }
-                        7 -> LazyColumn(
-                            state = wearListState,
-                            modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
-                            contentPadding = scaffoldPadding,
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            item {
-                    
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            
-                    ) {
- WearPageTitle("BRANI SUL TELEFONO", "Tocca un brano per selezionarlo") 
-                }
-}
-                            if (remoteTracks.isEmpty()) {
-                                item {
-                    
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            
-                    ) {
- Text("Nessun brano trovato. Verifica la connessione con il telefono.", fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant) 
-                }
-}
-                            } else {
-                                items(remoteTracks, key = { "playlist-phone-${it.id}" }) {
-                    track ->
-                     
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            
-                    ) {
- 
-                                    val key = "phone:" + track.id
-                                    val chosen = playlistSelection.contains(key)
-                                    val duplicateName = !chosen &&
-                                        selectedPlaylistNames(excludingKey = key).contains(normalizedPlaylistName(track.name))
-                                    Card(
-                                        onClick = {
-                                            setPlaylistTrackSelected(
-                                                source = key.substringBefore(':'),
-                                                id = key.substringAfter(':'),
-                                                name = track.name,
-                                                size = track.size,
-                                                selected = !chosen
-                                            )
-                                        },
-                                        enabled = chosen || !duplicateName, modifier = Modifier.fillMaxWidth().graphicsLayer {
-                                        alpha = if (duplicateName) 0.38f else 1f
-                                    }) {
-                                        Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
-                                            WearOutlineIcon(if (chosen) "check-circle" else "circle", MaterialTheme.colorScheme.primary, Modifier.size(17.dp))
-                                            Column(Modifier.weight(1f).padding(start = 7.dp)) {
-                                                Text(track.name, modifier = Modifier.fillMaxWidth().basicMarquee(iterations = 2), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Clip)
-                                                Text(formatSize(track.size), fontSize = 12.sp,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            }
-                                            WearOutlineIcon("play", MaterialTheme.colorScheme.primary, Modifier.size(17.dp).clickable { playRemoteTrack(track); navigateTo(1) })
-                                        }
-                                    }
-                                
-                }
-}
-                            }
-                            item {
-                    
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            
-                    ) {
-
-                                Text("\${playlistSelection.size} selezionati", fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            
-                }
-}
-                        }
-                        8 -> LazyColumn(
-                            state = wearListState,
-                            modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
-                            contentPadding = scaffoldPadding,
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            item {
-                    
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            
-                    ) {
- WearPageTitle("DOWNLOAD E BUFFERING") 
-                }
-}
-                            item {
-                    
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            
-                    ) {
-
-                                Card(modifier = Modifier.fillMaxWidth()) {
-                                    Column(Modifier.fillMaxWidth().padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                        Text("STATO ATTUALE", fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.primary)
-                                        val transferProgress = if (remoteExpectedSize > 0L)
-                                            (remoteProgressBytes.toFloat() / remoteExpectedSize.toFloat()).coerceIn(0f, 1f)
-                                            else 0f
-                                        Canvas(Modifier.fillMaxWidth().height(5.dp)) {
-                                            drawRoundRect(Color(0xFF27334B), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2))
-                                            if (transferProgress > 0f) drawRoundRect(
-                                                Color(0xFF65D7F2), size = androidx.compose.ui.geometry.Size(size.width * transferProgress, size.height),
-                                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2)
-                                            )
-                                        }
-                                        if (remoteExpectedSize > 0L) Row(verticalAlignment = Alignment.CenterVertically) {
-                                            WearOutlineIcon("download", MaterialTheme.colorScheme.primary, Modifier.size(14.dp))
-                                            Spacer(Modifier.size(5.dp))
-                                            Text("${(transferProgress * 100).toInt()}% · ${formatSize(remoteProgressBytes)} / ${formatSize(remoteExpectedSize)}",
-                                                fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
-                                        }
-                                    }
-                                }
-                            
-                }
-}
-                        }
-                        3 -> LazyColumn(
-                            state = wearListState,
-                            modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
-                            contentPadding = scaffoldPadding,
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            item {
-                                Column(
-                                    Modifier.fillMaxWidth(),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    WearPageTitle("MUSICA PHONE")
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp),
-                                        horizontalArrangement = Arrangement.Center,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        WearOutlineIcon("smartphone", Color(0xFFC5B4FF), Modifier.size(16.dp))
-                                        Spacer(Modifier.size(6.dp))
-                                        Text(
-                                            "${remoteTracks.size} brani",
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                            }
-                            item {
-                                Box(
-                                    Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Box(
-                                        Modifier.size(44.dp).clickable(onClick = menuOnPlayAllPhone),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Box(
-                                            Modifier.size(34.dp).clip(CircleShape)
-                                                .background(Color(0x553B6E9D)),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            WearOutlineIcon("play", Color(0xFFC5B4FF), Modifier.size(18.dp))
-                                        }
-                                    }
-                                }
-                            }
-                            if (remoteTracks.isEmpty()) {
-                                item {
-                    
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            
-                    ) {
-
-                                    Card(onClick = { requestRemoteLibrary() }, modifier = Modifier.fillMaxWidth()) {
-                                        Text("Aggiorna libreria remota", modifier = Modifier.fillMaxWidth().padding(8.dp), fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                                    }
-                                
-                }
-}
-                            } else {
-                                items(remoteTracks, key = { "remote-" + it.id }) {
-                    track ->
-                     
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            
-                    ) {
- 
-                                    Card(onClick = {
-                                        libraryPlaybackMode = LibraryPlaybackMode.SINGLE
-                                        playRemoteTrack(track)
-                                        navigateTo(1)
-                                    }, modifier = Modifier.fillMaxWidth()) {
-                                        val offlineAvailable = tracks.any {
-                                            canonicalLibraryName(it.name) == canonicalLibraryName(track.name)
-                                        }
-                                        val cachedFile = remoteCacheFile(track)
-                                        val cacheAvailable = !offlineAvailable &&
-                                            track.size > 0L && cachedFile.exists() && cachedFile.length() == track.size
-                                        Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
-                                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                                WearIconBadge("smartphone", Color(0xFFC5B4FF), Color(0x334E3E91))
-                                                if (offlineAvailable) {
-                                                    WearOutlineIcon("watch", Color(0xFF77E2D2), Modifier.size(13.dp))
-                                                } else if (cacheAvailable) {
-                                                    WearOutlineIcon("clock", Color(0xFFFFCF78), Modifier.size(13.dp))
-                                                }
-                                            }
-                                            Column(Modifier.weight(1f).padding(start = 7.dp)) {
-                                                Text(track.name, modifier = Modifier.fillMaxWidth().basicMarquee(iterations = 2), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Clip)
-                                                Text(formatSize(track.size), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            }
-                                            WearOutlineIcon("list-start", MaterialTheme.colorScheme.primary,
-                                                Modifier.size(18.dp).clickable {
-                                                    libraryPlaybackMode = LibraryPlaybackMode.LOOP
-                                                    playRemoteTrack(track)
-                                                    navigateTo(1)
-                                                })
-                                        }
-                                    }
-                                
-                }
-}
-                            }
-                            item {
-                    
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            
-                    ) {
- Card(onClick = { requestRemoteLibrary() }, modifier = Modifier.fillMaxWidth()) { Text("AGGIORNA ELENCO", modifier = Modifier.fillMaxWidth().padding(9.dp), fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center) } 
-                }
-}
-                        }
-                        10 -> LazyColumn(
-                            state = wearListState,
-                            modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
-                            contentPadding = scaffoldPadding,
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            item {
-                    
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            
-                    ) {
- WearPageTitle("CACHE", "Scadenza automatica: 24 ore") 
-                }
-}
-                            val cacheFiles = temporaryCacheFilesState
-                            val cacheTransferInProgress = remotePlayingName != null &&
-                                !remoteTransferFinalized && remoteExpectedSize > 0L
-                            if (cacheTransferInProgress) {
-                                item {
-                                    val received = remoteProgressBytes.coerceIn(0L, remoteExpectedSize)
-                                    val progress = (received.toFloat() / remoteExpectedSize.toFloat()).coerceIn(0f, 1f)
-                                    val percent = (progress * 100f).toInt().coerceIn(0, 100)
-                                    
-                                    Box(
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Card(modifier = Modifier.fillMaxWidth()) {
-                                            Column(
-                                                Modifier.fillMaxWidth().padding(10.dp),
-                                                verticalArrangement = Arrangement.spacedBy(5.dp)
-                                            ) {
-                                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                                    WearOutlineIcon("download", MaterialTheme.colorScheme.primary, Modifier.size(16.dp))
-                                                    Text("TRASFERIMENTO IN CORSO", modifier = Modifier.padding(start = 6.dp),
-                                                        fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                                                        color = MaterialTheme.colorScheme.primary)
-                                                }
-                                                Text(remotePlayingName ?: "Audio dal Phone", fontSize = 13.sp,
-                                                    fontWeight = FontWeight.SemiBold, maxLines = 2,
-                                                    overflow = TextOverflow.Ellipsis)
-                                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                                    Text("$percent%", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                                    Text("${formatSize(received)} / ${formatSize(remoteExpectedSize)}",
-                                                        fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                }
-                                                Box(Modifier.fillMaxWidth().height(7.dp).clip(CircleShape)
-                                                    .background(Color(0x553B6E9D))) {
-                                                    Box(Modifier.fillMaxWidth(progress).height(7.dp).clip(CircleShape)
-                                                        .background(Color(0xFF38C8F4)))
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            item {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 3.dp),
-                                    horizontalArrangement = Arrangement.Center,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    WearOutlineIcon("hard-drive", MaterialTheme.colorScheme.primary, Modifier.size(17.dp))
-                                    Text(formatSize(temporaryCacheSize), modifier = Modifier.padding(start = 7.dp),
-                                        fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                                }
-                            }
-                            if (cacheFiles.isEmpty() && !cacheTransferInProgress) {
-                                item {
-                    
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            
-                    ) {
-
-                                    Card(modifier = Modifier.fillMaxWidth()) {
-                                        Column(Modifier.fillMaxWidth().padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                            WearOutlineIcon("clock", MaterialTheme.colorScheme.primary, Modifier.size(26.dp))
-                                            Text("Cache vuota", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                            Text("I brani riprodotti dal telefono compariranno qui.",
-                                                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                                        }
-                                    }
-                                
-                }
-}
-                            } else {
-                                items(cacheFiles, key = { it.name }) {
-                    cacheFile ->
-                     
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            
-                    ) {
- 
-                                    val cacheName = temporaryCacheDisplayName(cacheFile)
-                                    val remaining = formatCacheRemaining(cacheFile, cacheCountdownTick)
-                                    Card(onClick = {
-                                        selectedCacheFile = if (selectedCacheFile == cacheFile) null else cacheFile
-                                        pendingCacheActionFile = null
-                                        pendingCacheAction = ""
-                                    }, modifier = Modifier.fillMaxWidth()) {
-                                        Column(Modifier.fillMaxWidth().padding(7.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                            Text(cacheName, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                                            Text("${formatSize(cacheFile.length())} · scadenza tra $remaining",
-                                                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            if (selectedCacheFile == cacheFile) {
-                                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End,
-                                                    verticalAlignment = Alignment.CenterVertically) {
-                                                    Box(Modifier.size(36.dp).clip(CircleShape).background(Color(0xFF176B58))
-                                                        .clickable { pendingCacheActionFile = cacheFile; pendingCacheAction = "save" },
-                                                        contentAlignment = Alignment.Center) {
-                                                        Text("↓", fontSize = 21.sp, color = Color.White)
-                                                    }
-                                                    Spacer(Modifier.size(10.dp))
-                                                    Box(Modifier.size(36.dp).clip(CircleShape).background(Color(0xFF9D3548))
-                                                        .clickable { pendingCacheActionFile = cacheFile; pendingCacheAction = "delete" },
-                                                        contentAlignment = Alignment.Center) {
-                                                        Text("♲", fontSize = 19.sp, color = Color.White)
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                
-                }
-}
-                            }
-                            item {
-                                Card(
-                                    onClick = { showClearCacheConfirmation = true },
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Row(
-                                        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        WearIconBadge("trash-2", Color(0xFFFF9AA8), Color(0x335D2632))
-                                        Column(Modifier.weight(1f).padding(start = 9.dp)) {
-                                            Text("SVUOTA CACHE", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                        }
-                                        WearOutlineIcon("chevron-right", MaterialTheme.colorScheme.onSurfaceVariant, Modifier.size(16.dp))
-                                    }
-                                }
-                            }
-                        }
-                        9 -> LazyColumn(
-                            state = wearListState,
-                            modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
-                            contentPadding = scaffoldPadding,
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            item {
-                    
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            
-                    ) {
- WearPageTitle("SELEZIONA BRANI", "${playlistSelection.size} selezionati") 
-                }
-}
-                            item {
-                    
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            
-                    ) {
-                        Card(modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.fillMaxWidth().padding(7.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                BasicTextField(
-                                    value = playlistNameInput,
-                                    onValueChange = { playlistNameInput = it },
-                                    singleLine = true,
-                                    textStyle = androidx.compose.ui.text.TextStyle(
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        fontSize = 14.sp
-                                    ),
-                                    decorationBox = { inner ->
-                                        if (playlistNameInput.isBlank()) {
-                                            Text("Nome playlist", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        }
-                                        inner()
-                                    }
-                                )
-                                Text(
-                                    if (playlistShuffle) "Ordine casuale" else "Ordine lineare",
-                                    modifier = Modifier.clickable { playlistShuffle = !playlistShuffle },
-                                    fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                        }
-                    }
-                }
-                            item {
-                    
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            
-                    ) {
- Text("MUSICA WATCH", fontSize = 13.sp, fontWeight = FontWeight.Bold) 
-                }
-}
-                            if (tracks.isEmpty()) {
-                                item {
-                    
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            
-                    ) {
- Text("Nessun brano offline.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) 
-                }
-}
-                            } else {
-                                items(tracks, key = { "newpl-watch-${it.name}" }) {
-                    track ->
-                     
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            
-                    ) {
- 
-                                    val key = "watch:" + track.name
-                                    val chosen = playlistSelection.contains(key)
-                                    val duplicateName = !chosen &&
-                                        selectedPlaylistNames(excludingKey = key).contains(normalizedPlaylistName(track.name))
-                                    Card(
-                                        modifier = Modifier.fillMaxWidth().graphicsLayer {
-                                            alpha = if (duplicateName) 0.38f else 1f
-                                        }) {
-                                        Row(
-                                            Modifier.fillMaxWidth()
-                                                .clickable(enabled = chosen || !duplicateName) {
-                                                    setPlaylistTrackSelected(
-                                                        source = "watch",
-                                                        id = track.name,
-                                                        name = track.name,
-                                                        size = track.size,
-                                                        selected = !chosen
-                                                    )
-                                                }
-                                                .padding(horizontal = 7.dp, vertical = 2.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            WearOutlineIcon(if (chosen) "check-circle" else "circle", MaterialTheme.colorScheme.primary, Modifier.size(17.dp))
-                                            Text(track.name, modifier = Modifier.weight(1f).padding(start = 6.dp).basicMarquee(iterations = 2),
-                                                fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Clip)
-                                        }
-                                    }
-                                
-                }
-}
-                            }
-                            item {
-                    
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            
-                    ) {
- Text("MUSICA PHONE", fontSize = 13.sp, fontWeight = FontWeight.Bold) 
-                }
-}
-                            if (remoteTracks.isEmpty()) {
-                                item {
-                    
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            
-                    ) {
- Text("Nessun brano remoto. Controlla la cartella musicale sul Phone.", fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant) 
-                }
-}
-                            } else {
-                                items(remoteTracks, key = { "newpl-phone-${it.id}" }) {
-                    track ->
-                     
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            
-                    ) {
- 
-                                    val key = "phone:" + track.id
-                                    val chosen = playlistSelection.contains(key)
-                                    val duplicateName = !chosen &&
-                                        selectedPlaylistNames(excludingKey = key).contains(normalizedPlaylistName(track.name))
-                                    Card(
-                                        modifier = Modifier.fillMaxWidth().graphicsLayer {
-                                            alpha = if (duplicateName) 0.38f else 1f
-                                        }) {
-                                        Row(
-                                            Modifier.fillMaxWidth()
-                                                .clickable(enabled = chosen || !duplicateName) {
-                                                    setPlaylistTrackSelected(
-                                                        source = "phone",
-                                                        id = track.id,
-                                                        name = track.name,
-                                                        size = track.size,
-                                                        selected = !chosen
-                                                    )
-                                                }
-                                                .padding(horizontal = 6.dp, vertical = 1.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            WearOutlineIcon(if (chosen) "check-circle" else "circle", MaterialTheme.colorScheme.primary, Modifier.size(17.dp))
-                                            Column(Modifier.weight(1f).padding(start = 6.dp)) {
-                                                Text(track.name, modifier = Modifier.fillMaxWidth().basicMarquee(iterations = 2), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Clip)
-                                                Text(formatSize(track.size), fontSize = 11.sp,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            }
-                                        }
-                                    }
-                                
-                }
-}
-                            }
-                            item {
-                    
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            
-                    ) {
-
-                                Text(
-                                    "Torna indietro per scegliere Play, Salva o Annulla.",
-                                    modifier = Modifier.fillMaxWidth(),
-                                    fontSize = 10.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                                )
-                            
-                }
-}
-                        }
-                        12 -> LazyColumn(
-                            state = wearListState,
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = scaffoldPadding,
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            item {
-                                Box(Modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) {
-                                    Column(
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(24.dp)
-                                    ) {
-                                        Row(horizontalArrangement = Arrangement.spacedBy(7.dp),
-                                            verticalAlignment = Alignment.CenterVertically) {
-                                            Box(Modifier.size(44.dp).clickable(enabled = playlistSelection.isNotEmpty()) { playSelectedTracks() }, contentAlignment = Alignment.Center) {
-                                                Box(Modifier.size(34.dp).clip(CircleShape)
-                                                    .background(MaterialTheme.colorScheme.surfaceContainer)
-                                                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
-                                                    contentAlignment = Alignment.Center) {
-                                                    WearOutlineIcon("play", MaterialTheme.colorScheme.primary, Modifier.size(19.dp))
-                                                }
-                                            }
-                                            Box(Modifier.size(44.dp).clickable(enabled = playlistSelection.isNotEmpty()) { createPlaylist() }, contentAlignment = Alignment.Center) {
-                                                Box(Modifier.size(34.dp).clip(CircleShape)
-                                                    .background(MaterialTheme.colorScheme.surfaceContainer)
-                                                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
-                                                    contentAlignment = Alignment.Center) {
-                                                    WearOutlineIcon("save", MaterialTheme.colorScheme.primary, Modifier.size(19.dp))
-                                                }
-                                            }
-                                            Box(Modifier.size(44.dp).clickable { currentPage = 9 }, contentAlignment = Alignment.Center) {
-                                                Box(Modifier.size(34.dp).clip(CircleShape)
-                                                    .background(MaterialTheme.colorScheme.surfaceContainer)
-                                                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
-                                                    contentAlignment = Alignment.Center) {
-                                                    WearOutlineIcon("arrow-left", MaterialTheme.colorScheme.primary, Modifier.size(19.dp))
-                                                }
-                                            }
-                                            Box(Modifier.size(44.dp).clickable {
-                                                    clearPlaylistSelection()
-                                                    playlistNameInput = ""
-                                                    playlistShuffle = false
-                                                    editingPlaylistId = null
-                                                    playlistStatus = "Seleziona brani dalle due librerie."
-                                                    currentPage = playlistParentPage
-                                                }, contentAlignment = Alignment.Center) {
-                                                Box(Modifier.size(34.dp).clip(CircleShape)
-                                                    .background(MaterialTheme.colorScheme.surfaceContainer)
-                                                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
-                                                    contentAlignment = Alignment.Center) {
-                                                    WearOutlineIcon("log-out", MaterialTheme.colorScheme.primary, Modifier.size(19.dp))
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        13 -> LazyColumn(
-                            state = wearListState,
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = scaffoldPadding,
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            item {
-                                Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                                    Text("ELIMINA?", fontSize = 15.sp, fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.error)
-                                    Row(horizontalArrangement = Arrangement.spacedBy(28.dp),
-                                        verticalAlignment = Alignment.CenterVertically) {
-                                        Box(Modifier.size(40.dp).clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.surfaceContainer)
-                                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
-                                            .clickable { pendingDelete = null; selectedTrack = null; currentPage = 2 },
-                                            contentAlignment = Alignment.Center) {
-                                            WearOutlineIcon("x", MaterialTheme.colorScheme.error, Modifier.size(21.dp))
-                                        }
-                                        Box(Modifier.size(40.dp).clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.surfaceContainer)
-                                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
-                                            .clickable { pendingDelete?.let { deleteTrack(it) }; currentPage = 2 },
-                                            contentAlignment = Alignment.Center) {
-                                            WearOutlineIcon("check-circle", MaterialTheme.colorScheme.primary, Modifier.size(21.dp))
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        else -> LazyColumn(
-                            state = wearListState,
-                            modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
-                            contentPadding = scaffoldPadding,
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            item {
-                    
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            
-                    ) {
- WearPageTitle("BRANI WATCH") 
-                }
-}
-                            item {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 5.dp),
-                                    horizontalArrangement = Arrangement.Center,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    WearOutlineIcon("hard-drive", MaterialTheme.colorScheme.primary, Modifier.size(17.dp))
-                                    Text(formatSize(tracks.sumOf { it.size }), modifier = Modifier.padding(start = 7.dp),
-                                        fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                                }
-                            }
-                            if (tracks.isEmpty()) {
-                                item {
-                    
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            
-                    ) {
-
-                                    Card(modifier = Modifier.fillMaxWidth()) {
-                                        Column(Modifier.fillMaxWidth().padding(9.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                            WearOutlineIcon("music", MaterialTheme.colorScheme.primary, Modifier.size(25.dp))
-                                            Text("Libreria vuota", fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                                            Text("Invia un MP3 dal telefono", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        }
-                                    }
-                                
-                }
-}
-                            } else {
-                                items(tracks, key = { it.name }) {
-                    track ->
-                     
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            
-                    ) {
- 
-                                    Card(onClick = { playTrack(track); navigateTo(1) }, modifier = Modifier.fillMaxWidth()) {
-                                        Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
-                                            WearOutlineIcon(if (playingName == track.name && isPlaying) "audio-lines" else "music", MaterialTheme.colorScheme.primary, Modifier.size(17.dp), animated = playingName == track.name && isPlaying)
-                                            Column(Modifier.weight(1f).padding(start = 7.dp)) {
-                                                Text(track.name, modifier = Modifier.fillMaxWidth().basicMarquee(iterations = 2), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Clip)
-                                                Text(formatSize(track.size), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            }
-                                            Box(Modifier.size(34.dp).clip(CircleShape)
-                                                .clickable { selectedTrack = track; pendingDelete = track; navigateTo(13) },
-                                                contentAlignment = Alignment.Center) {
-                                                WearOutlineIcon("trash-2", MaterialTheme.colorScheme.error, Modifier.size(18.dp))
-                                            }
-                                        }
-                                    }
-                                
-                }
-}
-                            }
-                            offer?.let { incoming ->
-                                item(key = "incoming-${incoming.id}") {
-                    
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            
-                    ) {
-
-                                    Card(modifier = Modifier.fillMaxWidth()) {
-                                        Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                            Text("MP3 IN ARRIVO", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                                            Text(incoming.name, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                                Button(onClick = { acceptOffer(incoming) }, modifier = Modifier.weight(1f)) { Text("Accetta", fontSize = 13.sp) }
-                                                Button(onClick = { rejectOffer(incoming) }, modifier = Modifier.weight(1f)) { Text("Rifiuta", fontSize = 13.sp) }
-                                            }
-                                        }
-                                    }
-                                
-                }
-}
-                            }
-                            item {
-                    
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            
-                    ) {
-
-                                Text(status, modifier = Modifier.padding(6.dp), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 3, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                            
-                }
-}
-                        }
-                    }
-                    if (showClearCacheConfirmation) {
-                        IconChoiceDialog(
-                            title = "SVUOTARE LA CACHE?",
-                            message = "I file temporanei verranno eliminati.",
-                            onConfirm = ::clearTemporaryCache,
-                            onDismiss = { showClearCacheConfirmation = false }
-                        )
-                    }
-                    pendingCacheActionFile?.let { file ->
-                        val displayName = temporaryCacheDisplayName(file)
-                        val saveAction = pendingCacheAction == "save"
-                        IconChoiceDialog(
-                            title = if (saveAction) "SALVARE IL BRANO?" else "ELIMINARE IL FILE?",
-                            message = displayName,
-                            destructive = !saveAction,
-                            onConfirm = {
-                                if (saveAction) saveCacheFileToLibrary(file, displayName)
-                                else deleteTemporaryCacheFile(file)
-                                pendingCacheActionFile = null
-                                pendingCacheAction = ""
-                                selectedCacheFile = null
-                            },
-                            onDismiss = {
-                                pendingCacheActionFile = null
-                                pendingCacheAction = ""
-                                selectedCacheFile = null
-                            }
-                        )
-                    }
-                    pendingPlaylistDeleteId?.let { playlistId ->
-                        val playlist = savedPlaylists.firstOrNull { it.optString("id") == playlistId }
-                        if (playlist != null) {
-                            IconChoiceDialog(
-                                title = "ELIMINARE LA PLAYLIST?",
-                                message = playlist.optString("name", "Playlist"),
-                                onConfirm = {
-                                    deleteSavedPlaylist(playlist)
-                                    pendingPlaylistDeleteId = null
-                                },
-                                onDismiss = { pendingPlaylistDeleteId = null }
-                            )
-                        } else {
-                            pendingPlaylistDeleteId = null
-                        }
-                    }
-                        }
-                    }
-                            }
+                            entry<WatchDestination.HomeMenu> { SecondaryScreenContent() }
+                            entry<WatchDestination.WatchLibrary> { SecondaryScreenContent() }
+                            entry<WatchDestination.PhoneLibrary> { SecondaryScreenContent() }
+                            entry<WatchDestination.WatchTrackPicker> { SecondaryScreenContent() }
+                            entry<WatchDestination.PhoneTrackPicker> { SecondaryScreenContent() }
+                            entry<WatchDestination.DownloadBuffer> { SecondaryScreenContent() }
+                            entry<WatchDestination.PlaylistEditor> { SecondaryScreenContent() }
+                            entry<WatchDestination.Cache> { SecondaryScreenContent() }
+                            entry<WatchDestination.SavedPlaylists> { SecondaryScreenContent() }
+                            entry<WatchDestination.PlaylistActions> { SecondaryScreenContent() }
+                            entry<WatchDestination.DeleteTrack> { SecondaryScreenContent() }
+                            entry<WatchDestination.OtherPage> { SecondaryScreenContent() }
                         }
                     )
                     }
