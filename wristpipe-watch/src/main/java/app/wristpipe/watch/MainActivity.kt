@@ -172,7 +172,6 @@ class MainActivity : ComponentActivity() {
     private var playlistShuffle by mutableStateOf(false)
     private var shuffleEnabled by mutableStateOf(false)
     private val playlistRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { WatchPlaylistRepository(applicationContext) }
-    private val temporaryCacheRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { WatchTemporaryCacheRepository(applicationContext) }
     private var savedPlaylists by mutableStateOf<List<JSONObject>>(emptyList())
     private var activePlaylistQueue by mutableStateOf<List<PlaylistItem>>(emptyList())
     private var activePlaylistIndex by mutableStateOf(-1)
@@ -1488,24 +1487,40 @@ class MainActivity : ComponentActivity() {
 
 
     private fun remoteCacheFile(track: RemoteMusicTrack): File {
-        return temporaryCacheRepository.remoteFile(track)
+        val key = MessageDigest.getInstance("SHA-256")
+            .digest(track.id.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        val extension = File(track.name).extension.lowercase().takeIf { it in setOf("mp3", "m4a") } ?: "audio"
+        return File(cacheDir, "wristpipe_remote_" + key + "." + extension)
     }
 
     private fun temporaryCacheEntries(): List<Pair<File, Long>> {
-        return temporaryCacheRepository.entries()
+        return cacheDir.listFiles()?.asSequence()
+            ?.filter { file ->
+                file.isFile &&
+                    file.name.startsWith("wristpipe_remote_") &&
+                    !file.name.endsWith(".part") &&
+                    !file.name.endsWith(".meta") &&
+                    !file.name.endsWith(".completed") &&
+                    file.extension.lowercase() in setOf("mp3", "m4a", "audio")
+            }
+            ?.map { file -> file to temporaryCacheCompletedAt(file) }
+            ?.sortedByDescending { it.second }
+            ?.toList()
+            ?: emptyList()
     }
 
     private fun temporaryCacheFiles(): List<File> =
-        temporaryCacheEntries().map {
-        return temporaryCacheRepository.files()
-    }
+        temporaryCacheEntries().map { it.first }
 
     private fun cacheMetadataFile(file: File): File = File(file.parentFile, file.name + ".meta")
 
     private fun cacheCompletionTimestampFile(file: File): File = File(file.parentFile, file.name + ".completed")
 
     private fun temporaryCacheCompletedAt(file: File): Long {
-        return temporaryCacheRepository.completedAt(file)
+        val recorded = try { cacheCompletionTimestampFile(file).readText(Charsets.UTF_8).trim().toLong() }
+            catch (_: Exception) { 0L }
+        return recorded.takeIf { it > 0L } ?: file.lastModified()
     }
 
     private fun formatCacheRemaining(file: File, now: Long = System.currentTimeMillis()): String {
@@ -1519,15 +1534,18 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun readTemporaryCacheDisplayName(file: File): String {
-        return temporaryCacheRepository.readDisplayName(file)
+        val metadata = cacheMetadataFile(file)
+        val storedName = try { if (metadata.exists()) metadata.readText(Charsets.UTF_8).trim() else "" }
+            catch (_: Exception) { "" }
+        return storedName.takeIf { it.isNotBlank() } ?: file.name
+            .removePrefix("wristpipe_remote_").substringBeforeLast('.').take(12)
+            .let { "Audio temporaneo ($it)" }
     }
 
     private fun temporaryCacheDisplayName(file: File): String =
         temporaryCacheDisplayNames[file.absolutePath]
             ?: file.name.removePrefix("wristpipe_remote_").substringBeforeLast('.').take(12)
-                .let {
-        return temporaryCacheDisplayNames[file.absolutePath] ?: temporaryCacheRepository.readDisplayName(file)
-    }
+                .let { "Audio temporaneo ($it)" }
 
     private fun saveCacheFileToLibrary(source: File, trackName: String) {
         if (!source.exists()) {
