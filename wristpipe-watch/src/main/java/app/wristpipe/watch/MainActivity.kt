@@ -1478,8 +1478,8 @@ class MainActivity : ComponentActivity() {
                     }
 
                     @Composable
-                    fun SecondaryScreenContent(screenPage: Int) {
-                        val currentPage = screenPage
+                    fun SecondaryScreenContent(destination: WatchDestination) {
+                        val currentPage = destination.page
                         val wearListState = wearListStates[currentPage.coerceIn(wearListStates.indices)]
                                                 val listRotaryBehavior = RotaryScrollableDefaults.behavior(
                                                     scrollableState = wearListState
@@ -1536,8 +1536,8 @@ class MainActivity : ComponentActivity() {
                                                     focusRequester = listRotaryFocusRequester
                                                 )
                                         ) {
-                                            when (currentPage) {
-                                                0 -> WatchHomeMenu(
+                                            when (destination) {
+                                                WatchDestination.HomeMenu -> WatchHomeMenu(
                                                     scaffoldPadding = scaffoldPadding,
                                                     listState = wearListStates[0],
                                                     watchTrackCount = tracks.size,
@@ -1551,7 +1551,7 @@ class MainActivity : ComponentActivity() {
                                                     onOpenPlaylists = menuOnOpenPlaylists,
                                                     onOpenCache = menuOnOpenCache
                                                 )
-                                                2 -> LazyColumn(
+                                                WatchDestination.WatchLibrary -> LazyColumn(
                                                     state = wearListState,
                                                     modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
                                                     contentPadding = scaffoldPadding,
@@ -1650,7 +1650,7 @@ class MainActivity : ComponentActivity() {
                                                         }
                                                     }
                                                 }
-                                                11 -> LazyColumn(
+                                                WatchDestination.SavedPlaylists -> LazyColumn(
                                                     state = wearListState,
                                                     modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
                                                     contentPadding = scaffoldPadding,
@@ -1807,7 +1807,7 @@ class MainActivity : ComponentActivity() {
                                                             }
                                                         }
                                                 }
-                                                6 -> LazyColumn(
+                                                WatchDestination.WatchTrackPicker -> LazyColumn(
                                                     state = wearListState,
                                                     modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
                                                     contentPadding = scaffoldPadding,
@@ -1888,7 +1888,7 @@ class MainActivity : ComponentActivity() {
                                         }
                         }
                                                 }
-                                                7 -> LazyColumn(
+                                                WatchDestination.PhoneTrackPicker -> LazyColumn(
                                                     state = wearListState,
                                                     modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
                                                     contentPadding = scaffoldPadding,
@@ -1972,7 +1972,7 @@ class MainActivity : ComponentActivity() {
                                         }
                         }
                                                 }
-                                                8 -> LazyColumn(
+                                                WatchDestination.DownloadBuffer -> LazyColumn(
                                                     state = wearListState,
                                                     modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
                                                     contentPadding = scaffoldPadding,
@@ -2024,7 +2024,7 @@ class MainActivity : ComponentActivity() {
                                         }
                         }
                                                 }
-                                                3 -> LazyColumn(
+                                                WatchDestination.PhoneLibrary -> LazyColumn(
                                                     state = wearListState,
                                                     modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
                                                     contentPadding = scaffoldPadding,
@@ -2144,7 +2144,7 @@ class MainActivity : ComponentActivity() {
                                         }
                         }
                                                 }
-                                                10 -> LazyColumn(
+                                                WatchDestination.Cache -> LazyColumn(
                                                     state = wearListState,
                                                     modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
                                                     contentPadding = scaffoldPadding,
@@ -2296,7 +2296,7 @@ class MainActivity : ComponentActivity() {
                                                         }
                                                     }
                                                 }
-                                                9 -> LazyColumn(
+                                                WatchDestination.PlaylistEditor -> LazyColumn(
                                                     state = wearListState,
                                                     modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
                                                     contentPadding = scaffoldPadding,
@@ -2494,7 +2494,7 @@ class MainActivity : ComponentActivity() {
                                         }
                         }
                                                 }
-                                                12 -> LazyColumn(
+                                                WatchDestination.PlaylistActions -> LazyColumn(
                                                     state = wearListState,
                                                     modifier = Modifier.fillMaxSize(),
                                                     contentPadding = scaffoldPadding,
@@ -2553,7 +2553,7 @@ class MainActivity : ComponentActivity() {
                                                         }
                                                     }
                                                 }
-                                                13 -> LazyColumn(
+                                                WatchDestination.DeleteTrack -> LazyColumn(
                                                     state = wearListState,
                                                     modifier = Modifier.fillMaxSize(),
                                                     contentPadding = scaffoldPadding,
@@ -2758,18 +2758,18 @@ class MainActivity : ComponentActivity() {
                             entry<WatchDestination.PlayerAndMenu> {
                                 Box(Modifier.fillMaxSize())
                             }
-                            entry<WatchDestination.HomeMenu> { SecondaryScreenContent(WatchDestination.HomeMenu.page) }
-                            entry<WatchDestination.WatchLibrary> { SecondaryScreenContent(WatchDestination.WatchLibrary.page) }
-                            entry<WatchDestination.PhoneLibrary> { SecondaryScreenContent(WatchDestination.PhoneLibrary.page) }
-                            entry<WatchDestination.WatchTrackPicker> { SecondaryScreenContent(WatchDestination.WatchTrackPicker.page) }
-                            entry<WatchDestination.PhoneTrackPicker> { SecondaryScreenContent(WatchDestination.PhoneTrackPicker.page) }
-                            entry<WatchDestination.DownloadBuffer> { SecondaryScreenContent(WatchDestination.DownloadBuffer.page) }
-                            entry<WatchDestination.PlaylistEditor> { SecondaryScreenContent(WatchDestination.PlaylistEditor.page) }
-                            entry<WatchDestination.Cache> { SecondaryScreenContent(WatchDestination.Cache.page) }
-                            entry<WatchDestination.SavedPlaylists> { SecondaryScreenContent(WatchDestination.SavedPlaylists.page) }
-                            entry<WatchDestination.PlaylistActions> { SecondaryScreenContent(WatchDestination.PlaylistActions.page) }
-                            entry<WatchDestination.DeleteTrack> { SecondaryScreenContent(WatchDestination.DeleteTrack.page) }
-                            entry<WatchDestination.OtherPage> { SecondaryScreenContent(it.page) }
+                            entry<WatchDestination.HomeMenu> { SecondaryScreenContent(WatchDestination.HomeMenu) }
+                            entry<WatchDestination.WatchLibrary> { SecondaryScreenContent(WatchDestination.WatchLibrary) }
+                            entry<WatchDestination.PhoneLibrary> { SecondaryScreenContent(WatchDestination.PhoneLibrary) }
+                            entry<WatchDestination.WatchTrackPicker> { SecondaryScreenContent(WatchDestination.WatchTrackPicker) }
+                            entry<WatchDestination.PhoneTrackPicker> { SecondaryScreenContent(WatchDestination.PhoneTrackPicker) }
+                            entry<WatchDestination.DownloadBuffer> { SecondaryScreenContent(WatchDestination.DownloadBuffer) }
+                            entry<WatchDestination.PlaylistEditor> { SecondaryScreenContent(WatchDestination.PlaylistEditor) }
+                            entry<WatchDestination.Cache> { SecondaryScreenContent(WatchDestination.Cache) }
+                            entry<WatchDestination.SavedPlaylists> { SecondaryScreenContent(WatchDestination.SavedPlaylists) }
+                            entry<WatchDestination.PlaylistActions> { SecondaryScreenContent(WatchDestination.PlaylistActions) }
+                            entry<WatchDestination.DeleteTrack> { SecondaryScreenContent(WatchDestination.DeleteTrack) }
+                            entry<WatchDestination.OtherPage> { SecondaryScreenContent(it) }
                         }
                     )
                     }
