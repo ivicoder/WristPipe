@@ -256,7 +256,11 @@ class MainActivity : ComponentActivity() {
     // né la coda usata per i trasferimenti audio Wearable.
     private val backgroundExecutor = Executors.newSingleThreadExecutor()
     private var metadataLoadSequence = 0L
-    private var mediaPlayer: MediaPlayer? = null
+    private val mediaPlayerSession by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        WatchPlaybackSession(mediaPlayerFactory)
+    }
+    private val mediaPlayer: MediaPlayer?
+        get() = mediaPlayerSession.current
     private val audioManager by lazy { getSystemService(AUDIO_SERVICE) as AudioManager }
     private val listRotaryFocusRequester = FocusRequester()
 
@@ -2262,8 +2266,7 @@ class MainActivity : ComponentActivity() {
 
     private fun startRemoteStreamPlayback(source: ProgressiveAudioDataSource) {
         try {
-            val player = mediaPlayerFactory.create()
-            mediaPlayer = player
+            val player = mediaPlayerSession.create()
             resetBufferingState()
             installBufferingListener(player)
             player.setDataSource(source)
@@ -2287,8 +2290,7 @@ class MainActivity : ComponentActivity() {
                     val resumePosition = try { failedPlayer.currentPosition.coerceAtLeast(0) } catch (_: Exception) { playbackPositionMs }
                     WristPipeDiagnosticLog.append(this, "MEDIAPLAYER_ERROR", "remote=true what=$what extra=$extra pos=$resumePosition bytes=$remoteReceivedBytes")
                     playbackPositionMs = resumePosition
-                    try { failedPlayer.release() } catch (_: Exception) { }
-                    mediaPlayer = null
+                    mediaPlayerSession.release(failedPlayer)
                     playerPrepared = false
                     isPlaying = false
                     if (pendingRemoteRequestId != null && progressiveAudioSource != null) {
@@ -2310,8 +2312,7 @@ class MainActivity : ComponentActivity() {
 
     private fun startRemoteTempPlayback(file: File) {
         try {
-            val player = mediaPlayerFactory.create()
-            mediaPlayer = player
+            val player = mediaPlayerSession.create()
             resetBufferingState()
             installBufferingListener(player)
             player.setDataSource(file.absolutePath)
@@ -3061,8 +3062,7 @@ class MainActivity : ComponentActivity() {
         playerPrepared = false
         isPlaying = false
         try {
-            val created = mediaPlayerFactory.create()
-            mediaPlayer = created
+            val created = mediaPlayerSession.create()
             resetBufferingState()
             installBufferingListener(created)
             created.setDataSource(track.file.absolutePath)
@@ -3172,8 +3172,7 @@ class MainActivity : ComponentActivity() {
     private fun releasePlayer() {
         WristPipeDiagnosticLog.append(this, "PLAYER_RELEASE",
             "page=${currentDestination.page} playing=$isPlaying prepared=$playerPrepared pos=$playbackPositionMs bytes=$remoteReceivedBytes")
-        try { mediaPlayer?.release() } catch (_: Exception) { }
-        mediaPlayer = null
+        mediaPlayerSession.release()
         try { progressiveAudioSource?.close() } catch (_: Exception) { }
         progressiveAudioSource = null
         resetBufferingState()
