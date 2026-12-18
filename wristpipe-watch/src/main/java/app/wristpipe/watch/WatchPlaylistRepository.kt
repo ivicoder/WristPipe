@@ -85,21 +85,21 @@ internal class WatchPlaylistRepository(context: Context) {
 
     fun moveTrack(playlistId: String, from: Int, to: Int): Snapshot? {
         val current = load()
-        val updated = current.playlists.map { item ->
-            if (item.optString("id") != playlistId) return@map item
-            val source = item.optJSONArray("tracks") ?: JSONArray()
-            if (from !in 0 until source.length() || to !in 0 until source.length() || from == to) {
-                return null
-            }
-            val ordered = (0 until source.length()).mapNotNull { source.optJSONObject(it) }.toMutableList()
-            if (from !in ordered.indices || to !in ordered.indices) return null
-            val moved = ordered.removeAt(from)
-            ordered.add(to, moved)
-            item.put("tracks", JSONArray(ordered))
-            item.put("updatedAt", System.currentTimeMillis())
-            item
-        }
-        if (updated.none { it.optString("id") == playlistId }) return null
+        val updated = current.playlists.toMutableList()
+        val playlistIndex = updated.indexOfFirst { it.optString("id") == playlistId }
+        if (playlistIndex < 0) return null
+
+        val playlist = updated[playlistIndex]
+        val source = playlist.optJSONArray("tracks") ?: JSONArray()
+        if (from !in 0 until source.length() || to !in 0 until source.length() || from == to) return null
+
+        val ordered = (0 until source.length()).mapNotNull { source.optJSONObject(it) }.toMutableList()
+        if (from !in ordered.indices || to !in ordered.indices) return null
+        val moved = ordered.removeAt(from)
+        ordered.add(to, moved)
+        playlist.put("tracks", JSONArray(ordered))
+        playlist.put("updatedAt", System.currentTimeMillis())
+
         save(updated, current.deletedIds)
         return load()
     }
