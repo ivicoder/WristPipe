@@ -425,7 +425,7 @@ internal fun WearIconBadge(
 }
 
 @Composable
-private fun WearPhoneConnectionIcon(connected: Boolean) {
+internal fun WearPhoneConnectionIcon(connected: Boolean) {
     Box(
         modifier = Modifier.fillMaxWidth().height(22.dp),
         contentAlignment = Alignment.Center
