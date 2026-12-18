@@ -1811,7 +1811,13 @@ class MainActivity : ComponentActivity() {
                                                     formatTrackSize = { formatSize(it) },
                                                     onTrackSelectionChange = { source, id, name, size, selected ->
                                                         setPlaylistTrackSelected(source, id, name, size, selected)
-                                                    }
+                                                    },
+                                                    watchId = { it.name },
+                                                    watchName = { it.name },
+                                                    watchSize = { it.size },
+                                                    phoneId = { it.id },
+                                                    phoneName = { it.name },
+                                                    phoneSize = { it.size }
                                                 )
                                                 WatchDestination.PlaylistActions -> LazyColumn(
                                                     state = wearListState,
