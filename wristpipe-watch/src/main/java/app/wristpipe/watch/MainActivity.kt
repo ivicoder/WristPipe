@@ -1610,17 +1610,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun pruneExpiredTemporaryCache() {
-        val now = System.currentTimeMillis()
-        temporaryCacheFiles().forEach { file ->
-            if ((file != remoteTempFile || !isPlaying) && now - temporaryCacheCompletedAt(file) > TEMP_CACHE_TTL_MS) {
-                try { file.delete() } catch (_: Exception) { }
-                try { cacheMetadataFile(file).delete() } catch (_: Exception) { }
-                try { cacheCompletionTimestampFile(file).delete() } catch (_: Exception) { }
-            }
-        }
-        refreshTemporaryCacheInfo()
-    }
+    
 
     private fun refreshTemporaryCacheInfo() {
         val requestId = ++cacheInfoRequestId
@@ -1677,38 +1667,15 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun shuffleJsonArray(source: JSONArray): JSONArray {
-        val values = (0 until source.length()).mapNotNull { source.optJSONObject(it) }
-            .shuffled()
-        return JSONArray().also { result -> values.forEach { result.put(it) } }
-    }
+    
 
     private fun refreshSavedPlaylists() {
         savedPlaylists = playlistRepository.load().playlists
     }
 
-    private fun sendWatchPlaylists(nodeId: String) {
-        Wearable.getMessageClient(this).sendMessage(nodeId, PLAYLIST_SYNC_PATH, playlistRepository.payload())
-    }
+    
 
-    private fun receivePlaylistSync(data: ByteArray) {
-        try {
-            val root = JSONObject(String(data, Charsets.UTF_8))
-            val incoming = root.optJSONArray("playlists") ?: JSONArray()
-            val snapshot = playlistRepository.merge(
-                incoming,
-                root.optJSONArray("deletedIds") ?: JSONArray()
-            )
-            refreshSavedPlaylists()
-            val reply = playlistRepository.payload(snapshot)
-            Wearable.getNodeClient(this).connectedNodes.addOnSuccessListener { nodes ->
-                nodes.firstOrNull()?.let { Wearable.getMessageClient(this).sendMessage(it.id, PLAYLIST_SYNC_PATH, reply) }
-            }
-            status = "Playlist sincronizzate dal telefono: ${incoming.length()} ricevute."
-        } catch (error: Exception) {
-            status = "Sincronizzazione playlist non valida: ${error.localizedMessage}"
-        }
-    }
+    
 
     private fun deleteSavedPlaylist(playlist: JSONObject) {
         try {
@@ -1817,13 +1784,7 @@ class MainActivity : ComponentActivity() {
         navigateTo(WatchDestination.PlaylistEditor)
     }
 
-    private fun cancelPlaylistDraft() {
-        clearPlaylistSelection()
-        playlistNameInput = ""
-        playlistShuffle = false
-        editingPlaylistId = null
-        navigateTo(playlistParentDestination)
-    }
+    
 
     private fun moveSavedPlaylistTrack(playlistId: String, from: Int, to: Int): Boolean {
         try {
@@ -2898,12 +2859,7 @@ class MainActivity : ComponentActivity() {
         volumePercent = (current * 100) / maximum
     }
 
-    private fun applyVolumePercent(percent: Int) {
-        val maximum = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
-        val target = (maximum * percent.coerceIn(0, 100) / 100f).roundToInt().coerceIn(0, maximum)
-        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
-        updateVolumeLabel()
-    }
+    
 
     private fun adjustVolume(delta: Int) {
         val maximum = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
@@ -3161,27 +3117,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun togglePlayback(track: MusicTrack) {
-        if (playingName == track.name && playerPrepared) {
-            if (isPlaying) {
-                mediaPlayer?.let { active ->
-                    active.pause()
-                    updatePlaybackProgress(active)
-                }
-                isPlaying = false
-                resumeAfterFocusGain = false
-                status = "Riproduzione in pausa."
-            } else if (requestAudioFocus()) {
-                mediaPlayer?.start()
-                isPlaying = true
-                status = "Riproduzione avviata."
-            } else {
-                status = "Audio occupato da un'altra applicazione."
-            }
-            return
-        }
-        playTrack(track)
-    }
+    
 
     private fun playTrack(track: MusicTrack, fromPlaylist: Boolean = false, source: String = "watch") {
         if (!fromPlaylist) {
@@ -3316,47 +3252,7 @@ class MainActivity : ComponentActivity() {
         if (previous != null) playTrack(previous) else current?.seekTo(0)
     }
 
-    private fun resetPlayerFromMenu() {
-        // Interrompe anche una ricezione audio in corso dal telefono: chiudere il
-        // canale Wearable interrompe il trasferimento lato sorgente; l'ID invalida
-        // inoltre callback, timeout e tentativi di riconnessione ancora pendenti.
-        val canceledRequestId = pendingRemoteRequestId
-        clearRemoteRequestTimeout()
-        cancelRemoteRetry()
-        cancelRemoteChannelWatchdog()
-        val channelToClose = activeRemoteChannel
-        activeRemoteChannel = null
-        try {
-            channelToClose?.let { Wearable.getChannelClient(this).close(it) }
-        } catch (_: Exception) { }
-        if (canceledRequestId != null) {
-            try { progressiveAudioSource?.fail(java.io.IOException("Reset del lettore.")) } catch (_: Exception) { }
-            try { progressiveAudioSource?.close() } catch (_: Exception) { }
-            progressiveAudioSource = null
-            pendingRemoteRequestId = null
-        }
-
-        releasePlayer()
-        selectedTrack = null
-        remoteTempFile = null // La cache fisica resta conservata; si azzera solo il riferimento attivo.
-        remoteTransferFinalized = false
-        remoteReconnectInProgress = false
-        remoteRetryCount = 0
-        remoteExpectedSize = 0L
-        remoteReceivedBytes = 0L
-        remoteProgressBytes = 0L
-        remoteTrackDurationMs = 0
-        activePlaylistQueue = emptyList()
-        activePlaylistIndex = -1
-        activePlaybackSource = "watch"
-        activePhoneTrackId = null
-        shuffleEnabled = false
-        resetBufferingState()
-        playbackPositionMs = 0
-        playbackDurationMs = 0
-        playbackProgressFraction = 0f
-        status = "Lettore resettato. Pronto per un nuovo brano."
-    }
+    
 
     private fun releasePlayer() {
         WristPipeDiagnosticLog.append(this, "PLAYER_RELEASE",
