@@ -1,7 +1,6 @@
 package app.wristpipe.watch
 
 import android.content.Context
-import com.google.android.gms.tasks.Task
 import com.google.android.gms.tasks.Tasks
 import com.google.android.gms.wearable.ChannelClient
 import com.google.android.gms.wearable.Wearable
@@ -41,7 +40,7 @@ internal class WatchIncomingTransferRepository(context: Context) {
         return IncomingOffer(id, name, size, sha256, sourceNodeId)
     }
 
-    fun sendDecision(incoming: IncomingOffer, accepted: Boolean): Task<Void> {
+    fun sendDecision(incoming: IncomingOffer, accepted: Boolean) {
         val response = JSONObject()
             .put("id", incoming.id)
             .put("accepted", accepted)
