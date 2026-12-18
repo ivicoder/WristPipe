@@ -484,7 +484,7 @@ class MainActivity : ComponentActivity() {
     // currentPage è solo uno snapshot per UI/diagnostica; il back stack Navigation 3
     // è la fonte di verità e viene aggiornato esclusivamente dai dispatcher qui sotto.
     private var currentPage by mutableStateOf(1)
-    private var navigationDispatcher: ((Int) -> Unit)? = null
+    private var navigationDispatcher: ((WatchDestination) -> Unit)? = null
     private var backNavigationDispatcher: (() -> Unit)? = null
     private var menuVisible by mutableStateOf(false)
     private var offer by mutableStateOf<IncomingOffer?>(null)
@@ -890,15 +890,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun navigateTo(page: Int) {
-        if (page == 0) refreshMenuBatteryStatus()
+    private fun navigateTo(page: Int) = navigateTo(WatchDestination.forPage(page))
+
+    private fun navigateTo(destination: WatchDestination) {
+        if (destination == WatchDestination.HomeMenu) refreshMenuBatteryStatus()
         val dispatch = navigationDispatcher
         if (dispatch != null) {
-            dispatch(page)
+            dispatch(destination)
         } else {
             WristPipeDiagnosticLog.append(
                 this, "NAVIGATION_DISPATCH_UNAVAILABLE",
-                "requestedPage=$page currentPage=$currentPage"
+                "destination=$destination currentPage=$currentPage"
             )
         }
     }
@@ -910,13 +912,13 @@ class MainActivity : ComponentActivity() {
 
     private fun openSavedPlaylists() {
         savedPlaylistsParentPage = currentPage
-        navigateTo(11)
+        navigateTo(WatchDestination.SavedPlaylists)
     }
 
     private fun openCache() {
         cacheParentPage = currentPage
         refreshTemporaryCacheInfo()
-        navigateTo(10)
+        navigateTo(WatchDestination.Cache)
     }
 
     private fun goBack() {
@@ -1133,7 +1135,7 @@ class MainActivity : ComponentActivity() {
                 val wearListStates = rememberWearListStates()
                 // Callback stabili: un cambio di stato in Activity non invalida
                 // tutte le card del menu solo perché sono state create nuove lambda.
-                val menuOnOpenWatchLibrary = remember(this@MainActivity) { { mainTabsParentPage = 1; navigateTo(2); refreshLibraryAsync() } }
+                val menuOnOpenWatchLibrary = remember(this@MainActivity) { { mainTabsParentPage = 1; navigateTo(WatchDestination.WatchLibrary); refreshLibraryAsync() } }
                 val menuOnPlayAllWatch = remember(this@MainActivity) {
                     {
                         refreshLibraryAsync {
@@ -1151,7 +1153,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
-                val menuOnOpenPhoneLibrary = remember(this@MainActivity) { { mainTabsParentPage = 1; navigateTo(3) } }
+                val menuOnOpenPhoneLibrary = remember(this@MainActivity) { { mainTabsParentPage = 1; navigateTo(WatchDestination.PhoneLibrary) } }
                 val menuOnPlayAllPhone = remember(this@MainActivity) {
                     { playAllPhoneAfterLibrary = true; requestRemoteLibrary() }
                 }
@@ -1168,7 +1170,7 @@ class MainActivity : ComponentActivity() {
                         playlistStatus = "Seleziona brani dalle due librerie."
                         refreshLibraryAsync()
                         requestRemoteLibrary()
-                        navigateTo(9)
+                        navigateTo(WatchDestination.PlaylistEditor)
                     }
                 }
                 val menuOnOpenCache = remember(this@MainActivity) {
@@ -1237,8 +1239,8 @@ class MainActivity : ComponentActivity() {
                     val swipeDismissableStrategy = rememberSwipeDismissableSceneStrategy<NavKey>()
 
                     DisposableEffect(watchBackStack) {
-                        navigationDispatcher = { requestedPage ->
-                            WatchNavigationController.navigateToPage(watchBackStack, requestedPage)
+                        navigationDispatcher = { destination ->
+                            WatchNavigationController.navigateToDestination(watchBackStack, destination)
                         }
                         backNavigationDispatcher = {
                             WatchNavigationController.navigateBack(watchBackStack)
@@ -2441,7 +2443,7 @@ class MainActivity : ComponentActivity() {
                                                                         Text(formatSize(track.size), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                                                     }
                                                                     Box(Modifier.size(34.dp).clip(CircleShape)
-                                                                        .clickable { selectedTrack = track; pendingDelete = track; navigateTo(13) },
+                                                                        .clickable { selectedTrack = track; pendingDelete = track; navigateTo(WatchDestination.DeleteTrack) },
                                                                         contentAlignment = Alignment.Center) {
                                                                         WearOutlineIcon("trash-2", MaterialTheme.colorScheme.error, Modifier.size(18.dp))
                                                                     }
