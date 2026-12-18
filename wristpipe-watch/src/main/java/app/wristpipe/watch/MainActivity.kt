@@ -1765,158 +1765,34 @@ class MainActivity : ComponentActivity() {
                                                         navigateTo(WatchDestination.PlayerAndMenu)
                                                     }
                                                 )
-                                                WatchDestination.Cache -> LazyColumn(
-                                                    state = wearListState,
-                                                    modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
+                                                WatchDestination.Cache -> CacheScreen(
+                                                    listState = wearListState,
                                                     contentPadding = scaffoldPadding,
-                                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                                    verticalArrangement = Arrangement.spacedBy(3.dp)
-                                                ) {
-                                                    item {
-                                            
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    
-                                            ) {
-                         WearPageTitle("CACHE", "Scadenza automatica: 24 ore") 
-                                        }
-                        }
-                                                    val cacheFiles = temporaryCacheFilesState
-                                                    val cacheTransferInProgress = remotePlayingName != null &&
-                                                        !remoteTransferFinalized && remoteExpectedSize > 0L
-                                                    if (cacheTransferInProgress) {
-                                                        item {
-                                                            val received = remoteProgressBytes.coerceIn(0L, remoteExpectedSize)
-                                                            val progress = (received.toFloat() / remoteExpectedSize.toFloat()).coerceIn(0f, 1f)
-                                                            val percent = (progress * 100f).toInt().coerceIn(0, 100)
-                                                            
-                                                            Box(
-                                                                modifier = Modifier.fillMaxWidth()
-                                                            ) {
-                                                                Card(modifier = Modifier.fillMaxWidth()) {
-                                                                    Column(
-                                                                        Modifier.fillMaxWidth().padding(10.dp),
-                                                                        verticalArrangement = Arrangement.spacedBy(5.dp)
-                                                                    ) {
-                                                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                                                            WearOutlineIcon("download", MaterialTheme.colorScheme.primary, Modifier.size(16.dp))
-                                                                            Text("TRASFERIMENTO IN CORSO", modifier = Modifier.padding(start = 6.dp),
-                                                                                fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                                                                                color = MaterialTheme.colorScheme.primary)
-                                                                        }
-                                                                        Text(remotePlayingName ?: "Audio dal Phone", fontSize = 13.sp,
-                                                                            fontWeight = FontWeight.SemiBold, maxLines = 2,
-                                                                            overflow = TextOverflow.Ellipsis)
-                                                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                                                            Text("$percent%", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                                                            Text("${formatSize(received)} / ${formatSize(remoteExpectedSize)}",
-                                                                                fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                                        }
-                                                                        Box(Modifier.fillMaxWidth().height(7.dp).clip(CircleShape)
-                                                                            .background(Color(0x553B6E9D))) {
-                                                                            Box(Modifier.fillMaxWidth(progress).height(7.dp).clip(CircleShape)
-                                                                                .background(Color(0xFF38C8F4)))
-                                                                        }
-                                                                    }
-                                                                }
-                                                            }
-                                                        }
-                                                    }
-                                                    item {
-                                                        Row(
-                                                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 3.dp),
-                                                            horizontalArrangement = Arrangement.Center,
-                                                            verticalAlignment = Alignment.CenterVertically
-                                                        ) {
-                                                            WearOutlineIcon("hard-drive", MaterialTheme.colorScheme.primary, Modifier.size(17.dp))
-                                                            Text(formatSize(temporaryCacheSize), modifier = Modifier.padding(start = 7.dp),
-                                                                fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                                                                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                                                        }
-                                                    }
-                                                    if (cacheFiles.isEmpty() && !cacheTransferInProgress) {
-                                                        item {
-                                            
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    
-                                            ) {
-                        
-                                                            Card(modifier = Modifier.fillMaxWidth()) {
-                                                                Column(Modifier.fillMaxWidth().padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                                                    WearOutlineIcon("clock", MaterialTheme.colorScheme.primary, Modifier.size(26.dp))
-                                                                    Text("Cache vuota", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                                                    Text("I brani riprodotti dal telefono compariranno qui.",
-                                                                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                                                                }
-                                                            }
-                                                        
-                                        }
-                        }
-                                                    } else {
-                                                        items(cacheFiles, key = { it.name }) {
-                                            cacheFile ->
-                                             
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    
-                                            ) {
-                         
-                                                            val cacheName = temporaryCacheDisplayName(cacheFile)
-                                                            val remaining = formatCacheRemaining(cacheFile, cacheCountdownTick)
-                                                            Card(onClick = {
-                                                                selectedCacheFile = if (selectedCacheFile == cacheFile) null else cacheFile
-                                                                pendingCacheActionFile = null
-                                                                pendingCacheAction = ""
-                                                            }, modifier = Modifier.fillMaxWidth()) {
-                                                                Column(Modifier.fillMaxWidth().padding(7.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                                    Text(cacheName, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                                                                    Text("${formatSize(cacheFile.length())} · scadenza tra $remaining",
-                                                                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                                    if (selectedCacheFile == cacheFile) {
-                                                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End,
-                                                                            verticalAlignment = Alignment.CenterVertically) {
-                                                                            Box(Modifier.size(36.dp).clip(CircleShape).background(Color(0xFF176B58))
-                                                                                .clickable { pendingCacheActionFile = cacheFile; pendingCacheAction = "save" },
-                                                                                contentAlignment = Alignment.Center) {
-                                                                                Text("↓", fontSize = 21.sp, color = Color.White)
-                                                                            }
-                                                                            Spacer(Modifier.size(10.dp))
-                                                                            Box(Modifier.size(36.dp).clip(CircleShape).background(Color(0xFF9D3548))
-                                                                                .clickable { pendingCacheActionFile = cacheFile; pendingCacheAction = "delete" },
-                                                                                contentAlignment = Alignment.Center) {
-                                                                                Text("♲", fontSize = 19.sp, color = Color.White)
-                                                                            }
-                                                                        }
-                                                                    }
-                                                                }
-                                                            }
-                                                        
-                                        }
-                        }
-                                                    }
-                                                    item {
-                                                        Card(
-                                                            onClick = { showClearCacheConfirmation = true },
-                                                            modifier = Modifier.fillMaxWidth()
-                                                        ) {
-                                                            Row(
-                                                                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp),
-                                                                verticalAlignment = Alignment.CenterVertically
-                                                            ) {
-                                                                WearIconBadge("trash-2", Color(0xFFFF9AA8), Color(0x335D2632))
-                                                                Column(Modifier.weight(1f).padding(start = 9.dp)) {
-                                                                    Text("SVUOTA CACHE", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                                                }
-                                                                WearOutlineIcon("chevron-right", MaterialTheme.colorScheme.onSurfaceVariant, Modifier.size(16.dp))
-                                                            }
-                                                        }
-                                                    }
-                                                }
+                                                    files = temporaryCacheFilesState,
+                                                    totalSizeLabel = formatSize(temporaryCacheSize),
+                                                    transferName = remotePlayingName,
+                                                    transferFinalized = remoteTransferFinalized,
+                                                    expectedBytes = remoteExpectedSize,
+                                                    receivedBytes = remoteProgressBytes,
+                                                    selectedFile = selectedCacheFile,
+                                                    displayName = { temporaryCacheDisplayName(it) },
+                                                    remainingTime = { file -> formatCacheRemaining(file, cacheCountdownTick) },
+                                                    sizeLabel = { formatSize(it) },
+                                                    onToggleFile = { file ->
+                                                        selectedCacheFile = if (selectedCacheFile == file) null else file
+                                                        pendingCacheActionFile = null
+                                                        pendingCacheAction = ""
+                                                    },
+                                                    onSaveFile = { file ->
+                                                        pendingCacheActionFile = file
+                                                        pendingCacheAction = "save"
+                                                    },
+                                                    onDeleteFile = { file ->
+                                                        pendingCacheActionFile = file
+                                                        pendingCacheAction = "delete"
+                                                    },
+                                                    onClearCache = { showClearCacheConfirmation = true }
+                                                )
                                                 WatchDestination.PlaylistEditor -> LazyColumn(
                                                     state = wearListState,
                                                     modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
