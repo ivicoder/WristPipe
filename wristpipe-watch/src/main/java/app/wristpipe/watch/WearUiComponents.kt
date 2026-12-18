@@ -291,7 +291,7 @@ internal fun WearPhoneConnectionIcon(connected: Boolean) {
 
 
 @Composable
-private fun WearBufferingWave(tint: Color, modifier: Modifier = Modifier) {
+internal fun WearBufferingWave(tint: Color, modifier: Modifier = Modifier) {
     val transition = rememberInfiniteTransition(label = "wristpipe-buffering-wave")
     val phase by transition.animateFloat(
         initialValue = 0f,
