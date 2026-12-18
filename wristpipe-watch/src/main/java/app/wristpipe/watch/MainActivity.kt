@@ -109,6 +109,7 @@ import androidx.wear.compose.material3.ColorScheme
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Slider
 import androidx.wear.compose.material3.Text
+import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import androidx.navigation3.runtime.entryProvider
@@ -1367,58 +1368,7 @@ class MainActivity : ComponentActivity() {
                 val menuOnOpenCache = remember(this@MainActivity) {
                     { cacheParentPage = 1; refreshTemporaryCacheInfo(); navigateTo(10) }
                 }
-                @Composable
-                fun SecondaryDestinationContent() {
-                        val watchBackStack = rememberNavBackStack(WatchDestination.PlayerAndMenu)
-                        val swipeDismissableStrategy = rememberSwipeDismissableSceneStrategy<WatchDestination>()
-
-                        // Keep the player Pager mounted as a stable sibling. Navigation 3 owns
-                        // only the secondary destination layer, so returning from Phone/Watch
-                        // does not dispose and recreate the reader's gesture/focus hierarchy.
-                        LaunchedEffect(currentPage) {
-                            val target = if (currentPage == 1) {
-                                WatchDestination.PlayerAndMenu
-                            } else {
-                                WatchDestination.Secondary(currentPage)
-                            }
-                            val existingIndex = watchBackStack.indexOf(target)
-                            if (existingIndex >= 0) {
-                                while (watchBackStack.lastIndex > existingIndex) {
-                                    watchBackStack.removeAt(watchBackStack.lastIndex)
-                                }
-                            } else {
-                                watchBackStack.add(target)
-                            }
-                        }
-
-                        LaunchedEffect(watchBackStack.lastOrNull()) {
-                            val page = when (val destination = watchBackStack.lastOrNull()) {
-                                WatchDestination.PlayerAndMenu -> 1
-                                is WatchDestination.Secondary -> destination.page
-                                else -> 1
-                            }
-                            if (currentPage != page) currentPage = page
-                        }
-
-                        NavDisplay(
-                            backStack = watchBackStack,
-                            modifier = Modifier.fillMaxSize(),
-                            sceneStrategies = listOf(swipeDismissableStrategy),
-                            entryProvider = entryProvider {
-                                entry<WatchDestination.PlayerAndMenu> {
-                                    // The actual reader/menu Pager remains mounted behind this
-                                    // transparent root entry to preserve its state and hit target.
-                                    Box(Modifier.fillMaxSize())
-                                }
-                                entry<WatchDestination.Secondary> {
-                                    SecondaryDestinationContent()
-                                }
-                            }
-                        )
-                }
-
                 AppScaffold {
-                    BackHandler(enabled = currentPage != 1) { goBack() }
                     // Mantiene il Pager vivo durante la navigazione secondaria: il ritorno
                     // al Lettore non deve ricreare la gerarchia di gesture e focus.
                     val rootComposeView = LocalView.current
@@ -1477,8 +1427,45 @@ class MainActivity : ComponentActivity() {
                                 onOpenCache = menuOnOpenCache
                             )
                         }
-                        if (currentPage != 1) {
-                        val wearListState = wearListStates[currentPage.coerceIn(wearListStates.indices)]
+                        val watchBackStack = rememberNavBackStack(WatchDestination.PlayerAndMenu as NavKey)
+                    val swipeDismissableStrategy = rememberSwipeDismissableSceneStrategy<NavKey>()
+
+                    LaunchedEffect(currentPage) {
+                        val target: NavKey = if (currentPage == 1) {
+                            WatchDestination.PlayerAndMenu
+                        } else {
+                            WatchDestination.Secondary(currentPage)
+                        }
+                        val existingIndex = watchBackStack.indexOf(target)
+                        if (existingIndex >= 0) {
+                            while (watchBackStack.lastIndex > existingIndex) {
+                                watchBackStack.removeAt(watchBackStack.lastIndex)
+                            }
+                        } else {
+                            watchBackStack.add(target)
+                        }
+                    }
+
+                    LaunchedEffect(watchBackStack.lastOrNull()) {
+                        val page = when (val destination = watchBackStack.lastOrNull()) {
+                            WatchDestination.PlayerAndMenu -> 1
+                            is WatchDestination.Secondary -> destination.page
+                            else -> 1
+                        }
+                        if (currentPage != page) currentPage = page
+                    }
+
+                    NavDisplay(
+                        backStack = watchBackStack,
+                        onBack = { if (watchBackStack.size > 1) watchBackStack.removeAt(watchBackStack.lastIndex) },
+                        modifier = Modifier.fillMaxSize(),
+                        sceneStrategies = listOf(swipeDismissableStrategy),
+                        entryProvider = entryProvider<NavKey> {
+                            entry<WatchDestination.PlayerAndMenu> {
+                                Box(Modifier.fillMaxSize())
+                            }
+                            entry<WatchDestination.Secondary> {
+                                val wearListState = wearListStates[currentPage.coerceIn(wearListStates.indices)]
                         val listRotaryBehavior = RotaryScrollableDefaults.behavior(
                             scrollableState = wearListState
                         )
@@ -2745,7 +2732,9 @@ class MainActivity : ComponentActivity() {
                     }
                         }
                     }
-                    }
+                            }
+                        }
+                    )
                     }
                 }
             }
