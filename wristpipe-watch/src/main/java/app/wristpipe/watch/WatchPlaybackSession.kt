@@ -38,6 +38,25 @@ internal class WatchPlaybackSession(
         player.setOnCompletionListener { if (current === player) onCompletion() }
     }
 
+    fun installErrorListener(player: MediaPlayer, onError: (what: Int, extra: Int) -> Unit) {
+        player.setOnErrorListener { source, what, extra ->
+            if (current === source) onError(what, extra)
+            true
+        }
+    }
+
+    fun start(player: MediaPlayer? = current) {
+        requireNotNull(player) { "No active MediaPlayer" }.start()
+    }
+
+    fun pause(player: MediaPlayer? = current) {
+        requireNotNull(player) { "No active MediaPlayer" }.pause()
+    }
+
+    fun seekTo(positionMs: Int, player: MediaPlayer? = current) {
+        requireNotNull(player) { "No active MediaPlayer" }.seekTo(positionMs)
+    }
+
     fun release(player: MediaPlayer? = current) {
         if (player == null) return
         if (current === player) current = null

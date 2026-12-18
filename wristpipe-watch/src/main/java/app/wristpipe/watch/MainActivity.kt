@@ -2254,23 +2254,21 @@ class MainActivity : ComponentActivity() {
                         status = "Riproduzione remota terminata."
                     }
                 } }
-            player.setOnErrorListener { failedPlayer, what, extra ->
-                if (mediaPlayer === failedPlayer) {
-                    val resumePosition = try { failedPlayer.currentPosition.coerceAtLeast(0) } catch (_: Exception) { playbackPositionMs }
-                    WristPipeDiagnosticLog.append(this, "MEDIAPLAYER_ERROR", "remote=true what=$what extra=$extra pos=$resumePosition bytes=$remoteReceivedBytes")
-                    playbackPositionMs = resumePosition
-                    mediaPlayerSession.release(failedPlayer)
-                    playerPrepared = false
-                    isPlaying = false
-                    if (pendingRemoteRequestId != null && progressiveAudioSource != null) {
-                        status = "Lettore in recupero. Mantengo il buffer e riprovo il collegamento…"
-                        scheduleRemoteRetry(pendingRemoteRequestId!!, "Il lettore remoto ha interrotto la lettura.")
-                    } else {
-                        status = "Errore lettore remoto ($what/$extra)."
-                        releasePlayer()
-                    }
+            mediaPlayerSession.installErrorListener(player) { what, extra ->
+                val failedPlayer = player
+                val resumePosition = try { failedPlayer.currentPosition.coerceAtLeast(0) } catch (_: Exception) { playbackPositionMs }
+                WristPipeDiagnosticLog.append(this, "MEDIAPLAYER_ERROR", "remote=true what=$what extra=$extra pos=$resumePosition bytes=$remoteReceivedBytes")
+                playbackPositionMs = resumePosition
+                mediaPlayerSession.release(failedPlayer)
+                playerPrepared = false
+                isPlaying = false
+                if (pendingRemoteRequestId != null && progressiveAudioSource != null) {
+                    status = "Lettore in recupero. Mantengo il buffer e riprovo il collegamento…"
+                    scheduleRemoteRetry(pendingRemoteRequestId!!, "Il lettore remoto ha interrotto la lettura.")
+                } else {
+                    status = "Errore lettore remoto ($what/$extra)."
+                    releasePlayer()
                 }
-                true
             }
             player.prepareAsync()
         } catch (error: Exception) {
@@ -2313,10 +2311,9 @@ class MainActivity : ComponentActivity() {
                         status = "Riproduzione remota terminata."
                     }
                 } }
-            player.setOnErrorListener { _, what, extra ->
+            mediaPlayerSession.installErrorListener(player) { what, extra ->
                 status = "Errore lettore remoto ($what/$extra)."
                 releasePlayer()
-                true
             }
             player.prepareAsync()
         } catch (error: Exception) {
@@ -2868,7 +2865,7 @@ class MainActivity : ComponentActivity() {
         ensurePlaybackServiceRunning()
         if (focusHeld) {
             try {
-                player.start()
+                mediaPlayerSession.start(player)
                 isPlaying = true
                 resumeAfterFocusGain = false
                 status = playingMessage
@@ -2906,7 +2903,7 @@ class MainActivity : ComponentActivity() {
                 focusHeld = false
                 try {
                     if (isPlaying) mediaPlayer?.let { active ->
-                        active.pause()
+                        mediaPlayerSession.pause(active)
                         updatePlaybackProgress(active)
                     }
                 } catch (_: Exception) { }
@@ -2919,7 +2916,7 @@ class MainActivity : ComponentActivity() {
                 focusHeld = false
                 try {
                     mediaPlayer?.let { active ->
-                        active.pause()
+                        mediaPlayerSession.pause(active)
                         updatePlaybackProgress(active)
                     }
                 } catch (_: Exception) { }
@@ -2961,13 +2958,13 @@ class MainActivity : ComponentActivity() {
         val current = mediaPlayer ?: return
         if (!playerPrepared) return
         if (isPlaying) {
-            current.pause()
+            mediaPlayerSession.pause(current)
             updatePlaybackProgress(current)
             isPlaying = false
             resumeAfterFocusGain = false
             status = "Riproduzione in pausa."
         } else if (requestAudioFocus()) {
-            current.start()
+            mediaPlayerSession.start(current)
             isPlaying = true
             status = "Riproduzione ripresa."
         } else {
@@ -3017,10 +3014,10 @@ class MainActivity : ComponentActivity() {
         val current = mediaPlayer ?: return
         if (!playerPrepared) return
         try {
-            if (isPlaying) current.pause()
+            if (isPlaying) mediaPlayerSession.pause(current)
             isPlaying = false
             resumeAfterFocusGain = false
-            current.seekTo(0)
+            mediaPlayerSession.seekTo(0, current)
             playbackPositionMs = 0
             playbackProgressFraction = 0f
             status = "Brano riportato all'inizio. In pausa."
@@ -3100,10 +3097,9 @@ class MainActivity : ComponentActivity() {
                     status = "Playlist terminata."
                 }
             }
-            created.setOnErrorListener { _, what, extra ->
+            mediaPlayerSession.installErrorListener(created) { what, extra ->
                 status = "Errore lettore audio ($what/$extra)."
                 releasePlayer()
-                true
             }
             created.prepareAsync()
         } catch (error: Exception) {
@@ -3160,7 +3156,7 @@ class MainActivity : ComponentActivity() {
         if (activePlaylistQueue.isNotEmpty()) { advancePlaylist(-1); return }
         val current = mediaPlayer
         if (current != null && playerPrepared && current.currentPosition > 3000) {
-            current.seekTo(0)
+            mediaPlayerSession.seekTo(0, current)
             return
         }
         if (activePlaybackSource == "phone") {
