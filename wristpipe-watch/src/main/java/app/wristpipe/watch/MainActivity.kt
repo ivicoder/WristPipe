@@ -109,6 +109,8 @@ import androidx.wear.compose.material3.Text
 import androidx.wear.compose.foundation.requestFocusOnHierarchyActive
 import androidx.wear.compose.foundation.pager.HorizontalPager
 import androidx.wear.compose.foundation.pager.rememberPagerState
+import androidx.wear.compose.foundation.hierarchicalFocusGroup
+import androidx.wear.compose.foundation.requestFocusOnHierarchyActive
 import androidx.wear.compose.foundation.rotary.RotaryScrollableDefaults
 import androidx.wear.compose.foundation.rotary.rotaryScrollable
 import com.google.android.gms.tasks.Tasks
@@ -773,7 +775,6 @@ class MainActivity : ComponentActivity() {
     private var metadataLoadSequence = 0L
     private var mediaPlayer: MediaPlayer? = null
     private val audioManager by lazy { getSystemService(AUDIO_SERVICE) as AudioManager }
-    private val rotaryFocusRequester = FocusRequester()
     private val listRotaryFocusRequester = FocusRequester()
 
 
@@ -1250,14 +1251,19 @@ class MainActivity : ComponentActivity() {
                     // Mantiene il Pager vivo durante la navigazione secondaria: il ritorno
                     // al Lettore non deve ricreare la gerarchia di gesture e focus.
                     Box(Modifier.fillMaxSize()) {
-                        PlayerPagerScreen(
+                        Box(
+                            Modifier.fillMaxSize()
+                                .hierarchicalFocusGroup(active = currentPage == 1)
+                        ) {
+                            PlayerPagerScreen(
                             isActive = currentPage == 1,
                             menuListState = wearListStates[0],
                             onOpenWatchLibrary = menuOnOpenWatchLibrary,
                             onOpenPhoneLibrary = menuOnOpenPhoneLibrary,
                             onOpenPlaylists = menuOnOpenPlaylists,
-                            onOpenCache = menuOnOpenCache
-                        )
+                                onOpenCache = menuOnOpenCache
+                            )
+                        }
                         if (currentPage != 1) {
                         val wearListState = wearListStates[currentPage.coerceIn(wearListStates.indices)]
                         val listRotaryBehavior = RotaryScrollableDefaults.behavior(
@@ -1291,6 +1297,7 @@ class MainActivity : ComponentActivity() {
                 Box(
                     modifier = Modifier.fillMaxSize()
                         .background(MaterialTheme.colorScheme.background)
+                        .hierarchicalFocusGroup(active = currentPage != 1)
                         // Questo nodo stabile copre l'intero schermo secondario:
                         // i tocchi restano nella gerarchia di questa schermata e
                         // non raggiungono il Pager sottostante. Non consuma eventi,
@@ -3706,11 +3713,6 @@ class MainActivity : ComponentActivity() {
                         "page=$settledPage currentPage=$currentPage offset=${pagerState.currentPageOffsetFraction}"
                     )
                 }
-                if (settledPage == 1) {
-                    listRotaryFocusRequester.requestFocus()
-                } else {
-                    rotaryFocusRequester.requestFocus()
-                }
             }
         }
 
@@ -3781,6 +3783,7 @@ class MainActivity : ComponentActivity() {
                 ) { scaffoldPadding ->
                     Box(
                         Modifier.fillMaxSize()
+                            .hierarchicalFocusGroup(active = pagerState.currentPage == 1)
                             .requestFocusOnHierarchyActive()
                             .rotaryScrollable(
                                 behavior = menuRotaryBehavior,
@@ -3811,7 +3814,7 @@ class MainActivity : ComponentActivity() {
     private fun PlayerMainPage() {
                                 Box(
                                                             Modifier.fillMaxSize()
-                                                                .focusRequester(rotaryFocusRequester)
+                                                                                                        .requestFocusOnHierarchyActive()
                                                                 .onRotaryScrollEvent { event ->
                                                                     if (event.verticalScrollPixels == 0f) return@onRotaryScrollEvent false
                                                                     val direction = if (event.verticalScrollPixels > 0f) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER
