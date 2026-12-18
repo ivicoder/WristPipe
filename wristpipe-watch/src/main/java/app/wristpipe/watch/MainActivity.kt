@@ -265,6 +265,31 @@ class MainActivity : ComponentActivity() {
             setStatus = { status = it }
         )
     }
+    private val playbackController by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        WatchPlaybackController(
+            session = mediaPlayerSession,
+            audioFocusController = audioFocusController,
+            focusCoordinator = playbackFocusCoordinator,
+            isCurrentPlayer = { mediaPlayer === it },
+            isPrepared = { playerPrepared },
+            isPlaying = { isPlaying },
+            setPlaying = { isPlaying = it },
+            setStatus = { status = it },
+            consumePauseOnPrepared = {
+                if (pauseOnNextPreparedPlayback) {
+                    pauseOnNextPreparedPlayback = false
+                    true
+                } else false
+            },
+            resetPlaybackPosition = {
+                playbackPositionMs = 0
+                playbackProgressFraction = 0f
+            },
+            ensurePlaybackServiceRunning = ::ensurePlaybackServiceRunning,
+            updatePlaybackProgress = ::updatePlaybackProgress,
+            updateVolumeLabel = ::updateVolumeLabel
+        )
+    }
     private val executor = Executors.newSingleThreadExecutor()
     // I/O leggero e metadati hanno un thread dedicato: non contendono il thread UI
     // né la coda usata per i trasferimenti audio Wearable.
@@ -2862,40 +2887,7 @@ class MainActivity : ComponentActivity() {
         player: MediaPlayer,
         playingMessage: String,
         waitingMessage: String = "Audio in attesa della disponibilità del sistema."
-    ) {
-        if (mediaPlayer !== player) return
-        if (pauseOnNextPreparedPlayback) {
-            // Il player appena preparato è già all'inizio: non chiamare pause()
-            // prima di start(), perché MediaPlayer non è ancora nello stato Started.
-            pauseOnNextPreparedPlayback = false
-            playbackPositionMs = 0
-            playbackProgressFraction = 0f
-            isPlaying = false
-            playbackFocusCoordinator.clearResumeRequest()
-            status = "Playlist riportata all'inizio. In pausa."
-            updateVolumeLabel()
-            return
-        }
-        ensurePlaybackServiceRunning()
-        if (audioFocusController.isHeld) {
-            try {
-                mediaPlayerSession.start(player)
-                isPlaying = true
-                playbackFocusCoordinator.clearResumeRequest()
-                status = playingMessage
-            } catch (error: Exception) {
-                isPlaying = false
-                playbackFocusCoordinator.clearResumeRequest()
-                status = "Impossibile avviare la riproduzione: ${error.localizedMessage ?: "errore"}"
-            }
-        } else {
-            // Il brano è pronto, ma una chiamata o un'altra app sta usando l'audio.
-            // Verrà avviato soltanto dopo il successivo AUDIOFOCUS_GAIN.
-            playbackFocusCoordinator.requestResumeAfterFocusGain()
-            isPlaying = false
-            status = waitingMessage
-        }
-    }
+    ) = playbackController.startPreparedPlayback(player, playingMessage, waitingMessage)
 
     private fun handleAudioFocusChange(change: Int) {
         playbackFocusCoordinator.handleFocusChange(change)
@@ -2927,21 +2919,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun toggleCurrentPlayback() {
-        val current = mediaPlayer ?: return
-        if (!playerPrepared) return
-        if (isPlaying) {
-            mediaPlayerSession.pause(current)
-            updatePlaybackProgress(current)
-            isPlaying = false
-            playbackFocusCoordinator.clearResumeRequest()
-            status = "Riproduzione in pausa."
-        } else if (requestAudioFocus()) {
-            mediaPlayerSession.start(current)
-            isPlaying = true
-            status = "Riproduzione ripresa."
-        } else {
-            status = "Audio occupato da un\u0027altra applicazione."
-        }
+        playbackController.toggle(mediaPlayer)
     }
 
     private fun restartPlaybackFromBeginning() {
