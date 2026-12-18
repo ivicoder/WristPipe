@@ -1448,7 +1448,8 @@ class MainActivity : ComponentActivity() {
                     }
 
                     @Composable
-                    fun SecondaryScreenContent() {
+                    fun SecondaryScreenContent(screenPage: Int) {
+                        val currentPage = screenPage
                         val wearListState = wearListStates[currentPage.coerceIn(wearListStates.indices)]
                                                 val listRotaryBehavior = RotaryScrollableDefaults.behavior(
                                                     scrollableState = wearListState
@@ -2494,7 +2495,7 @@ class MainActivity : ComponentActivity() {
                                                                             WearOutlineIcon("save", MaterialTheme.colorScheme.primary, Modifier.size(19.dp))
                                                                         }
                                                                     }
-                                                                    Box(Modifier.size(44.dp).clickable { currentPage = 9 }, contentAlignment = Alignment.Center) {
+                                                                    Box(Modifier.size(44.dp).clickable { navigateTo(9) }, contentAlignment = Alignment.Center) {
                                                                         Box(Modifier.size(34.dp).clip(CircleShape)
                                                                             .background(MaterialTheme.colorScheme.surfaceContainer)
                                                                             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
@@ -2508,7 +2509,7 @@ class MainActivity : ComponentActivity() {
                                                                             playlistShuffle = false
                                                                             editingPlaylistId = null
                                                                             playlistStatus = "Seleziona brani dalle due librerie."
-                                                                            currentPage = playlistParentPage
+                                                                            navigateTo(playlistParentPage)
                                                                         }, contentAlignment = Alignment.Center) {
                                                                         Box(Modifier.size(34.dp).clip(CircleShape)
                                                                             .background(MaterialTheme.colorScheme.surfaceContainer)
@@ -2540,14 +2541,14 @@ class MainActivity : ComponentActivity() {
                                                                 Box(Modifier.size(40.dp).clip(CircleShape)
                                                                     .background(MaterialTheme.colorScheme.surfaceContainer)
                                                                     .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
-                                                                    .clickable { pendingDelete = null; selectedTrack = null; currentPage = 2 },
+                                                                    .clickable { pendingDelete = null; selectedTrack = null; navigateTo(2) },
                                                                     contentAlignment = Alignment.Center) {
                                                                     WearOutlineIcon("x", MaterialTheme.colorScheme.error, Modifier.size(21.dp))
                                                                 }
                                                                 Box(Modifier.size(40.dp).clip(CircleShape)
                                                                     .background(MaterialTheme.colorScheme.surfaceContainer)
                                                                     .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
-                                                                    .clickable { pendingDelete?.let { deleteTrack(it) }; currentPage = 2 },
+                                                                    .clickable { pendingDelete?.let { deleteTrack(it) }; navigateTo(2) },
                                                                     contentAlignment = Alignment.Center) {
                                                                     WearOutlineIcon("check-circle", MaterialTheme.colorScheme.primary, Modifier.size(21.dp))
                                                                 }
@@ -2727,18 +2728,18 @@ class MainActivity : ComponentActivity() {
                             entry<WatchDestination.PlayerAndMenu> {
                                 Box(Modifier.fillMaxSize())
                             }
-                            entry<WatchDestination.HomeMenu> { SecondaryScreenContent() }
-                            entry<WatchDestination.WatchLibrary> { SecondaryScreenContent() }
-                            entry<WatchDestination.PhoneLibrary> { SecondaryScreenContent() }
-                            entry<WatchDestination.WatchTrackPicker> { SecondaryScreenContent() }
-                            entry<WatchDestination.PhoneTrackPicker> { SecondaryScreenContent() }
-                            entry<WatchDestination.DownloadBuffer> { SecondaryScreenContent() }
-                            entry<WatchDestination.PlaylistEditor> { SecondaryScreenContent() }
-                            entry<WatchDestination.Cache> { SecondaryScreenContent() }
-                            entry<WatchDestination.SavedPlaylists> { SecondaryScreenContent() }
-                            entry<WatchDestination.PlaylistActions> { SecondaryScreenContent() }
-                            entry<WatchDestination.DeleteTrack> { SecondaryScreenContent() }
-                            entry<WatchDestination.OtherPage> { SecondaryScreenContent() }
+                            entry<WatchDestination.HomeMenu> { SecondaryScreenContent(WatchDestination.HomeMenu.page) }
+                            entry<WatchDestination.WatchLibrary> { SecondaryScreenContent(WatchDestination.WatchLibrary.page) }
+                            entry<WatchDestination.PhoneLibrary> { SecondaryScreenContent(WatchDestination.PhoneLibrary.page) }
+                            entry<WatchDestination.WatchTrackPicker> { SecondaryScreenContent(WatchDestination.WatchTrackPicker.page) }
+                            entry<WatchDestination.PhoneTrackPicker> { SecondaryScreenContent(WatchDestination.PhoneTrackPicker.page) }
+                            entry<WatchDestination.DownloadBuffer> { SecondaryScreenContent(WatchDestination.DownloadBuffer.page) }
+                            entry<WatchDestination.PlaylistEditor> { SecondaryScreenContent(WatchDestination.PlaylistEditor.page) }
+                            entry<WatchDestination.Cache> { SecondaryScreenContent(WatchDestination.Cache.page) }
+                            entry<WatchDestination.SavedPlaylists> { SecondaryScreenContent(WatchDestination.SavedPlaylists.page) }
+                            entry<WatchDestination.PlaylistActions> { SecondaryScreenContent(WatchDestination.PlaylistActions.page) }
+                            entry<WatchDestination.DeleteTrack> { SecondaryScreenContent(WatchDestination.DeleteTrack.page) }
+                            entry<WatchDestination.OtherPage> { SecondaryScreenContent(it.page) }
                         }
                     )
                     }
