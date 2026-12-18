@@ -1403,11 +1403,7 @@ class MainActivity : ComponentActivity() {
                         NavDisplay(
                             backStack = watchBackStack,
                             modifier = Modifier.fillMaxSize(),
-                            sceneStrategies = if (watchBackStack.size > 1) {
-                                listOf(swipeDismissableStrategy)
-                            } else {
-                                emptyList()
-                            },
+                            sceneStrategies = listOf(swipeDismissableStrategy),
                             entryProvider = entryProvider {
                                 entry<WatchDestination.PlayerAndMenu> {
                                     // The actual reader/menu Pager remains mounted behind this
