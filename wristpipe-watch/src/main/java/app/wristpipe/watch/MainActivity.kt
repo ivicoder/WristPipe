@@ -1736,126 +1736,35 @@ class MainActivity : ComponentActivity() {
                                         }
                         }
                                                 }
-                                                WatchDestination.PhoneLibrary -> LazyColumn(
-                                                    state = wearListState,
-                                                    modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
+                                                WatchDestination.PhoneLibrary -> PhoneLibraryScreen(
+                                                    tracks = remoteTracks,
+                                                    listState = wearListState,
                                                     contentPadding = scaffoldPadding,
-                                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                                    verticalArrangement = Arrangement.spacedBy(3.dp)
-                                                ) {
-                                                    item {
-                                                        Column(
-                                                            Modifier.fillMaxWidth(),
-                                                            horizontalAlignment = Alignment.CenterHorizontally
-                                                        ) {
-                                                            WearPageTitle("MUSICA PHONE")
-                                                            Row(
-                                                                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp),
-                                                                horizontalArrangement = Arrangement.Center,
-                                                                verticalAlignment = Alignment.CenterVertically
-                                                            ) {
-                                                                WearOutlineIcon("smartphone", Color(0xFFC5B4FF), Modifier.size(16.dp))
-                                                                Spacer(Modifier.size(6.dp))
-                                                                Text(
-                                                                    "${remoteTracks.size} brani",
-                                                                    fontSize = 12.sp,
-                                                                    fontWeight = FontWeight.SemiBold,
-                                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                                )
-                                                            }
+                                                    trackKey = { "remote-${it.id}" },
+                                                    trackName = { it.name },
+                                                    trackSizeLabel = { formatSize(it.size) },
+                                                    isAvailableOffline = { remote ->
+                                                        tracks.any {
+                                                            canonicalLibraryName(it.name) == canonicalLibraryName(remote.name)
                                                         }
+                                                    },
+                                                    isAvailableInCache = { remote ->
+                                                        val cachedFile = remoteCacheFile(remote)
+                                                        remote.size > 0L && cachedFile.exists() && cachedFile.length() == remote.size
+                                                    },
+                                                    onRefresh = { requestRemoteLibrary() },
+                                                    onPlayAll = menuOnPlayAllPhone,
+                                                    onPlaySingle = { track ->
+                                                        libraryPlaybackMode = LibraryPlaybackMode.SINGLE
+                                                        playRemoteTrack(track)
+                                                        navigateTo(WatchDestination.PlayerAndMenu)
+                                                    },
+                                                    onPlayLoop = { track ->
+                                                        libraryPlaybackMode = LibraryPlaybackMode.LOOP
+                                                        playRemoteTrack(track)
+                                                        navigateTo(WatchDestination.PlayerAndMenu)
                                                     }
-                                                    item {
-                                                        Box(
-                                                            Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                                                            contentAlignment = Alignment.Center
-                                                        ) {
-                                                            Box(
-                                                                Modifier.size(44.dp).clickable(onClick = menuOnPlayAllPhone),
-                                                                contentAlignment = Alignment.Center
-                                                            ) {
-                                                                Box(
-                                                                    Modifier.size(34.dp).clip(CircleShape)
-                                                                        .background(Color(0x553B6E9D)),
-                                                                    contentAlignment = Alignment.Center
-                                                                ) {
-                                                                    WearOutlineIcon("play", Color(0xFFC5B4FF), Modifier.size(18.dp))
-                                                                }
-                                                            }
-                                                        }
-                                                    }
-                                                    if (remoteTracks.isEmpty()) {
-                                                        item {
-                                            
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    
-                                            ) {
-                        
-                                                            Card(onClick = { requestRemoteLibrary() }, modifier = Modifier.fillMaxWidth()) {
-                                                                Text("Aggiorna libreria remota", modifier = Modifier.fillMaxWidth().padding(8.dp), fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                                                            }
-                                                        
-                                        }
-                        }
-                                                    } else {
-                                                        items(remoteTracks, key = { "remote-" + it.id }) {
-                                            track ->
-                                             
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    
-                                            ) {
-                         
-                                                            Card(onClick = {
-                                                                libraryPlaybackMode = LibraryPlaybackMode.SINGLE
-                                                                playRemoteTrack(track)
-                                                                navigateTo(WatchDestination.PlayerAndMenu)
-                                                            }, modifier = Modifier.fillMaxWidth()) {
-                                                                val offlineAvailable = tracks.any {
-                                                                    canonicalLibraryName(it.name) == canonicalLibraryName(track.name)
-                                                                }
-                                                                val cachedFile = remoteCacheFile(track)
-                                                                val cacheAvailable = !offlineAvailable &&
-                                                                    track.size > 0L && cachedFile.exists() && cachedFile.length() == track.size
-                                                                Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
-                                                                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                                                        WearIconBadge("smartphone", Color(0xFFC5B4FF), Color(0x334E3E91))
-                                                                        if (offlineAvailable) {
-                                                                            WearOutlineIcon("watch", Color(0xFF77E2D2), Modifier.size(13.dp))
-                                                                        } else if (cacheAvailable) {
-                                                                            WearOutlineIcon("clock", Color(0xFFFFCF78), Modifier.size(13.dp))
-                                                                        }
-                                                                    }
-                                                                    Column(Modifier.weight(1f).padding(start = 7.dp)) {
-                                                                        Text(track.name, modifier = Modifier.fillMaxWidth().basicMarquee(iterations = 2), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Clip)
-                                                                        Text(formatSize(track.size), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                                    }
-                                                                    WearOutlineIcon("list-start", MaterialTheme.colorScheme.primary,
-                                                                        Modifier.size(18.dp).clickable {
-                                                                            libraryPlaybackMode = LibraryPlaybackMode.LOOP
-                                                                            playRemoteTrack(track)
-                                                                            navigateTo(WatchDestination.PlayerAndMenu)
-                                                                        })
-                                                                }
-                                                            }
-                                                        
-                                        }
-                        }
-                                                    }
-                                                    item {
-                                            
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    
-                                            ) {
-                         Card(onClick = { requestRemoteLibrary() }, modifier = Modifier.fillMaxWidth()) { Text("AGGIORNA ELENCO", modifier = Modifier.fillMaxWidth().padding(9.dp), fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center) } 
-                                        }
-                        }
-                                                }
+                                                )
                                                 WatchDestination.Cache -> LazyColumn(
                                                     state = wearListState,
                                                     modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
