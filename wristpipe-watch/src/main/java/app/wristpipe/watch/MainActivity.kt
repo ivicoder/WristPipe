@@ -134,32 +134,6 @@ private const val PROGRESS_UPDATE_BYTES = 1024L * 1024L
 private const val PROGRESS_UPDATE_MS = 400L
 private const val TEMP_CACHE_TTL_MS = 24L * 60L * 60L * 1000L
 
-private data class IncomingOffer(
-    val id: String,
-    val name: String,
-    val size: Long,
-    val sha256: String,
-    val sourceNodeId: String
-)
-
-private data class RemoteMusicTrack(val id: String, val name: String, val size: Long)
-private data class PlaylistItem(val source: String, val id: String, val name: String, val size: Long)
-private data class PlaylistSelectionEntry(
-    val key: String,
-    val source: String,
-    val id: String,
-    val name: String,
-    val size: Long
-)
-
-private data class MusicTrack(val file: File) {
-    val name: String get() = file.name
-    val size: Long get() = file.length()
-}
-
-private enum class LibraryPlaybackMode { NORMAL, SINGLE, LOOP }
-
-
 class MainActivity : ComponentActivity() {
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
