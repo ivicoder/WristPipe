@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.animation.core.LinearEasing
@@ -304,7 +305,7 @@ internal fun WearBufferingWave(tint: Color, modifier: Modifier = Modifier) {
         val step = size.width / (bars + 1f)
         val strokeWidth = (size.width / 8f).coerceAtLeast(1.2.dp.toPx())
         for (index in 0 until bars) {
-            val wave = 0.18f + 0.82f * ((sin(phase - index * 0.86f) + 1f) / 2f)
+            val wave = 0.18f + 0.82f * ((sin((phase - index * 0.86f).toDouble()).toFloat() + 1f) / 2f)
             val barHeight = (size.height * wave).coerceAtLeast(strokeWidth)
             val x = step * (index + 1)
             drawLine(
