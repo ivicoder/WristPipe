@@ -3163,12 +3163,12 @@ class MainActivity : ComponentActivity() {
             val currentPhoneId = remotePlayingId ?: activePhoneTrackId
             val index = remoteTracks.indexOfFirst { it.id == currentPhoneId }
             val previous = if (index > 0) remoteTracks[index - 1] else null
-            if (previous != null) playRemoteTrack(previous) else current?.seekTo(0)
+            if (previous != null) playRemoteTrack(previous) else mediaPlayerSession.seekTo(0, current)
             return
         }
         val currentIndex = tracks.indexOfFirst { it.name == playingName }
         val previous = if (currentIndex > 0) tracks[currentIndex - 1] else null
-        if (previous != null) playTrack(previous) else current?.seekTo(0)
+        if (previous != null) playTrack(previous) else mediaPlayerSession.seekTo(0, current)
     }
 
     

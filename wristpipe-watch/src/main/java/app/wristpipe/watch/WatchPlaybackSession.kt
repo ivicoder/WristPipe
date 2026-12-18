@@ -54,7 +54,7 @@ internal class WatchPlaybackSession(
     }
 
     fun seekTo(positionMs: Int, player: MediaPlayer? = current) {
-        requireNotNull(player) { "No active MediaPlayer" }.seekTo(positionMs)
+        player?.seekTo(positionMs)
     }
 
     fun release(player: MediaPlayer? = current) {
