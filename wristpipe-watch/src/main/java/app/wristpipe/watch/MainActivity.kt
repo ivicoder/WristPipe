@@ -111,8 +111,7 @@ import androidx.wear.compose.material3.Slider
 import androidx.wear.compose.material3.Text
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
-import androidx.navigation3.ui.entry
-import androidx.navigation3.ui.entryProvider
+import androidx.navigation3.runtime.entryProvider
 import androidx.wear.compose.navigation3.rememberSwipeDismissableSceneStrategy
 import androidx.wear.compose.foundation.pager.HorizontalPager
 import androidx.wear.compose.foundation.pager.rememberPagerState
