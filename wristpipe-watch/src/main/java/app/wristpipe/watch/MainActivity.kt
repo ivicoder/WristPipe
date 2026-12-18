@@ -671,7 +671,11 @@ class MainActivity : ComponentActivity() {
     private val touchDiagnosticAttachListeners = mutableListOf<Pair<android.view.View, android.view.View.OnAttachStateChangeListener>>()
     private val touchDiagnosticLayoutListeners = mutableListOf<Pair<android.view.View, android.view.View.OnLayoutChangeListener>>()
     private var touchDiagnosticViewsInstalled = false
+    // currentPage è solo uno snapshot per UI/diagnostica; il back stack Navigation 3
+    // è la fonte di verità e viene aggiornato esclusivamente dai dispatcher qui sotto.
     private var currentPage by mutableStateOf(1)
+    private var navigationDispatcher: ((Int) -> Unit)? = null
+    private var backNavigationDispatcher: (() -> Unit)? = null
     private var menuVisible by mutableStateOf(false)
     private var offer by mutableStateOf<IncomingOffer?>(null)
     private var tracks by mutableStateOf<List<MusicTrack>>(emptyList())
@@ -1077,9 +1081,15 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun navigateTo(page: Int) {
-        if (currentPage != page) {
-            currentPage = page
-            if (page == 0) refreshMenuBatteryStatus()
+        if (page == 0) refreshMenuBatteryStatus()
+        val dispatch = navigationDispatcher
+        if (dispatch != null) {
+            dispatch(page)
+        } else {
+            WristPipeDiagnosticLog.append(
+                this, "NAVIGATION_DISPATCH_UNAVAILABLE",
+                "requestedPage=$page currentPage=$currentPage"
+            )
         }
     }
 
@@ -1103,7 +1113,10 @@ class MainActivity : ComponentActivity() {
         when (currentPage) {
             0 -> navigateTo(1) // Dal menu, Indietro torna al lettore.
             1 -> finish()      // Dal lettore, Indietro esce dall'app.
-            else -> navigateTo(parentPage(currentPage))
+            else -> {
+                val dispatch = backNavigationDispatcher
+                if (dispatch != null) dispatch() else navigateTo(parentPage(currentPage))
+            }
         }
     }
 
@@ -1430,21 +1443,38 @@ class MainActivity : ComponentActivity() {
                         val watchBackStack = rememberNavBackStack(WatchDestination.PlayerAndMenu as NavKey)
                     val swipeDismissableStrategy = rememberSwipeDismissableSceneStrategy<NavKey>()
 
-                    LaunchedEffect(currentPage) {
-                        val target: NavKey = WatchDestination.forPage(currentPage)
-                        val existingIndex = watchBackStack.indexOf(target)
-                        if (existingIndex >= 0) {
-                            while (watchBackStack.lastIndex > existingIndex) {
+                    DisposableEffect(watchBackStack) {
+                        navigationDispatcher = { requestedPage ->
+                            val target = WatchDestination.forPage(requestedPage)
+                            val existingIndex = watchBackStack.indexOf(target)
+                            if (existingIndex >= 0) {
+                                while (watchBackStack.lastIndex > existingIndex) {
+                                    watchBackStack.removeAt(watchBackStack.lastIndex)
+                                }
+                            } else {
+                                watchBackStack.add(target)
+                            }
+                        }
+                        backNavigationDispatcher = {
+                            if (watchBackStack.size > 1) {
                                 watchBackStack.removeAt(watchBackStack.lastIndex)
                             }
-                        } else {
-                            watchBackStack.add(target)
+                        }
+                        onDispose {
+                            navigationDispatcher = null
+                            backNavigationDispatcher = null
                         }
                     }
 
                     LaunchedEffect(watchBackStack.lastOrNull()) {
                         val page = (watchBackStack.lastOrNull() as? WatchDestination)?.page ?: 1
-                        if (currentPage != page) currentPage = page
+                        if (currentPage != page) {
+                            currentPage = page
+                            WristPipeDiagnosticLog.append(
+                                this@MainActivity, "NAVIGATION_DESTINATION_CHANGED",
+                                "destination=${watchBackStack.lastOrNull()} page=$page stackSize=${watchBackStack.size}"
+                            )
+                        }
                     }
 
                     @Composable
@@ -2721,7 +2751,7 @@ class MainActivity : ComponentActivity() {
 
                     NavDisplay(
                         backStack = watchBackStack,
-                        onBack = { if (watchBackStack.size > 1) watchBackStack.removeAt(watchBackStack.lastIndex) },
+                        onBack = { backNavigationDispatcher?.invoke() },
                         modifier = Modifier.fillMaxSize(),
                         sceneStrategies = listOf(swipeDismissableStrategy),
                         entryProvider = entryProvider<NavKey> {
@@ -3207,7 +3237,7 @@ class MainActivity : ComponentActivity() {
         playlistNameInput = ""
         playlistShuffle = false
         editingPlaylistId = null
-        currentPage = playlistParentPage
+        navigateTo(playlistParentPage)
     }
 
     private fun moveSavedPlaylistTrack(playlistId: String, from: Int, to: Int): Boolean {
@@ -3330,7 +3360,7 @@ class MainActivity : ComponentActivity() {
             playlistShuffle = false
             editingPlaylistId = null
             if (currentPage == 9 || currentPage == 12) {
-                currentPage = playlistParentPage
+                navigateTo(playlistParentPage)
             }
             Wearable.getNodeClient(this).connectedNodes.addOnSuccessListener { nodes ->
                 if (nodes.isNotEmpty()) nodes.forEach { node ->
@@ -3403,7 +3433,7 @@ class MainActivity : ComponentActivity() {
                 // Il conteggio viene mostrato nella schermata Musica telefono, non nel messaggio globale.
                 if (returnToPlaylistAfterLibrary) {
                     returnToPlaylistAfterLibrary = false
-                    currentPage = 4
+                    navigateTo(4)
                 }
             }
         } catch (error: Exception) {
