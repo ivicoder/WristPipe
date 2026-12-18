@@ -483,7 +483,8 @@ class MainActivity : ComponentActivity() {
     private var touchDiagnosticViewsInstalled = false
     // currentPage è solo uno snapshot per UI/diagnostica; il back stack Navigation 3
     // è la fonte di verità e viene aggiornato esclusivamente dai dispatcher qui sotto.
-    private var currentPage by mutableStateOf(1)
+    private var currentDestination by mutableStateOf<WatchDestination>(WatchDestination.PlayerAndMenu)
+    private val currentPage: Int get() = currentDestination.page
     private var navigationDispatcher: ((WatchDestination) -> Unit)? = null
     private var backNavigationDispatcher: (() -> Unit)? = null
     private var menuVisible by mutableStateOf(false)
@@ -497,10 +498,10 @@ class MainActivity : ComponentActivity() {
         get() = playlistSelectionEntries.keys
     private var playlistNameInput by mutableStateOf("")
     private var editingPlaylistId by mutableStateOf<String?>(null)
-    private var playlistParentPage by mutableStateOf(11)
-    private var cacheParentPage by mutableStateOf(0)
-    private var mainTabsParentPage by mutableStateOf(1)
-    private var savedPlaylistsParentPage by mutableStateOf(1)
+    private var playlistParentDestination by mutableStateOf<WatchDestination>(WatchDestination.SavedPlaylists)
+    private var cacheParentDestination by mutableStateOf<WatchDestination>(WatchDestination.HomeMenu)
+    private var mainTabsParentDestination by mutableStateOf<WatchDestination>(WatchDestination.PlayerAndMenu)
+    private var savedPlaylistsParentDestination by mutableStateOf<WatchDestination>(WatchDestination.PlayerAndMenu)
     private var pendingPlaylistDeleteId by mutableStateOf<String?>(null)
     private var expandedPlaylistId by mutableStateOf<String?>(null)
     private var draggingPlaylistTrackIndex by mutableStateOf<Int?>(null)
@@ -846,15 +847,19 @@ class MainActivity : ComponentActivity() {
     }
 
     // Le schede principali ricordano se sono state aperte dal lettore o dal menu.
-    private fun parentPage(page: Int): Int = when (page) {
-        2, 3, 8 -> mainTabsParentPage
-        6, 7 -> 9
-        9 -> 12
-        10 -> cacheParentPage
-        11 -> savedPlaylistsParentPage
-        12 -> playlistParentPage
-        13 -> 2
-        else -> 0
+    private fun parentDestination(destination: WatchDestination): WatchDestination = when (destination) {
+        WatchDestination.WatchLibrary,
+        WatchDestination.PhoneLibrary,
+        WatchDestination.DownloadBuffer -> mainTabsParentDestination
+        WatchDestination.WatchTrackPicker,
+        WatchDestination.PhoneTrackPicker -> WatchDestination.PlaylistEditor
+        WatchDestination.PlaylistEditor -> WatchDestination.PlaylistActions
+        WatchDestination.Cache -> cacheParentDestination
+        WatchDestination.SavedPlaylists -> savedPlaylistsParentDestination
+        WatchDestination.PlaylistActions -> playlistParentDestination
+        WatchDestination.DeleteTrack -> WatchDestination.WatchLibrary
+        WatchDestination.HomeMenu -> WatchDestination.PlayerAndMenu
+        else -> WatchDestination.HomeMenu
     }
 
     private fun traceComposePointer(layer: String, change: androidx.compose.ui.input.pointer.PointerInputChange) {
@@ -890,8 +895,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun navigateTo(page: Int) = navigateTo(WatchDestination.forPage(page))
-
     private fun navigateTo(destination: WatchDestination) {
         if (destination == WatchDestination.HomeMenu) refreshMenuBatteryStatus()
         val dispatch = navigationDispatcher
@@ -905,18 +908,18 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun openMainTab(page: Int) {
-        mainTabsParentPage = currentPage
-        navigateTo(page)
+    private fun openMainTab(destination: WatchDestination) {
+        mainTabsParentDestination = currentDestination
+        navigateTo(destination)
     }
 
     private fun openSavedPlaylists() {
-        savedPlaylistsParentPage = currentPage
+        savedPlaylistsParentDestination = currentDestination
         navigateTo(WatchDestination.SavedPlaylists)
     }
 
     private fun openCache() {
-        cacheParentPage = currentPage
+        cacheParentDestination = currentDestination
         refreshTemporaryCacheInfo()
         navigateTo(WatchDestination.Cache)
     }
@@ -927,7 +930,7 @@ class MainActivity : ComponentActivity() {
             1 -> finish()      // Dal lettore, Indietro esce dall'app.
             else -> {
                 val dispatch = backNavigationDispatcher
-                if (dispatch != null) dispatch() else navigateTo(parentPage(currentPage))
+                if (dispatch != null) dispatch() else navigateTo(parentDestination(currentDestination))
             }
         }
     }
@@ -1135,7 +1138,7 @@ class MainActivity : ComponentActivity() {
                 val wearListStates = rememberWearListStates()
                 // Callback stabili: un cambio di stato in Activity non invalida
                 // tutte le card del menu solo perché sono state create nuove lambda.
-                val menuOnOpenWatchLibrary = remember(this@MainActivity) { { mainTabsParentPage = 1; navigateTo(WatchDestination.WatchLibrary); refreshLibraryAsync() } }
+                val menuOnOpenWatchLibrary = remember(this@MainActivity) { { mainTabsParentDestination = WatchDestination.PlayerAndMenu; navigateTo(WatchDestination.WatchLibrary); refreshLibraryAsync() } }
                 val menuOnPlayAllWatch = remember(this@MainActivity) {
                     {
                         refreshLibraryAsync {
@@ -1153,19 +1156,19 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
-                val menuOnOpenPhoneLibrary = remember(this@MainActivity) { { mainTabsParentPage = 1; navigateTo(WatchDestination.PhoneLibrary) } }
+                val menuOnOpenPhoneLibrary = remember(this@MainActivity) { { mainTabsParentDestination = WatchDestination.PlayerAndMenu; navigateTo(WatchDestination.PhoneLibrary) } }
                 val menuOnPlayAllPhone = remember(this@MainActivity) {
                     { playAllPhoneAfterLibrary = true; requestRemoteLibrary() }
                 }
                 val menuOnOpenPlaylists = remember(this@MainActivity) {
-                    { savedPlaylistsParentPage = 1; navigateTo(WatchDestination.SavedPlaylists); refreshLibraryAsync(); requestRemoteLibrary() }
+                    { savedPlaylistsParentDestination = WatchDestination.PlayerAndMenu; navigateTo(WatchDestination.SavedPlaylists); refreshLibraryAsync(); requestRemoteLibrary() }
                 }
                 val menuOnCreatePlaylist = remember(this@MainActivity) {
                     {
                         clearPlaylistSelection()
                         playlistNameInput = ""
                         editingPlaylistId = null
-                        playlistParentPage = 1
+                        playlistParentDestination = WatchDestination.PlayerAndMenu
                         playlistShuffle = false
                         playlistStatus = "Seleziona brani dalle due librerie."
                         refreshLibraryAsync()
@@ -1174,7 +1177,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 val menuOnOpenCache = remember(this@MainActivity) {
-                    { cacheParentPage = 1; refreshTemporaryCacheInfo(); navigateTo(WatchDestination.Cache) }
+                    { cacheParentDestination = WatchDestination.PlayerAndMenu; refreshTemporaryCacheInfo(); navigateTo(WatchDestination.Cache) }
                 }
                 AppScaffold {
                     // Mantiene il Pager vivo durante la navigazione secondaria: il ritorno
@@ -1252,12 +1255,12 @@ class MainActivity : ComponentActivity() {
                     }
 
                     LaunchedEffect(watchBackStack.lastOrNull()) {
-                        val page = WatchNavigationController.currentDestination(watchBackStack).page
-                        if (currentPage != page) {
-                            currentPage = page
+                        val destination = WatchNavigationController.currentDestination(watchBackStack)
+                        if (currentDestination != destination) {
+                            currentDestination = destination
                             WristPipeDiagnosticLog.append(
                                 this@MainActivity, "NAVIGATION_DESTINATION_CHANGED",
-                                "destination=${watchBackStack.lastOrNull()} page=$page stackSize=${watchBackStack.size}"
+                                "destination=$destination page=${destination.page} stackSize=${watchBackStack.size}"
                             )
                         }
                     }
@@ -1287,7 +1290,7 @@ class MainActivity : ComponentActivity() {
                                                         pendingRemoteRequestId == null && remoteTransferFinalized &&
                                                         completedFile != null && completedFile.exists() &&
                                                         cacheCompletionTimestampFile(completedFile).exists()) {
-                                                        cacheParentPage = 0
+                                                        cacheParentDestination = WatchDestination.HomeMenu
                                                         refreshTemporaryCacheInfo()
                                                         navigateTo(WatchDestination.Cache)
                                                     }
@@ -1537,7 +1540,7 @@ class MainActivity : ComponentActivity() {
                                                         playlistShuffle = false
                                                         editingPlaylistId = null
                                                         playlistStatus = "Seleziona brani dalle due librerie."
-                                                        navigateTo(playlistParentPage)
+                                                        navigateTo(playlistParentDestination)
                                                     }
                                                 )
                                                 WatchDestination.DeleteTrack -> DeleteTrackScreen(
@@ -2180,7 +2183,7 @@ class MainActivity : ComponentActivity() {
 
     private fun beginEditSavedPlaylist(playlist: JSONObject) {
         editingPlaylistId = playlist.optString("id")
-        playlistParentPage = 11
+        playlistParentDestination = WatchDestination.PlayerAndMenu1
         playlistNameInput = playlist.optString("name", "")
         playlistShuffle = playlist.optString("mode", "linear") == "shuffle"
         val savedTracks = playlist.optJSONArray("tracks") ?: JSONArray()
@@ -2204,7 +2207,7 @@ class MainActivity : ComponentActivity() {
         playlistNameInput = ""
         playlistShuffle = false
         editingPlaylistId = null
-        navigateTo(playlistParentPage)
+        navigateTo(playlistParentDestination)
     }
 
     private fun moveSavedPlaylistTrack(playlistId: String, from: Int, to: Int): Boolean {
@@ -2327,7 +2330,7 @@ class MainActivity : ComponentActivity() {
             playlistShuffle = false
             editingPlaylistId = null
             if (currentPage == 9 || currentPage == 12) {
-                navigateTo(playlistParentPage)
+                navigateTo(playlistParentDestination)
             }
             Wearable.getNodeClient(this).connectedNodes.addOnSuccessListener { nodes ->
                 if (nodes.isNotEmpty()) nodes.forEach { node ->
@@ -3101,7 +3104,7 @@ class MainActivity : ComponentActivity() {
                                                                                         "PLAYER_PHONE_CLICK_BEGIN",
                                                                                         "page=$currentPage playing=$isPlaying "
                                                                                     )
-                                                                                    openMainTab(3)
+                                                                                    openMainTab(WatchDestination.PhoneLibrary)
                                                                                     WristPipeDiagnosticLog.append(
                                                                                         this@MainActivity,
                                                                                         "PLAYER_PHONE_TAB_OPENED",
@@ -3189,7 +3192,7 @@ class MainActivity : ComponentActivity() {
                                                                                         "PLAYER_WATCH_CLICK_BEGIN",
                                                                                         "page=$currentPage playing=$isPlaying "
                                                                                     )
-                                                                                    openMainTab(2)
+                                                                                    openMainTab(WatchDestination.WatchLibrary)
                                                                                     WristPipeDiagnosticLog.append(
                                                                                         this@MainActivity,
                                                                                         "PLAYER_WATCH_TAB_OPENED",
