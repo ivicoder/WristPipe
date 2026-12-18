@@ -2,8 +2,6 @@ package app.wristpipe.watch
 
 import app.wristpipe.WristPipeDiagnosticLog
 
-import android.media.AudioAttributes
-import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.MediaMetadataRetriever
@@ -585,16 +583,8 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private val mediaAudioAttributes = AudioAttributes.Builder()
-        .setUsage(AudioAttributes.USAGE_MEDIA)
-        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-        .build()
-
-    private val audioFocusRequest: AudioFocusRequest by lazy {
-        AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-            .setAudioAttributes(mediaAudioAttributes)
-            .setOnAudioFocusChangeListener(::handleAudioFocusChange)
-            .build()
+    private val audioFocusController by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        WatchAudioFocusController(this, ::handleAudioFocusChange)
     }
 
     private val messageListener = MessageClient.OnMessageReceivedListener { event ->
@@ -2242,7 +2232,7 @@ class MainActivity : ComponentActivity() {
             mediaPlayer = player
             resetBufferingState()
             installBufferingListener(player)
-            player.setAudioAttributes(mediaAudioAttributes)
+            player.setAudioAttributes(audioFocusController.audioAttributes)
             player.setWakeMode(applicationContext, android.os.PowerManager.PARTIAL_WAKE_LOCK)
             player.setDataSource(source)
             player.setOnPreparedListener { ready ->
@@ -2308,7 +2298,7 @@ class MainActivity : ComponentActivity() {
             mediaPlayer = player
             resetBufferingState()
             installBufferingListener(player)
-            player.setAudioAttributes(mediaAudioAttributes)
+            player.setAudioAttributes(audioFocusController.audioAttributes)
             player.setWakeMode(applicationContext, android.os.PowerManager.PARTIAL_WAKE_LOCK)
             player.setDataSource(file.absolutePath)
             player.setOnPreparedListener { ready ->
@@ -2951,8 +2941,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun requestAudioFocus(): Boolean {
-        val result = audioManager.requestAudioFocus(audioFocusRequest)
-        focusHeld = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        focusHeld = audioFocusController.request()
         audioFocusRequested = focusHeld
         return focusHeld
     }
@@ -3078,7 +3067,7 @@ class MainActivity : ComponentActivity() {
             mediaPlayer = created
             resetBufferingState()
             installBufferingListener(created)
-            created.setAudioAttributes(mediaAudioAttributes)
+            created.setAudioAttributes(audioFocusController.audioAttributes)
             created.setWakeMode(applicationContext, android.os.PowerManager.PARTIAL_WAKE_LOCK)
             created.setDataSource(track.file.absolutePath)
             created.setOnPreparedListener { ready ->
@@ -3196,7 +3185,7 @@ class MainActivity : ComponentActivity() {
         progressiveAudioSource = null
         resetBufferingState()
         if (audioFocusRequested) {
-            try { audioManager.abandonAudioFocusRequest(audioFocusRequest) } catch (_: Exception) { }
+            audioFocusController.abandon()
         }
         stopPlaybackService()
         audioFocusRequested = false
