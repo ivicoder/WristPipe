@@ -79,6 +79,9 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.focusable
@@ -660,6 +663,9 @@ class MainActivity : ComponentActivity() {
             )
         }
     private var status by mutableStateOf("Pronta: invia un MP3 dal telefono.")
+    private val touchDiagnosticAttachListeners = mutableListOf<Pair<android.view.View, android.view.View.OnAttachStateChangeListener>>()
+    private val touchDiagnosticLayoutListeners = mutableListOf<Pair<android.view.View, android.view.View.OnLayoutChangeListener>>()
+    private var touchDiagnosticViewsInstalled = false
     private var currentPage by mutableStateOf(1)
     private var menuVisible by mutableStateOf(false)
     private var offer by mutableStateOf<IncomingOffer?>(null)
@@ -1169,18 +1175,97 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
-        if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN ||
-            event.actionMasked == android.view.MotionEvent.ACTION_UP) {
-            val action = if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) "DOWN" else "UP"
-            val eventAgeMs = (SystemClock.uptimeMillis() - event.eventTime).coerceAtLeast(0L)
-            WristPipeDiagnosticLog.append(
-                this,
-                "TOUCH_DISPATCH",
-                "action=$action page=$currentPage eventAgeMs=$eventAgeMs x=${event.x.toInt()} y=${event.y.toInt()}"
-            )
+    private fun logTouchViewSnapshot(stage: String) {
+        val decor = window.decorView
+        val content = decor.findViewById<android.view.View>(android.R.id.content)
+        fun describe(view: android.view.View?): String {
+            if (view == null) return "missing"
+            val location = IntArray(2)
+            view.getLocationOnScreen(location)
+            return "class=${view.javaClass.simpleName} attached=${view.isAttachedToWindow} shown=${view.isShown} visibility=${view.visibility} enabled=${view.isEnabled} focused=${view.isFocused} hasFocus=${view.hasFocus()} windowFocus=${view.hasWindowFocus()} size=${view.width}x${view.height} bounds=${view.left},${view.top},${view.right},${view.bottom} screen=${location[0]},${location[1]}"
         }
-        return super.dispatchTouchEvent(event)
+        val firstChild = (content as? android.view.ViewGroup)?.let { if (it.childCount > 0) it.getChildAt(0) else null }
+        WristPipeDiagnosticLog.append(
+            this, "TOUCH_WINDOW_SNAPSHOT",
+            "stage=$stage page=$currentPage activityWindowFocus=${decor.hasWindowFocus()} decor[${describe(decor)}] content[${describe(content)}] child[${describe(firstChild)}]"
+        )
+    }
+
+    private fun installTouchViewDiagnostics() {
+        if (touchDiagnosticViewsInstalled) return
+        touchDiagnosticViewsInstalled = true
+        val decor = window.decorView
+        val content = decor.findViewById<android.view.View>(android.R.id.content)
+        val views = linkedSetOf<android.view.View>()
+        views.add(decor)
+        if (content != null) {
+            views.add(content)
+            (content as? android.view.ViewGroup)?.let { group ->
+                for (index in 0 until group.childCount) views.add(group.getChildAt(index))
+            }
+        }
+        views.forEach { view ->
+            val attachListener = object : android.view.View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: android.view.View) {
+                    logTouchViewSnapshot("VIEW_ATTACHED:${v.javaClass.simpleName}")
+                }
+                override fun onViewDetachedFromWindow(v: android.view.View) {
+                    WristPipeDiagnosticLog.append(this@MainActivity, "TOUCH_VIEW_DETACHED", "class=${v.javaClass.simpleName} page=$currentPage")
+                }
+            }
+            view.addOnAttachStateChangeListener(attachListener)
+            touchDiagnosticAttachListeners.add(view to attachListener)
+            val layoutListener = android.view.View.OnLayoutChangeListener { v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+                if (left != oldLeft || top != oldTop || right != oldRight || bottom != oldBottom) {
+                    val location = IntArray(2)
+                    v.getLocationOnScreen(location)
+                    WristPipeDiagnosticLog.append(
+                        this@MainActivity, "TOUCH_VIEW_LAYOUT",
+                        "class=${v.javaClass.simpleName} page=$currentPage size=${right-left}x${bottom-top} bounds=$left,$top,$right,$bottom screen=${location[0]},${location[1]}"
+                    )
+                }
+            }
+            view.addOnLayoutChangeListener(layoutListener)
+            touchDiagnosticLayoutListeners.add(view to layoutListener)
+        }
+        WristPipeDiagnosticLog.append(this, "TOUCH_VIEW_DIAGNOSTICS_INSTALLED", "views=${views.size}")
+        logTouchViewSnapshot("INSTALLED")
+    }
+
+    private fun scheduleTouchViewDiagnostics() {
+        window.decorView.post { installTouchViewDiagnostics() }
+    }
+
+    override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+        val actionMasked = event.actionMasked
+        val action = when (actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> "DOWN"
+            android.view.MotionEvent.ACTION_UP -> "UP"
+            android.view.MotionEvent.ACTION_CANCEL -> "CANCEL"
+            else -> null
+        }
+        val eventTime = event.eventTime
+        val x = event.x.toInt()
+        val y = event.y.toInt()
+        val pageAtDispatch = currentPage
+        val ageAtDispatch = (SystemClock.uptimeMillis() - eventTime).coerceAtLeast(0L)
+        val decor = window.decorView
+        val content = decor.findViewById<android.view.View>(android.R.id.content)
+        val handled = super.dispatchTouchEvent(event)
+        if (action != null) {
+            WristPipeDiagnosticLog.append(
+                this, "TOUCH_DISPATCH",
+                "action=$action handled=$handled page=$pageAtDispatch eventAgeMs=$ageAtDispatch x=$x y=$y windowFocus=${decor.hasWindowFocus()} decorAttached=${decor.isAttachedToWindow} decorShown=${decor.isShown} decorSize=${decor.width}x${decor.height} contentAttached=${content?.isAttachedToWindow} contentShown=${content?.isShown} contentSize=${content?.width}x${content?.height}"
+            )
+            logTouchViewSnapshot("TOUCH_$action")
+        }
+        return handled
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        WristPipeDiagnosticLog.append(this, "ACTIVITY_WINDOW_FOCUS", "hasFocus=$hasFocus page=$currentPage")
+        logTouchViewSnapshot("WINDOW_FOCUS:$hasFocus")
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -1282,8 +1367,36 @@ class MainActivity : ComponentActivity() {
                     BackHandler(enabled = currentPage != 1) { goBack() }
                     // Mantiene il Pager vivo durante la navigazione secondaria: il ritorno
                     // al Lettore non deve ricreare la gerarchia di gesture e focus.
+                    val rootComposeView = LocalView.current
+                    var lastRootGeometry by remember { mutableStateOf("") }
+                    DisposableEffect(rootComposeView) {
+                        WristPipeDiagnosticLog.append(this@MainActivity, "ROOT_POINTER_COMPOSE_ENTER", "page=$currentPage view=${rootComposeView.javaClass.simpleName}")
+                        val attachListener = object : android.view.View.OnAttachStateChangeListener {
+                            override fun onViewAttachedToWindow(v: android.view.View) {
+                                WristPipeDiagnosticLog.append(this@MainActivity, "ROOT_POINTER_VIEW_ATTACHED", "page=$currentPage class=${v.javaClass.simpleName} attached=${v.isAttachedToWindow}")
+                                logTouchViewSnapshot("COMPOSE_VIEW_ATTACHED")
+                            }
+                            override fun onViewDetachedFromWindow(v: android.view.View) {
+                                WristPipeDiagnosticLog.append(this@MainActivity, "ROOT_POINTER_VIEW_DETACHED", "page=$currentPage class=${v.javaClass.simpleName}")
+                            }
+                        }
+                        rootComposeView.addOnAttachStateChangeListener(attachListener)
+                        onDispose {
+                            rootComposeView.removeOnAttachStateChangeListener(attachListener)
+                            WristPipeDiagnosticLog.append(this@MainActivity, "ROOT_POINTER_COMPOSE_EXIT", "page=$currentPage")
+                        }
+                    }
                     Box(
-                        Modifier.fillMaxSize().pointerInput(Unit) {
+                        Modifier.fillMaxSize()
+                            .onGloballyPositioned { coordinates ->
+                                val position = coordinates.positionInWindow()
+                                val geometry = "page=$currentPage size=${coordinates.size.width}x${coordinates.size.height} position=${position.x.toInt()},${position.y.toInt()} attached=${rootComposeView.isAttachedToWindow} shown=${rootComposeView.isShown}"
+                                if (geometry != lastRootGeometry) {
+                                    lastRootGeometry = geometry
+                                    WristPipeDiagnosticLog.append(this@MainActivity, "ROOT_POINTER_GEOMETRY", geometry)
+                                }
+                            }
+                            .pointerInput(Unit) {
                             awaitPointerEventScope {
                                 while (true) {
                                     val event = awaitPointerEvent(
@@ -2593,6 +2706,7 @@ class MainActivity : ComponentActivity() {
             WristPipeDiagnosticLog.append(this, "ONGOING_ACTIVITY_TAPPED", "playing=$isPlaying pageBefore=$currentPage")
             navigateTo(1)
         }
+        scheduleTouchViewDiagnostics()
     }
 
     override fun onResume() {
@@ -2649,6 +2763,10 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        touchDiagnosticAttachListeners.forEach { (view, listener) -> view.removeOnAttachStateChangeListener(listener) }
+        touchDiagnosticLayoutListeners.forEach { (view, listener) -> view.removeOnLayoutChangeListener(listener) }
+        touchDiagnosticAttachListeners.clear()
+        touchDiagnosticLayoutListeners.clear()
         WristPipeDiagnosticLog.append(this, "LIFECYCLE_DESTROY", "changingConfig=${isChangingConfigurations} finishing=$isFinishing page=$currentPage playing=$isPlaying pos=$playbackPositionMs")
         if (screenStateReceiverRegistered) {
             try { unregisterReceiver(screenStateReceiver) } catch (_: Exception) { }
