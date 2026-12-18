@@ -249,7 +249,6 @@ class MainActivity : ComponentActivity() {
     private var screenStateReceiverRegistered = false
     private val playbackFocusCoordinator by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         WatchPlaybackFocusCoordinator(
-            audioFocusController = audioFocusController,
             isPlaying = { isPlaying },
             hasPlayer = { mediaPlayer != null },
             isPrepared = { playerPrepared },
@@ -262,7 +261,6 @@ class MainActivity : ComponentActivity() {
             resumePreparedPlayback = {
                 mediaPlayer?.let { startPreparedPlayback(it, "Riproduzione ripresa.") }
             },
-            restoreVolume = { mediaPlayer?.setVolume(1f, 1f) },
             setPlaying = { isPlaying = it },
             setStatus = { status = it }
         )

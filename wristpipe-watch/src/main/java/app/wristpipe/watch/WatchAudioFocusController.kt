@@ -42,10 +42,6 @@ internal class WatchAudioFocusController(
         return granted
     }
 
-    fun updateFocusState(held: Boolean) {
-        isHeld = held
-    }
-
     fun abandon() {
         if (isRequested) runCatching { audioManager.abandonAudioFocusRequest(focusRequest) }
         isRequested = false
