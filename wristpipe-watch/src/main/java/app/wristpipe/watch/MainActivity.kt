@@ -1684,58 +1684,13 @@ class MainActivity : ComponentActivity() {
                                         }
                         }
                                                 }
-                                                WatchDestination.DownloadBuffer -> LazyColumn(
-                                                    state = wearListState,
-                                                    modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
+                                                WatchDestination.DownloadBuffer -> DownloadBufferScreen(
+                                                    listState = wearListState,
                                                     contentPadding = scaffoldPadding,
-                                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                                    verticalArrangement = Arrangement.spacedBy(3.dp)
-                                                ) {
-                                                    item {
-                                            
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    
-                                            ) {
-                         WearPageTitle("DOWNLOAD E BUFFERING") 
-                                        }
-                        }
-                                                    item {
-                                            
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    
-                                            ) {
-                        
-                                                        Card(modifier = Modifier.fillMaxWidth()) {
-                                                            Column(Modifier.fillMaxWidth().padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                                                                verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                                                Text("STATO ATTUALE", fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                                                                    color = MaterialTheme.colorScheme.primary)
-                                                                val transferProgress = if (remoteExpectedSize > 0L)
-                                                                    (remoteProgressBytes.toFloat() / remoteExpectedSize.toFloat()).coerceIn(0f, 1f)
-                                                                    else 0f
-                                                                Canvas(Modifier.fillMaxWidth().height(5.dp)) {
-                                                                    drawRoundRect(Color(0xFF27334B), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2))
-                                                                    if (transferProgress > 0f) drawRoundRect(
-                                                                        Color(0xFF65D7F2), size = androidx.compose.ui.geometry.Size(size.width * transferProgress, size.height),
-                                                                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2)
-                                                                    )
-                                                                }
-                                                                if (remoteExpectedSize > 0L) Row(verticalAlignment = Alignment.CenterVertically) {
-                                                                    WearOutlineIcon("download", MaterialTheme.colorScheme.primary, Modifier.size(14.dp))
-                                                                    Spacer(Modifier.size(5.dp))
-                                                                    Text("${(transferProgress * 100).toInt()}% · ${formatSize(remoteProgressBytes)} / ${formatSize(remoteExpectedSize)}",
-                                                                        fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
-                                                                }
-                                                            }
-                                                        }
-                                                    
-                                        }
-                        }
-                                                }
+                                                    expectedBytes = remoteExpectedSize,
+                                                    receivedBytes = remoteProgressBytes,
+                                                    formatSize = { formatSize(it) }
+                                                )
                                                 WatchDestination.PhoneLibrary -> PhoneLibraryScreen(
                                                     tracks = remoteTracks,
                                                     listState = wearListState,
