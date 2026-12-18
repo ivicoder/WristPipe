@@ -107,7 +107,6 @@ import java.util.concurrent.Executors
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.runtime.rememberCoroutineScope
-import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
 private const val PING_PATH = "/wristpipe/connection/ping"
