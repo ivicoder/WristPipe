@@ -1031,6 +1031,19 @@ class MainActivity : ComponentActivity() {
         else -> 0
     }
 
+    private fun tracePlayerControlClick(control: String, action: () -> Unit) {
+        val startedAt = SystemClock.elapsedRealtime()
+        WristPipeDiagnosticLog.append(this, "PLAYER_CONTROL_CALLBACK_BEGIN", "control=$control page=$currentPage")
+        try {
+            action()
+        } finally {
+            WristPipeDiagnosticLog.append(
+                this, "PLAYER_CONTROL_CALLBACK_END",
+                "control=$control page=$currentPage elapsedMs=${SystemClock.elapsedRealtime() - startedAt}"
+            )
+        }
+    }
+
     private fun navigateTo(page: Int) {
         if (currentPage != page) {
             currentPage = page
@@ -3919,7 +3932,7 @@ class MainActivity : ComponentActivity() {
                                                                         ) {
                                                                             Box(
                                                                                 Modifier.size(40.dp)
-                                                                                    .clickable { shuffleEnabled = !shuffleEnabled },
+                                                                                    .clickable { tracePlayerControlClick("SHUFFLE") { shuffleEnabled = !shuffleEnabled } },
                                                                                 contentAlignment = Alignment.Center
                                                                             ) {
                                                                                 Box(
@@ -3939,8 +3952,8 @@ class MainActivity : ComponentActivity() {
                                                                                 Modifier.size(40.dp)
                                                                                     .combinedClickable(
                                                                                         enabled = playerPrepared,
-                                                                                        onClick = { restartCurrentTrack() },
-                                                                                        onDoubleClick = { restartPlaybackFromBeginning() }
+                                                                                        onClick = { tracePlayerControlClick("RESTART") { restartCurrentTrack() } },
+                                                                                        onDoubleClick = { tracePlayerControlClick("RESTART_DOUBLE") { restartPlaybackFromBeginning() } }
                                                                                     ),
                                                                                 contentAlignment = Alignment.Center
                                                                             ) {
@@ -3963,7 +3976,7 @@ class MainActivity : ComponentActivity() {
                                                                         ) {
                                                                             Box(
                                                                                 Modifier.size(40.dp)
-                                                                                    .clickable { openSavedPlaylists(); refreshLibraryAsync(); requestRemoteLibrary() },
+                                                                                    .clickable { tracePlayerControlClick("PLAYLIST") { openSavedPlaylists(); refreshLibraryAsync(); requestRemoteLibrary() } },
                                                                                 contentAlignment = Alignment.Center
                                                                             ) {
                                                                                 Box(
