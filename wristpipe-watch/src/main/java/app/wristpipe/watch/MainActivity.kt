@@ -587,6 +587,10 @@ class MainActivity : ComponentActivity() {
         WatchAudioFocusController(this, ::handleAudioFocusChange)
     }
 
+    private val mediaPlayerFactory by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        WatchMediaPlayerFactory(applicationContext, audioFocusController.audioAttributes)
+    }
+
     private val messageListener = MessageClient.OnMessageReceivedListener { event ->
         when (event.path) {
             PING_PATH -> {
@@ -2228,12 +2232,10 @@ class MainActivity : ComponentActivity() {
 
     private fun startRemoteStreamPlayback(source: ProgressiveAudioDataSource) {
         try {
-            val player = MediaPlayer()
+            val player = mediaPlayerFactory.create()
             mediaPlayer = player
             resetBufferingState()
             installBufferingListener(player)
-            player.setAudioAttributes(audioFocusController.audioAttributes)
-            player.setWakeMode(applicationContext, android.os.PowerManager.PARTIAL_WAKE_LOCK)
             player.setDataSource(source)
             player.setOnPreparedListener { ready ->
                 if (mediaPlayer === ready) {
@@ -2294,12 +2296,10 @@ class MainActivity : ComponentActivity() {
 
     private fun startRemoteTempPlayback(file: File) {
         try {
-            val player = MediaPlayer()
+            val player = mediaPlayerFactory.create()
             mediaPlayer = player
             resetBufferingState()
             installBufferingListener(player)
-            player.setAudioAttributes(audioFocusController.audioAttributes)
-            player.setWakeMode(applicationContext, android.os.PowerManager.PARTIAL_WAKE_LOCK)
             player.setDataSource(file.absolutePath)
             player.setOnPreparedListener { ready ->
                 if (mediaPlayer === ready) {
@@ -3063,12 +3063,10 @@ class MainActivity : ComponentActivity() {
         playerPrepared = false
         isPlaying = false
         try {
-            val created = MediaPlayer()
+            val created = mediaPlayerFactory.create()
             mediaPlayer = created
             resetBufferingState()
             installBufferingListener(created)
-            created.setAudioAttributes(audioFocusController.audioAttributes)
-            created.setWakeMode(applicationContext, android.os.PowerManager.PARTIAL_WAKE_LOCK)
             created.setDataSource(track.file.absolutePath)
             created.setOnPreparedListener { ready ->
                 if (mediaPlayer === ready) {
