@@ -2183,7 +2183,7 @@ class MainActivity : ComponentActivity() {
 
     private fun beginEditSavedPlaylist(playlist: JSONObject) {
         editingPlaylistId = playlist.optString("id")
-        playlistParentDestination = WatchDestination.PlayerAndMenu1
+        playlistParentDestination = WatchDestination.PlayerAndMenu
         playlistNameInput = playlist.optString("name", "")
         playlistShuffle = playlist.optString("mode", "linear") == "shuffle"
         val savedTracks = playlist.optJSONArray("tracks") ?: JSONArray()
