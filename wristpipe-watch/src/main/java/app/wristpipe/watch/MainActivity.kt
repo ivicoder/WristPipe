@@ -1793,204 +1793,26 @@ class MainActivity : ComponentActivity() {
                                                     },
                                                     onClearCache = { showClearCacheConfirmation = true }
                                                 )
-                                                WatchDestination.PlaylistEditor -> LazyColumn(
-                                                    state = wearListState,
-                                                    modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
+                                                WatchDestination.PlaylistEditor -> PlaylistEditorScreen(
+                                                    listState = wearListState,
                                                     contentPadding = scaffoldPadding,
-                                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                                                ) {
-                                                    item {
-                                            
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    
-                                            ) {
-                         WearPageTitle("SELEZIONA BRANI", "${playlistSelection.size} selezionati") 
-                                        }
-                        }
-                                                    item {
-                                            
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    
-                                            ) {
-                                                Card(modifier = Modifier.fillMaxWidth()) {
-                                                    Column(Modifier.fillMaxWidth().padding(7.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                        BasicTextField(
-                                                            value = playlistNameInput,
-                                                            onValueChange = { playlistNameInput = it },
-                                                            singleLine = true,
-                                                            textStyle = androidx.compose.ui.text.TextStyle(
-                                                                color = MaterialTheme.colorScheme.onSurface,
-                                                                fontSize = 14.sp
-                                                            ),
-                                                            decorationBox = { inner ->
-                                                                if (playlistNameInput.isBlank()) {
-                                                                    Text("Nome playlist", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                                }
-                                                                inner()
-                                                            }
-                                                        )
-                                                        Text(
-                                                            if (playlistShuffle) "Ordine casuale" else "Ordine lineare",
-                                                            modifier = Modifier.clickable { playlistShuffle = !playlistShuffle },
-                                                            fontSize = 12.sp,
-                                                            color = MaterialTheme.colorScheme.primary
-                                                        )
+                                                    selectedCount = playlistSelection.size,
+                                                    playlistName = playlistNameInput,
+                                                    onPlaylistNameChange = { playlistNameInput = it },
+                                                    shuffle = playlistShuffle,
+                                                    onShuffleChange = { playlistShuffle = !playlistShuffle },
+                                                    watchTracks = tracks,
+                                                    phoneTracks = remoteTracks,
+                                                    selectedKeys = playlistSelection,
+                                                    isDuplicate = { source, id, name ->
+                                                        val key = "$source:$id"
+                                                        selectedPlaylistNames(excludingKey = key).contains(normalizedPlaylistName(name))
+                                                    },
+                                                    formatTrackSize = { formatSize(it) },
+                                                    onTrackSelectionChange = { source, id, name, size, selected ->
+                                                        setPlaylistTrackSelected(source, id, name, size, selected)
                                                     }
-                                                }
-                                            }
-                                        }
-                                                    item {
-                                            
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    
-                                            ) {
-                         Text("MUSICA WATCH", fontSize = 13.sp, fontWeight = FontWeight.Bold) 
-                                        }
-                        }
-                                                    if (tracks.isEmpty()) {
-                                                        item {
-                                            
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    
-                                            ) {
-                         Text("Nessun brano offline.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) 
-                                        }
-                        }
-                                                    } else {
-                                                        items(tracks, key = { "newpl-watch-${it.name}" }) {
-                                            track ->
-                                             
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    
-                                            ) {
-                         
-                                                            val key = "watch:" + track.name
-                                                            val chosen = playlistSelection.contains(key)
-                                                            val duplicateName = !chosen &&
-                                                                selectedPlaylistNames(excludingKey = key).contains(normalizedPlaylistName(track.name))
-                                                            Card(
-                                                                modifier = Modifier.fillMaxWidth().graphicsLayer {
-                                                                    alpha = if (duplicateName) 0.38f else 1f
-                                                                }) {
-                                                                Row(
-                                                                    Modifier.fillMaxWidth()
-                                                                        .clickable(enabled = chosen || !duplicateName) {
-                                                                            setPlaylistTrackSelected(
-                                                                                source = "watch",
-                                                                                id = track.name,
-                                                                                name = track.name,
-                                                                                size = track.size,
-                                                                                selected = !chosen
-                                                                            )
-                                                                        }
-                                                                        .padding(horizontal = 7.dp, vertical = 2.dp),
-                                                                    verticalAlignment = Alignment.CenterVertically
-                                                                ) {
-                                                                    WearOutlineIcon(if (chosen) "check-circle" else "circle", MaterialTheme.colorScheme.primary, Modifier.size(17.dp))
-                                                                    Text(track.name, modifier = Modifier.weight(1f).padding(start = 6.dp).basicMarquee(iterations = 2),
-                                                                        fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Clip)
-                                                                }
-                                                            }
-                                                        
-                                        }
-                        }
-                                                    }
-                                                    item {
-                                            
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    
-                                            ) {
-                         Text("MUSICA PHONE", fontSize = 13.sp, fontWeight = FontWeight.Bold) 
-                                        }
-                        }
-                                                    if (remoteTracks.isEmpty()) {
-                                                        item {
-                                            
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    
-                                            ) {
-                         Text("Nessun brano remoto. Controlla la cartella musicale sul Phone.", fontSize = 11.sp,
-                                                            color = MaterialTheme.colorScheme.onSurfaceVariant) 
-                                        }
-                        }
-                                                    } else {
-                                                        items(remoteTracks, key = { "newpl-phone-${it.id}" }) {
-                                            track ->
-                                             
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    
-                                            ) {
-                         
-                                                            val key = "phone:" + track.id
-                                                            val chosen = playlistSelection.contains(key)
-                                                            val duplicateName = !chosen &&
-                                                                selectedPlaylistNames(excludingKey = key).contains(normalizedPlaylistName(track.name))
-                                                            Card(
-                                                                modifier = Modifier.fillMaxWidth().graphicsLayer {
-                                                                    alpha = if (duplicateName) 0.38f else 1f
-                                                                }) {
-                                                                Row(
-                                                                    Modifier.fillMaxWidth()
-                                                                        .clickable(enabled = chosen || !duplicateName) {
-                                                                            setPlaylistTrackSelected(
-                                                                                source = "phone",
-                                                                                id = track.id,
-                                                                                name = track.name,
-                                                                                size = track.size,
-                                                                                selected = !chosen
-                                                                            )
-                                                                        }
-                                                                        .padding(horizontal = 6.dp, vertical = 1.dp),
-                                                                    verticalAlignment = Alignment.CenterVertically
-                                                                ) {
-                                                                    WearOutlineIcon(if (chosen) "check-circle" else "circle", MaterialTheme.colorScheme.primary, Modifier.size(17.dp))
-                                                                    Column(Modifier.weight(1f).padding(start = 6.dp)) {
-                                                                        Text(track.name, modifier = Modifier.fillMaxWidth().basicMarquee(iterations = 2), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Clip)
-                                                                        Text(formatSize(track.size), fontSize = 11.sp,
-                                                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                                    }
-                                                                }
-                                                            }
-                                                        
-                                        }
-                        }
-                                                    }
-                                                    item {
-                                            
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    
-                                            ) {
-                        
-                                                        Text(
-                                                            "Torna indietro per scegliere Play, Salva o Annulla.",
-                                                            modifier = Modifier.fillMaxWidth(),
-                                                            fontSize = 10.sp,
-                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                                                        )
-                                                    
-                                        }
-                        }
-                                                }
+                                                )
                                                 WatchDestination.PlaylistActions -> LazyColumn(
                                                     state = wearListState,
                                                     modifier = Modifier.fillMaxSize(),
