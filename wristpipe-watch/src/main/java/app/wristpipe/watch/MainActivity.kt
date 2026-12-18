@@ -80,6 +80,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.input.rotary.onRotaryScrollEvent
@@ -1031,6 +1032,26 @@ class MainActivity : ComponentActivity() {
         else -> 0
     }
 
+    private fun traceComposePointer(layer: String, change: androidx.compose.ui.input.pointer.PointerInputChange) {
+        val action = when {
+            !change.previousPressed && change.pressed -> "DOWN"
+            change.previousPressed && !change.pressed -> "UP"
+            else -> null
+        } ?: return
+        val eventAgeMs = (SystemClock.uptimeMillis() - change.uptimeMillis).coerceAtLeast(0L)
+        WristPipeDiagnosticLog.append(
+            this, "COMPOSE_POINTER_$layer",
+            "action=$action pointerId=${change.id.value} page=$currentPage eventAgeMs=$eventAgeMs x=${change.position.x.toInt()} y=${change.position.y.toInt()}"
+        )
+    }
+
+    private fun traceFocusChange(layer: String, isFocused: Boolean, hasFocus: Boolean, isCaptured: Boolean) {
+        WristPipeDiagnosticLog.append(
+            this, "COMPOSE_FOCUS_$layer",
+            "page=$currentPage isFocused=$isFocused hasFocus=$hasFocus isCaptured=$isCaptured"
+        )
+    }
+
     private fun tracePlayerControlClick(control: String, action: () -> Unit) {
         val startedAt = SystemClock.elapsedRealtime()
         WristPipeDiagnosticLog.append(this, "PLAYER_CONTROL_CALLBACK_BEGIN", "control=$control page=$currentPage")
@@ -1261,9 +1282,23 @@ class MainActivity : ComponentActivity() {
                     BackHandler(enabled = currentPage != 1) { goBack() }
                     // Mantiene il Pager vivo durante la navigazione secondaria: il ritorno
                     // al Lettore non deve ricreare la gerarchia di gesture e focus.
-                    Box(Modifier.fillMaxSize()) {
+                    Box(
+                        Modifier.fillMaxSize().pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    val event = awaitPointerEvent(
+                                        pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial
+                                    )
+                                    event.changes.forEach { traceComposePointer("ROOT", it) }
+                                }
+                            }
+                        }
+                    ) {
                         Box(
                             Modifier.fillMaxSize()
+                                .onFocusChanged {
+                                    traceFocusChange("PLAYER_GROUP", it.isFocused, it.hasFocus, it.isCaptured)
+                                }
                                 .hierarchicalFocusGroup(active = currentPage == 1)
                         ) {
                             PlayerPagerScreen(
@@ -1308,6 +1343,9 @@ class MainActivity : ComponentActivity() {
                 Box(
                     modifier = Modifier.fillMaxSize()
                         .background(MaterialTheme.colorScheme.background)
+                        .onFocusChanged {
+                            traceFocusChange("SECONDARY_GROUP", it.isFocused, it.hasFocus, it.isCaptured)
+                        }
                         .hierarchicalFocusGroup(active = currentPage != 1)
                         // Questo nodo stabile copre l'intero schermo secondario:
                         // i tocchi restano nella gerarchia di questa schermata e
@@ -1316,9 +1354,10 @@ class MainActivity : ComponentActivity() {
                         .pointerInput(Unit) {
                             awaitPointerEventScope {
                                 while (true) {
-                                    awaitPointerEvent(
+                                    val event = awaitPointerEvent(
                                         pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial
                                     )
+                                    event.changes.forEach { traceComposePointer("SECONDARY", it) }
                                 }
                             }
                         }
@@ -3764,19 +3803,7 @@ class MainActivity : ComponentActivity() {
                             pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial
                         )
                         event.changes.forEach { change ->
-                            if (!change.previousPressed && change.pressed) {
-                                val eventAgeMs = (SystemClock.uptimeMillis() - change.uptimeMillis).coerceAtLeast(0L)
-                                WristPipeDiagnosticLog.append(
-                                    this@MainActivity, "PLAYER_POINTER_DOWN",
-                                    "page=${pagerState.settledPage} currentPage=$currentPage eventAgeMs=$eventAgeMs x=${change.position.x.toInt()} y=${change.position.y.toInt()}"
-                                )
-                            } else if (change.previousPressed && !change.pressed) {
-                                val eventAgeMs = (SystemClock.uptimeMillis() - change.uptimeMillis).coerceAtLeast(0L)
-                                WristPipeDiagnosticLog.append(
-                                    this@MainActivity, "PLAYER_POINTER_UP",
-                                    "page=${pagerState.settledPage} currentPage=$currentPage eventAgeMs=$eventAgeMs x=${change.position.x.toInt()} y=${change.position.y.toInt()}"
-                                )
-                            }
+                            traceComposePointer("PAGER", change)
                         }
                     }
                 }
