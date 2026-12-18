@@ -1480,10 +1480,13 @@ class MainActivity : ComponentActivity() {
                     @Composable
                     fun SecondaryScreenContent(destination: WatchDestination) {
                         val currentPage = destination.page
+                        // Le side effect della schermata devono essere attivi solo quando
+                        // la destinazione è quella in cima al back stack.
+                        val isActiveDestination = this@MainActivity.currentPage == currentPage
                         val wearListState = wearListStates[currentPage.coerceIn(wearListStates.indices)]
-                                                val listRotaryBehavior = RotaryScrollableDefaults.behavior(
-                                                    scrollableState = wearListState
-                                                )
+                        val listRotaryBehavior = remember(wearListState) {
+                            RotaryScrollableDefaults.behavior(scrollableState = wearListState)
+                        }
                                             ScreenScaffold(
                                                 scrollState = wearListState,
                                                 scrollIndicator = { ScrollIndicator(state = wearListState) }
@@ -1491,19 +1494,23 @@ class MainActivity : ComponentActivity() {
                                                 LaunchedEffect(currentPage) {
                                                     if (currentPage != 0 && currentPage != 1) wearListState.scrollToItem(0)
                                                 }
-                                                LaunchedEffect(currentPage, pendingRemoteRequestId, remoteTransferFinalized, remoteTempFile) {
+                                                LaunchedEffect(
+                                                    currentPage, isActiveDestination,
+                                                    pendingRemoteRequestId, remoteTransferFinalized, remoteTempFile
+                                                ) {
                                                     val completedFile = remoteTempFile
-                                                    if (currentPage == 8 && pendingRemoteRequestId == null &&
-                                                        remoteTransferFinalized && completedFile != null && completedFile.exists() &&
+                                                    if (isActiveDestination && currentPage == 8 &&
+                                                        pendingRemoteRequestId == null && remoteTransferFinalized &&
+                                                        completedFile != null && completedFile.exists() &&
                                                         cacheCompletionTimestampFile(completedFile).exists()) {
                                                         cacheParentPage = 0
                                                         refreshTemporaryCacheInfo()
                                                         navigateTo(10)
                                                     }
                                                 }
-                                        LaunchedEffect(currentPage) {
-                                            if (currentPage == 10) {
-                                                while (currentPage == 10) {
+                                        LaunchedEffect(currentPage, isActiveDestination) {
+                                            if (currentPage == 10 && isActiveDestination) {
+                                                while (isActiveDestination && this@MainActivity.currentPage == 10) {
                                                     cacheCountdownTick = System.currentTimeMillis()
                                                     delay(60_000L)
                                                 }
