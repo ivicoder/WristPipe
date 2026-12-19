@@ -75,7 +75,7 @@ class WatchPlaybackService : Service() {
         val expectedSize: Long
     )
 
-    fun setRemoteAudioReceiveListener(listener: RemoteAudioReceiveListener?) {
+    internal fun setRemoteAudioReceiveListener(listener: RemoteAudioReceiveListener?) {
         remoteAudioReceiveListener = listener
     }
 
