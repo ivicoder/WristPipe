@@ -179,15 +179,9 @@ class MainActivity : ComponentActivity() {
     @Volatile private var remoteReceivedBytes = 0L
     private var remoteProgressBytes by mutableLongStateOf(0L)
     private var remoteTrackDurationMs by mutableStateOf(0)
-    private var remoteRetryCount = 0
-    private var remoteRetryRunnable: Runnable? = null
-    private var activeRemoteChannel: ChannelClient.Channel? = null
-    private var remoteChannelWatchdog: Runnable? = null
     private var pendingRemoteRequestId by mutableStateOf<String?>(null)
     private var remoteTransferFinalized by mutableStateOf(false)
     private var remoteReconnectInProgress by mutableStateOf(false)
-    private val remoteRequestHandler = Handler(Looper.getMainLooper())
-    private var remoteRequestTimeout: Runnable? = null
     private var remoteTempFile: File? = null
     private var temporaryCacheSize by mutableStateOf(0L)
     private var temporaryCacheFilesState by mutableStateOf<List<File>>(emptyList())
@@ -303,47 +297,38 @@ class MainActivity : ComponentActivity() {
             status = "Buffer iniziale in caricamento…"
             startRemoteStreamPlayback(source)
         }
-
         override fun onProgress(requestId: String, receivedBytes: Long, expectedSize: Long) {
             if (requestId != pendingRemoteRequestId) return
             remoteReceivedBytes = receivedBytes
             remoteProgressBytes = receivedBytes
             val percent = if (expectedSize > 0L) (receivedBytes * 100L / expectedSize).toInt().coerceIn(0, 100) else 0
-            status = "Riproduzione + ricezione: " + percent + "% · " +
-                formatSize(receivedBytes) + " / " + formatSize(expectedSize)
-            scheduleRemoteChannelWatchdog(requestId, receivedBytes)
+            status = "Riproduzione + ricezione: " + percent + "% · " + formatSize(receivedBytes) + " / " + formatSize(expectedSize)
         }
-
         override fun onCompleted(requestId: String, finalFile: File, totalReceived: Long) {
             if (requestId != pendingRemoteRequestId) return
-            clearRemoteRequestTimeout()
-            cancelRemoteRetry()
-            cancelRemoteChannelWatchdog()
-            activeRemoteChannel = null
             remoteTempFile = finalFile
             remoteProgressBytes = totalReceived
-            try { temporaryCacheRepository.metadataFile(finalFile).writeText(remotePlayingName ?: "Audio temporaneo", Charsets.UTF_8) }
-            catch (_: Exception) { }
-            try { temporaryCacheRepository.completionFile(finalFile).writeText(System.currentTimeMillis().toString(), Charsets.UTF_8) }
-            catch (_: Exception) { }
             remoteTransferFinalized = true
             pendingRemoteRequestId = null
             remoteReconnectInProgress = false
             status = "Trasferimento completato. File disponibile nella Cache (24 ore)."
             refreshTemporaryCacheInfo()
         }
-
         override fun onFailed(requestId: String, message: String, receivedBytes: Long) {
             if (requestId != pendingRemoteRequestId) return
             remoteReceivedBytes = receivedBytes
-            WristPipeDiagnosticLog.append(this@MainActivity, "AUDIO_CHANNEL_RECEIVE_ERROR",
-                "request=$requestId message=$message received=$receivedBytes")
-            scheduleRemoteRetry(requestId, message)
+            remoteTransferFinalized = false
+            pendingRemoteRequestId = null
+            remoteReconnectInProgress = false
+            status = "Collegamento instabile: $message"
+            WristPipeDiagnosticLog.append(this@MainActivity, "AUDIO_CHANNEL_RECEIVE_ERROR", "request=$requestId message=$message received=$receivedBytes")
         }
-
-        override fun onChannelClosed(requestId: String, channel: ChannelClient.Channel) {
-            if (activeRemoteChannel === channel) activeRemoteChannel = null
-            if (requestId == pendingRemoteRequestId) cancelRemoteChannelWatchdog()
+        override fun onChannelClosed(requestId: String, channel: ChannelClient.Channel) = Unit
+        override fun onStatus(requestId: String, message: String, terminal: Boolean) {
+            if (requestId != pendingRemoteRequestId && !terminal) return
+            status = message
+            if (terminal) { pendingRemoteRequestId = null; remoteReconnectInProgress = false }
+            else remoteReconnectInProgress = message.startsWith("Collegamento interrotto") || message.startsWith("Ricollegamento")
         }
     }
     private val playbackServiceConnection = object : android.content.ServiceConnection {
@@ -729,11 +714,7 @@ class MainActivity : ComponentActivity() {
             if (channel.path.startsWith(REMOTE_CHANNEL_PREFIX)) {
                 val requestId = channel.path.removePrefix(REMOTE_CHANNEL_PREFIX)
                 if (requestId != pendingRemoteRequestId) { Wearable.getChannelClient(this@MainActivity).close(channel); return }
-                clearRemoteRequestTimeout()
-                cancelRemoteRetry()
-                remoteReconnectInProgress = false
-                activeRemoteChannel = channel
-                scheduleRemoteChannelWatchdog(requestId, remoteReceivedBytes)
+                        remoteReconnectInProgress = false
                 val service = playbackService
                 if (service == null) {
                     WristPipeDiagnosticLog.append(this@MainActivity, "PLAYBACK_IO_UNAVAILABLE", "remoteChannel=$requestId")
@@ -1588,7 +1569,6 @@ class MainActivity : ComponentActivity() {
         }
         activityResumed = false
         connectionHandler.removeCallbacks(connectionMonitor)
-        clearRemoteRequestTimeout()
         // The service owns MediaPlayer. A configuration change detaches this
         // UI client without stopping audio; an explicit app exit still releases it.
         if (isFinishing && !isChangingConfigurations) {
@@ -2048,64 +2028,45 @@ class MainActivity : ComponentActivity() {
             selectedTrack = null
             playingName = null
             pendingRemoteRequestId = null
-            clearRemoteRequestTimeout()
             status = "Brano già in cache. Avvio immediato…"
             remoteTempFile = cached
             startRemoteTempPlayback(cached)
             return
         }
         val requestId = java.util.UUID.randomUUID().toString()
-        remoteRetryCount = 0
         remoteReconnectInProgress = false
         remoteTransferFinalized = false
         remoteReceivedBytes = 0L
         remoteProgressBytes = 0L
         pendingRemoteRequestId = requestId
-        playbackService?.beginRemoteAudioRequest(requestId, track.id, track.name, track.size)
-        scheduleRemoteRequestTimeout(requestId)
         remotePlayingName = track.name
         remotePlayingId = track.id
         remoteExpectedSize = track.size
-        remoteReceivedBytes = 0L
-        remoteProgressBytes = 0L
         selectedTrack = null
         playingName = null
         playerPrepared = false
         isPlaying = false
         status = "Richiedo audio dal telefono: " + track.name + "…"
-        Wearable.getNodeClient(this).connectedNodes.addOnSuccessListener { nodes ->
-            if (nodes.isEmpty()) { status = "Telefono non collegato."; return@addOnSuccessListener }
-            val payload = JSONObject().put("id", track.id).put("requestId", requestId).toString().toByteArray(Charsets.UTF_8)
-            Wearable.getMessageClient(this).sendMessage(nodes.first().id, REMOTE_PLAY_REQUEST, payload)
-                .addOnSuccessListener { status = "Avvio trasferimento audio temporaneo…" }
-                .addOnFailureListener { error ->
-                    clearRemoteRequestTimeout()
-                    pendingRemoteRequestId = null
-                    remoteReconnectInProgress = false
-                    status = "Richiesta audio fallita: " + error.localizedMessage
-                }
-        }.addOnFailureListener { error ->
-            clearRemoteRequestTimeout()
+        val service = playbackService
+        if (service == null) {
             pendingRemoteRequestId = null
-            remoteReconnectInProgress = false
-            status = "Telefono non raggiungibile: " + error.localizedMessage
+            status = "Servizio di riproduzione non disponibile."
+            return
         }
+        service.requestRemoteAudio(requestId, track.id, track.name, track.size)
     }
 
     private fun receiveRemotePlayReady(data: ByteArray) {
         try {
             val response = JSONObject(String(data, Charsets.UTF_8))
-            if (response.optString("requestId") != pendingRemoteRequestId) return
-            pendingRemoteRequestId?.let { scheduleRemoteRequestTimeout(it) }
+            val id = response.optString("requestId")
+            if (id != pendingRemoteRequestId) return
             remoteExpectedSize = response.optLong("size", remoteExpectedSize)
             remoteReceivedBytes = response.optLong("offset", remoteReceivedBytes).coerceAtLeast(0L)
             remoteProgressBytes = remoteReceivedBytes
-            remoteTrackDurationMs = response.optLong("durationMs", 0L)
-                .coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
-            if (remoteTrackDurationMs > 0) {
-                playbackDurationMs = remoteTrackDurationMs
-                playbackPositionMs = 0
-            }
+            remoteTrackDurationMs = response.optLong("durationMs", 0L).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
+            if (remoteTrackDurationMs > 0) { playbackDurationMs = remoteTrackDurationMs; playbackPositionMs = 0 }
+            playbackService?.updateRemotePlayReady(id, remoteExpectedSize, remoteReceivedBytes)
             status = "Ricezione audio: " + (if (remoteExpectedSize > 0) (remoteReceivedBytes * 100 / remoteExpectedSize).toInt() else 0) + "% · " + response.optString("name")
         } catch (_: Exception) { }
     }
@@ -2113,128 +2074,11 @@ class MainActivity : ComponentActivity() {
     private fun receiveRemotePlayFailure(data: ByteArray) {
         try {
             val response = JSONObject(String(data, Charsets.UTF_8))
-            if (response.optString("requestId") != pendingRemoteRequestId) return
-            val message = response.optString("message", "errore dal telefono")
-            if (response.optBoolean("retryable", true)) {
-                scheduleRemoteRetry(response.optString("requestId"), message)
-            } else {
-                clearRemoteRequestTimeout()
-                remoteTransferFinalized = false
-                pendingRemoteRequestId = null
-                remoteReconnectInProgress = false
-                remoteExpectedSize = 0L
-                status = "Download temporaneo non avviato: " + message
-            }
-        } catch (_: Exception) {
-            status = "Il telefono ha segnalato un errore durante la richiesta audio."
-        }
+            val id = response.optString("requestId")
+            if (id != pendingRemoteRequestId) return
+            playbackService?.handleRemotePlayFailure(id, response.optString("message", "errore dal telefono"), response.optBoolean("retryable", true))
+        } catch (_: Exception) { status = "Il telefono ha segnalato un errore durante la richiesta audio." }
     }
-
-    private fun scheduleRemoteRequestTimeout(requestId: String) {
-        clearRemoteRequestTimeout()
-        val timeout = Runnable {
-            if (pendingRemoteRequestId == requestId) {
-                scheduleRemoteRetry(requestId, "Il canale non ha risposto in tempo.")
-            }
-        }
-        remoteRequestTimeout = timeout
-        remoteRequestHandler.postDelayed(timeout, 20_000L)
-    }
-
-    private fun clearRemoteRequestTimeout() {
-        remoteRequestTimeout?.let { remoteRequestHandler.removeCallbacks(it) }
-        remoteRequestTimeout = null
-    }
-
-    private fun cancelRemoteRetry() {
-        remoteRetryRunnable?.let { remoteRequestHandler.removeCallbacks(it) }
-        remoteRetryRunnable = null
-    }
-
-    private fun cancelRemoteChannelWatchdog() {
-        remoteChannelWatchdog?.let { remoteRequestHandler.removeCallbacks(it) }
-        remoteChannelWatchdog = null
-    }
-
-    private fun scheduleRemoteChannelWatchdog(requestId: String, observedBytes: Long) {
-        cancelRemoteChannelWatchdog()
-        val watchdog = Runnable {
-            if (pendingRemoteRequestId != requestId || activeRemoteChannel == null) return@Runnable
-            if (remoteReceivedBytes <= observedBytes) {
-                WristPipeDiagnosticLog.append(this, "AUDIO_CHANNEL_STALLED",
-                    "request=$requestId bytes=$remoteReceivedBytes observed=$observedBytes")
-                val stale = activeRemoteChannel
-                activeRemoteChannel = null
-                try { stale?.let { Wearable.getChannelClient(this).close(it) } } catch (_: Exception) { }
-                scheduleRemoteRetry(requestId, "Nessun dato ricevuto dal canale per 15 secondi.")
-            } else {
-                scheduleRemoteChannelWatchdog(requestId, remoteReceivedBytes)
-            }
-        }
-        remoteChannelWatchdog = watchdog
-        remoteRequestHandler.postDelayed(watchdog, 15_000L)
-    }
-
-    private fun scheduleRemoteRetry(requestId: String, reason: String) {
-        if (pendingRemoteRequestId != requestId) return
-        if (remoteRetryRunnable != null) return
-        remoteReconnectInProgress = true
-        if (remoteRetryCount >= 6) {
-            clearRemoteRequestTimeout()
-            progressiveAudioSource?.fail(java.io.IOException(reason))
-            status = "Collegamento instabile: impossibile riprendere dopo 6 tentativi. Ricevuti " +
-                formatSize(remoteReceivedBytes) + " di " + formatSize(remoteExpectedSize) + "."
-            remoteTransferFinalized = false
-            pendingRemoteRequestId = null
-            remoteReconnectInProgress = false
-            return
-        }
-        remoteRetryCount++
-        val attempt = remoteRetryCount
-        status = "Collegamento interrotto. Riprendo dal " +
-            (if (remoteExpectedSize > 0) (remoteReceivedBytes * 100 / remoteExpectedSize).toInt() else 0) +
-            "% (tentativo " + attempt + "/6)…"
-        clearRemoteRequestTimeout()
-        cancelRemoteChannelWatchdog()
-        val staleChannel = activeRemoteChannel
-        activeRemoteChannel = null
-        try { staleChannel?.let { Wearable.getChannelClient(this).close(it) } } catch (_: Exception) { }
-        val retry = Runnable {
-            remoteRetryRunnable = null
-            if (pendingRemoteRequestId != requestId) return@Runnable
-            Wearable.getNodeClient(this).connectedNodes
-                .addOnSuccessListener { nodes ->
-                    if (pendingRemoteRequestId != requestId) return@addOnSuccessListener
-                    if (nodes.isEmpty()) {
-                        scheduleRemoteRetry(requestId, "Telefono temporaneamente non collegato.")
-                        return@addOnSuccessListener
-                    }
-                    val payload = JSONObject()
-                        .put("id", remotePlayingId)
-                        .put("requestId", requestId)
-                        .put("offset", remoteReceivedBytes)
-                        .put("name", remotePlayingName)
-                        .toString().toByteArray(Charsets.UTF_8)
-                    Wearable.getMessageClient(this).sendMessage(nodes.first().id, REMOTE_PLAY_REQUEST, payload)
-                        .addOnSuccessListener {
-                            if (pendingRemoteRequestId == requestId) {
-                                status = "Ricollegamento in corso dal byte " + remoteReceivedBytes + "…"
-                                scheduleRemoteRequestTimeout(requestId)
-                            }
-                        }
-                        .addOnFailureListener { error ->
-                            scheduleRemoteRetry(requestId, error.localizedMessage ?: "Invio richiesta di ripresa fallito.")
-                        }
-                }
-                .addOnFailureListener { error ->
-                    scheduleRemoteRetry(requestId, error.localizedMessage ?: "Telefono non raggiungibile.")
-                }
-        }
-        remoteRetryRunnable = retry
-        remoteRequestHandler.postDelayed(retry, 1500L)
-    }
-
-
 
     private fun startRemoteStreamPlayback(source: ProgressiveAudioDataSource) {
         try {
@@ -2292,7 +2136,7 @@ class MainActivity : ComponentActivity() {
                 isPlaying = false
                 if (pendingRemoteRequestId != null && progressiveAudioSource != null) {
                     status = "Lettore in recupero. Mantengo il buffer e riprovo il collegamento…"
-                    scheduleRemoteRetry(pendingRemoteRequestId!!, "Il lettore remoto ha interrotto la lettura.")
+                    playbackService?.handleRemotePlayFailure(pendingRemoteRequestId!!, "Il lettore remoto ha interrotto la lettura.", retryable = true)
                 } else {
                     status = "Errore lettore remoto ($what/$extra)."
                     releasePlayer()

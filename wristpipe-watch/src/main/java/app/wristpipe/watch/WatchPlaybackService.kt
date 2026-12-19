@@ -39,6 +39,7 @@ internal interface RemoteAudioReceiveListener {
     fun onCompleted(requestId: String, finalFile: File, totalReceived: Long)
     fun onFailed(requestId: String, message: String, receivedBytes: Long)
     fun onChannelClosed(requestId: String, channel: ChannelClient.Channel)
+    fun onStatus(requestId: String, message: String, terminal: Boolean)
 }
 
 class WatchPlaybackService : Service() {
@@ -67,30 +68,144 @@ class WatchPlaybackService : Service() {
     @Volatile private var activeRemoteRequest: RemoteAudioRequest? = null
     @Volatile private var activeRemoteAudioChannel: ChannelClient.Channel? = null
     @Volatile private var remoteAudioReceiveListener: RemoteAudioReceiveListener? = null
+    private val remoteRequestHandler = Handler(Looper.getMainLooper())
+    private var remoteRequestTimeout: Runnable? = null
+    private var remoteRetryRunnable: Runnable? = null
+    private var remoteChannelWatchdog: Runnable? = null
+    private var remoteRetryCount = 0
+    @Volatile private var remoteReceivedBytes = 0L
+    private val temporaryCacheRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { WatchTemporaryCacheRepository(applicationContext) }
 
     private data class RemoteAudioRequest(
         val id: String,
         val trackId: String,
         val trackName: String,
-        val expectedSize: Long
+        var expectedSize: Long
     )
 
     internal fun setRemoteAudioReceiveListener(listener: RemoteAudioReceiveListener?) {
         remoteAudioReceiveListener = listener
+        val request = activeRemoteRequest
+        val source = progressiveAudioDataSource
+        if (listener != null && request != null && source != null) mainHandler.post {
+            if (remoteAudioReceiveListener === listener && activeRemoteRequestId == request.id) {
+                listener.onSourceReady(request.id, source)
+                listener.onProgress(request.id, remoteReceivedBytes, request.expectedSize)
+            }
+        }
     }
 
-    fun beginRemoteAudioRequest(requestId: String, trackId: String, trackName: String, expectedSize: Long) {
+    fun requestRemoteAudio(requestId: String, trackId: String, trackName: String, expectedSize: Long) {
+        cancelRemoteAudioRequest()
         activeRemoteRequest = RemoteAudioRequest(requestId, trackId, trackName, expectedSize)
         activeRemoteRequestId = requestId
+        remoteRetryCount = 0
+        remoteReceivedBytes = 0L
+        scheduleRemoteRequestTimeout(requestId)
+        sendRemotePlayRequest(requestId, false)
+    }
+
+    fun updateRemotePlayReady(requestId: String, expectedSize: Long, offset: Long) {
+        val request = activeRemoteRequest?.takeIf { it.id == requestId } ?: return
+        request.expectedSize = expectedSize
+        remoteReceivedBytes = offset.coerceAtLeast(0L)
+        scheduleRemoteRequestTimeout(requestId)
+    }
+
+    fun handleRemotePlayFailure(requestId: String, message: String, retryable: Boolean) {
+        if (activeRemoteRequestId != requestId) return
+        if (retryable) scheduleRemoteRetry(requestId, message) else failRemoteRequest(requestId, message)
     }
 
     fun cancelRemoteAudioRequest() {
+        val id = activeRemoteRequestId
         activeRemoteRequestId = null
         activeRemoteRequest = null
-        activeRemoteAudioChannel?.let { channel ->
-            runCatching { Wearable.getChannelClient(applicationContext).close(channel) }
-        }
+        clearRemoteRequestTimeout()
+        cancelRemoteRetry()
+        cancelRemoteChannelWatchdog()
+        remoteReceivedBytes = 0L
+        activeRemoteAudioChannel?.let { runCatching { Wearable.getChannelClient(applicationContext).close(it) } }
         activeRemoteAudioChannel = null
+        if (id != null) WristPipeDiagnosticLog.append(this, "REMOTE_AUDIO_REQUEST_CANCELLED", "request=$id")
+    }
+
+    private fun scheduleRemoteRequestTimeout(id: String) {
+        clearRemoteRequestTimeout()
+        val r = Runnable { if (activeRemoteRequestId == id) scheduleRemoteRetry(id, "Il canale non ha risposto in tempo.") }
+        remoteRequestTimeout = r
+        remoteRequestHandler.postDelayed(r, REMOTE_REQUEST_TIMEOUT_MS)
+    }
+    private fun clearRemoteRequestTimeout() { remoteRequestTimeout?.let(remoteRequestHandler::removeCallbacks); remoteRequestTimeout = null }
+    private fun cancelRemoteRetry() { remoteRetryRunnable?.let(remoteRequestHandler::removeCallbacks); remoteRetryRunnable = null }
+    private fun cancelRemoteChannelWatchdog() { remoteChannelWatchdog?.let(remoteRequestHandler::removeCallbacks); remoteChannelWatchdog = null }
+
+    private fun scheduleRemoteChannelWatchdog(id: String, observed: Long) {
+        cancelRemoteChannelWatchdog()
+        val r = Runnable {
+            if (activeRemoteRequestId != id || activeRemoteAudioChannel == null) return@Runnable
+            if (remoteReceivedBytes <= observed) {
+                WristPipeDiagnosticLog.append(this, "AUDIO_CHANNEL_STALLED", "request=$id bytes=$remoteReceivedBytes observed=$observed")
+                activeRemoteAudioChannel?.let { runCatching { Wearable.getChannelClient(applicationContext).close(it) } }
+                activeRemoteAudioChannel = null
+                scheduleRemoteRetry(id, "Nessun dato ricevuto dal canale per 15 secondi.")
+            } else scheduleRemoteChannelWatchdog(id, remoteReceivedBytes)
+        }
+        remoteChannelWatchdog = r
+        remoteRequestHandler.postDelayed(r, REMOTE_CHANNEL_WATCHDOG_MS)
+    }
+
+    private fun sendRemotePlayRequest(id: String, retry: Boolean) {
+        val request = activeRemoteRequest?.takeIf { it.id == id } ?: return
+        Wearable.getNodeClient(applicationContext).connectedNodes.addOnSuccessListener { nodes ->
+            if (activeRemoteRequestId != id) return@addOnSuccessListener
+            if (nodes.isEmpty()) { scheduleRemoteRetry(id, "Telefono temporaneamente non collegato."); return@addOnSuccessListener }
+            val payload = JSONObject().put("id", request.trackId).put("requestId", id)
+                .apply { if (retry) { put("offset", remoteReceivedBytes); put("name", request.trackName) } }
+                .toString().toByteArray(Charsets.UTF_8)
+            Wearable.getMessageClient(applicationContext).sendMessage(nodes.first().id, REMOTE_PLAY_REQUEST_PATH, payload)
+                .addOnSuccessListener {
+                    if (activeRemoteRequestId == id) {
+                        postRemoteStatus(id, if (retry) "Ricollegamento in corso dal byte $remoteReceivedBytes…" else "Avvio trasferimento audio temporaneo…")
+                        scheduleRemoteRequestTimeout(id)
+                    }
+                }
+                .addOnFailureListener { scheduleRemoteRetry(id, it.localizedMessage ?: "Invio richiesta audio fallito.") }
+        }.addOnFailureListener { scheduleRemoteRetry(id, it.localizedMessage ?: "Telefono non raggiungibile.") }
+    }
+
+    private fun scheduleRemoteRetry(id: String, reason: String) {
+        if (activeRemoteRequestId != id || remoteRetryRunnable != null) return
+        if (remoteRetryCount >= MAX_REMOTE_RETRIES) { failRemoteRequest(id, reason); return }
+        remoteRetryCount++
+        val attempt = remoteRetryCount
+        clearRemoteRequestTimeout()
+        cancelRemoteChannelWatchdog()
+        activeRemoteAudioChannel?.let { runCatching { Wearable.getChannelClient(applicationContext).close(it) } }
+        activeRemoteAudioChannel = null
+        val expected = activeRemoteRequest?.expectedSize ?: 0L
+        val percent = if (expected > 0L) (remoteReceivedBytes * 100L / expected).toInt() else 0
+        postRemoteStatus(id, "Collegamento interrotto. Riprendo dal $percent% (tentativo $attempt/$MAX_REMOTE_RETRIES)…")
+        val r = Runnable { remoteRetryRunnable = null; if (activeRemoteRequestId == id) sendRemotePlayRequest(id, true) }
+        remoteRetryRunnable = r
+        remoteRequestHandler.postDelayed(r, REMOTE_RETRY_DELAY_MS)
+    }
+
+    private fun failRemoteRequest(id: String, reason: String) {
+        if (activeRemoteRequestId != id) return
+        clearRemoteRequestTimeout()
+        cancelRemoteRetry()
+        cancelRemoteChannelWatchdog()
+        progressiveAudioDataSource?.fail(java.io.IOException(reason))
+        val received = remoteReceivedBytes
+        activeRemoteRequestId = null
+        activeRemoteRequest = null
+        postRemoteAudioEvent { it.onFailed(id, reason, received) }
+        postRemoteStatus(id, "Collegamento instabile: $reason. Ricevuti $received byte.", true)
+    }
+
+    private fun postRemoteStatus(id: String, message: String, terminal: Boolean = false) {
+        mainHandler.post { remoteAudioReceiveListener?.onStatus(id, message, terminal) }
     }
 
     internal fun receiveRemoteAudioChannel(channel: ChannelClient.Channel, requestId: String) {
@@ -133,6 +248,8 @@ class WatchPlaybackService : Service() {
             source = activeSource
             activeRemoteAudioChannel = channel
             val offsetAtStart = activeSource.availableBytes()
+            remoteReceivedBytes = offsetAtStart
+            scheduleRemoteChannelWatchdog(requestId, offsetAtStart)
             postRemoteAudioEvent { it.onProgress(requestId, offsetAtStart, request.expectedSize) }
 
             BufferedInputStream(channelInput, REMOTE_BUFFER_SIZE).use { input ->
@@ -145,6 +262,8 @@ class WatchPlaybackService : Service() {
                     if (count < 0) break
                     activeSource.append(buffer, 0, count)
                     val received = activeSource.availableBytes()
+                    remoteReceivedBytes = received
+                    scheduleRemoteChannelWatchdog(requestId, received)
                     val now = SystemClock.elapsedRealtime()
                     if (received - lastReportedBytes >= REMOTE_PROGRESS_BYTES || now - lastReportAt >= REMOTE_PROGRESS_INTERVAL_MS) {
                         postRemoteAudioEvent { it.onProgress(requestId, received, request.expectedSize) }
@@ -159,6 +278,9 @@ class WatchPlaybackService : Service() {
                 "Canale chiuso a " + totalReceived + " di " + request.expectedSize + " byte."
             }
             activeSource.finish()
+            clearRemoteRequestTimeout()
+            cancelRemoteRetry()
+            cancelRemoteChannelWatchdog()
             WristPipeDiagnosticLog.append(this, "AUDIO_CHANNEL_RECEIVE_COMPLETE",
                 "request=$requestId received=$totalReceived expected=${request.expectedSize}")
             val finalCache = File(cacheDir, "wristpipe_remote_" + cacheKey + "." + safeExtension)
@@ -168,6 +290,8 @@ class WatchPlaybackService : Service() {
                 partial.copyTo(finalCache, overwrite = true)
                 partial.delete()
             }
+            runCatching { temporaryCacheRepository.metadataFile(finalCache).writeText(request.trackName, Charsets.UTF_8) }
+            runCatching { temporaryCacheRepository.completionFile(finalCache).writeText(System.currentTimeMillis().toString(), Charsets.UTF_8) }
             activeRemoteRequestId = null
             activeRemoteRequest = null
             postRemoteAudioEvent { it.onCompleted(requestId, finalCache, totalReceived) }
@@ -176,7 +300,7 @@ class WatchPlaybackService : Service() {
             WristPipeDiagnosticLog.append(this, "AUDIO_CHANNEL_RECEIVE_ERROR",
                 "request=$requestId error=${error.javaClass.simpleName} message=${error.localizedMessage ?: "none"} received=$received")
             if (activeRemoteRequestId == requestId) {
-                postRemoteAudioEvent { it.onFailed(requestId, error.localizedMessage ?: "Canale audio interrotto.", received) }
+                scheduleRemoteRetry(requestId, error.localizedMessage ?: "Canale audio interrotto.")
             } else {
                 temp?.let { runCatching { it.delete() } }
             }
@@ -251,6 +375,7 @@ class WatchPlaybackService : Service() {
 
     override fun onDestroy() {
         cancelRemoteAudioRequest()
+        remoteRequestHandler.removeCallbacksAndMessages(null)
         remoteAudioReceiveListener = null
         playbackIoExecutor.shutdownNow()
         setProgressiveBufferingListener(null)
@@ -299,6 +424,11 @@ class WatchPlaybackService : Service() {
         private const val REMOTE_BUFFER_SIZE = 512 * 1024
         private const val REMOTE_PROGRESS_BYTES = 1024L * 1024L
         private const val REMOTE_PROGRESS_INTERVAL_MS = 400L
+        private const val REMOTE_REQUEST_TIMEOUT_MS = 20_000L
+        private const val REMOTE_CHANNEL_WATCHDOG_MS = 15_000L
+        private const val REMOTE_RETRY_DELAY_MS = 1_500L
+        private const val MAX_REMOTE_RETRIES = 6
+        private const val REMOTE_PLAY_REQUEST_PATH = "/wristpipe/remote/play/request"
         private const val CHANNEL_ID = "wristpipe_watch_playback"
         private const val NOTIFICATION_ID = 7321
         private const val REQUEST_OPEN_READER = 7322
