@@ -947,15 +947,15 @@ class MainActivity : ComponentActivity() {
                         // la destinazione è quella in cima al back stack.
                         val isActiveDestination = watchBackStack.lastOrNull() == destination
                         val wearListState = wearListStates.forDestination(destination)
-                        val listRotaryBehavior = RotaryScrollableDefaults.behavior(
-                            scrollableState = wearListState
-                        )
-                                            ScreenScaffold(
-                                                scrollState = wearListState,
-                                                scrollIndicator = { ScrollIndicator(state = wearListState) }
-                                            ) { scaffoldPadding ->
-                                                // Ogni destinazione mantiene il proprio LazyListState nel livello radice.
-                                                // Non riportare la lista a zero quando si rientra da un'altra schermata.
+                        WatchSecondaryScreenScaffold(
+                            listState = wearListState,
+                            isActive = isActiveDestination,
+                            rotaryFocusRequester = listRotaryFocusRequester,
+                            onFocusChanged = {
+                                traceFocusChange("SECONDARY_GROUP", it.isFocused, it.hasFocus, it.isCaptured)
+                            },
+                            onPointerEvent = { traceComposePointer("SECONDARY", it) }
+                        ) { scaffoldPadding ->
                                                 LaunchedEffect(
                                                     destination, isActiveDestination,
                                                     pendingRemoteRequestId, remoteTransferFinalized, remoteTempFile
@@ -978,33 +978,7 @@ class MainActivity : ComponentActivity() {
                                                 }
                                             }
                                         }
-                                        Box(
-                                            modifier = Modifier.fillMaxSize()
-                                                .background(MaterialTheme.colorScheme.background)
-                                                .onFocusChanged {
-                                                    traceFocusChange("SECONDARY_GROUP", it.isFocused, it.hasFocus, it.isCaptured)
-                                                }
-                                                .hierarchicalFocusGroup(active = isActiveDestination)
-                                                // Questo nodo stabile copre l'intero schermo secondario:
-                                                // i tocchi restano nella gerarchia di questa schermata e
-                                                // non raggiungono il Pager sottostante. Non consuma eventi,
-                                                // quindi i clickable dei figli continuano a funzionare.
-                                                .pointerInput(Unit) {
-                                                    awaitPointerEventScope {
-                                                        while (true) {
-                                                            val event = awaitPointerEvent(
-                                                                pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial
-                                                            )
-                                                            event.changes.forEach { traceComposePointer("SECONDARY", it) }
-                                                        }
-                                                    }
-                                                }
-                                                .requestFocusOnHierarchyActive()
-                                                .rotaryScrollable(
-                                                    behavior = listRotaryBehavior,
-                                                    focusRequester = listRotaryFocusRequester
-                                                )
-                                        ) {
+                                        Box(Modifier.fillMaxSize()) {
                                             when (destination) {
                                                 // Il Pager è già renderizzato dalla sua entry NavDisplay dedicata.
                                                 WatchDestination.PlayerAndMenu -> Unit
