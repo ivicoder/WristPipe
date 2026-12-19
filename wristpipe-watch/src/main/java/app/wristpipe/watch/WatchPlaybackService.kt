@@ -39,7 +39,6 @@ import androidx.wear.ongoing.Status
 internal data class WatchPlaybackSnapshot(val prepared:Boolean,val playing:Boolean,val positionMs:Int,val durationMs:Int,val buffering:Boolean,val currentName:String?)
 internal interface WatchPlaybackStateListener {
     fun onPlaybackStateChanged(snapshot: WatchPlaybackSnapshot)
-    fun onPlaybackCompleted(trackName: String?)
     fun onPlaybackError(message: String)
     fun onQueueChanged(items: List<PlaylistItem>, index: Int)
     fun onQueueStatus(message: String)
@@ -77,6 +76,9 @@ class WatchPlaybackService : Service() {
     private var playbackQueue: List<PlaylistItem> = emptyList()
     private var playbackQueueIndex = -1
     private var queueStartPaused = false
+    private var playbackMode = LibraryPlaybackMode.NORMAL
+    private var shufflePlayback = false
+    private var consecutiveQueueFailures = 0
     private var mediaPlayer: MediaPlayer? = null
     private var playerPrepared = false
     private var playerPlaying = false
@@ -135,7 +137,6 @@ class WatchPlaybackService : Service() {
     )
 
     internal val currentRemoteRequestId: String? get() = activeRemoteRequest?.id
-    internal val currentRemoteTrackId: String? get() = activeRemoteRequest?.trackId
     internal val currentRemoteTrackName: String? get() = activeRemoteRequest?.trackName
     internal val currentRemoteExpectedSize: Long get() = activeRemoteRequest?.expectedSize ?: 0L
 
@@ -150,39 +151,110 @@ class WatchPlaybackService : Service() {
         }
     }
 
-    internal fun setPlaybackQueue(items: List<PlaylistItem>, shuffle: Boolean = false, startPaused: Boolean = false) {
+    internal fun setPlaybackQueue(
+        items: List<PlaylistItem>,
+        shuffle: Boolean = false,
+        startPaused: Boolean = false,
+        mode: LibraryPlaybackMode = LibraryPlaybackMode.NORMAL,
+        startIndex: Int = 0
+    ) {
         check(Looper.myLooper() == Looper.getMainLooper()) { "Playback queue must be changed on the main thread." }
         val validItems = items.filter { it.source == "watch" || it.source == "phone" }
             .filter { it.id.isNotBlank() && it.name.isNotBlank() }
-        playbackQueue = if (shuffle) validItems.shuffled() else validItems.toList()
-        playbackQueueIndex = if (playbackQueue.isEmpty()) -1 else 0
+        playbackMode = mode
+        shufflePlayback = shuffle
+        consecutiveQueueFailures = 0
+        val safeIndex = startIndex.coerceIn(0, (validItems.size - 1).coerceAtLeast(0))
+        playbackQueue = if (shuffle && validItems.isNotEmpty()) {
+            listOf(validItems[safeIndex]) + validItems.filterIndexed { index, _ -> index != safeIndex }.shuffled()
+        } else validItems.toList()
+        playbackQueueIndex = when {
+            playbackQueue.isEmpty() -> -1
+            shuffle -> 0
+            else -> safeIndex
+        }
         queueStartPaused = startPaused
         publishQueueState()
         if (playbackQueueIndex >= 0) startCurrentQueueItem()
         else playbackStateListener?.onQueueFinished()
     }
 
-    internal fun clearPlaybackQueue() {
-        check(Looper.myLooper() == Looper.getMainLooper()) { "Playback queue must be changed on the main thread." }
-        playbackQueue = emptyList()
-        playbackQueueIndex = -1
-        queueStartPaused = false
-        publishQueueState()
+    internal fun setShuffleEnabled(enabled: Boolean) {
+        if (shufflePlayback == enabled) return
+        shufflePlayback = enabled
+        if (enabled && playbackQueueIndex in playbackQueue.indices) {
+            val prefix = playbackQueue.take(playbackQueueIndex + 1)
+            playbackQueue = prefix + playbackQueue.drop(playbackQueueIndex + 1).shuffled()
+            publishQueueState()
+        }
     }
 
-    internal fun advancePlaybackQueue(step: Int = 1): Boolean {
+    internal fun restartQueue(startPaused: Boolean = true): Boolean {
         check(Looper.myLooper() == Looper.getMainLooper()) { "Playback queue must be changed on the main thread." }
-        if (playbackQueueIndex !in playbackQueue.indices || step == 0) return false
-        val next = playbackQueueIndex + step
-        if (next !in playbackQueue.indices) {
-            finishPlaybackQueue()
-            return true
-        }
-        playbackQueueIndex = next
-        queueStartPaused = false
+        if (playbackQueue.isEmpty()) return false
+        playbackQueueIndex = 0
+        queueStartPaused = startPaused
         publishQueueState()
         startCurrentQueueItem()
         return true
+    }
+
+    internal fun skipNext(): Boolean {
+        check(Looper.myLooper() == Looper.getMainLooper()) { "Playback queue must be changed on the main thread." }
+        if (playbackQueueIndex !in playbackQueue.indices || playbackQueueIndex >= playbackQueue.lastIndex) return false
+        moveQueueIndex(1, completed = false)
+        return true
+    }
+
+    internal fun skipPrevious(): Boolean {
+        check(Looper.myLooper() == Looper.getMainLooper()) { "Playback queue must be changed on the main thread." }
+        if (playbackQueueIndex !in playbackQueue.indices || playbackQueueIndex <= 0) return false
+        moveQueueIndex(-1, completed = false)
+        return true
+    }
+
+    private fun moveQueueIndex(step: Int, completed: Boolean) {
+        if (playbackQueueIndex !in playbackQueue.indices) return
+        val next = playbackQueueIndex + step
+        if (next !in playbackQueue.indices) {
+            if (completed && playbackMode == LibraryPlaybackMode.LOOP) {
+                playbackQueueIndex = 0
+            } else if (completed) {
+                finishPlaybackQueue()
+                return
+            } else return
+        } else {
+            playbackQueueIndex = next
+        }
+        queueStartPaused = false
+        publishQueueState()
+        startCurrentQueueItem()
+    }
+
+    private fun advancePlaybackQueueOnCompletion() {
+        if (playbackMode == LibraryPlaybackMode.SINGLE) {
+            finishPlaybackQueue()
+            return
+        }
+        moveQueueIndex(1, completed = true)
+    }
+
+    private fun skipUnplayableQueueItem() {
+        consecutiveQueueFailures++
+        if (consecutiveQueueFailures >= playbackQueue.size || playbackMode == LibraryPlaybackMode.SINGLE) {
+            finishPlaybackQueue()
+            return
+        }
+        val next = playbackQueueIndex + 1
+        if (next >= playbackQueue.size) {
+            if (playbackMode == LibraryPlaybackMode.LOOP) playbackQueueIndex = 0
+            else {
+                finishPlaybackQueue()
+                return
+            }
+        } else playbackQueueIndex = next
+        publishQueueState()
+        startCurrentQueueItem()
     }
 
     private fun startCurrentQueueItem() {
@@ -207,9 +279,10 @@ class WatchPlaybackService : Service() {
         }
 
         if (localFile != null) {
+            consecutiveQueueFailures = 0
             if (!requestAudioFocus()) {
                 playbackStateListener?.onQueueStatus("Impossibile ottenere il controllo audio per ${item.name}.")
-                advancePlaybackQueue()
+                skipUnplayableQueueItem()
                 return
             }
             playFile(localFile, item.name, startPaused)
@@ -218,10 +291,11 @@ class WatchPlaybackService : Service() {
 
         if (item.source == "watch") {
             playbackStateListener?.onQueueStatus("Brano non trovato sul Watch: ${item.name}. Passo al successivo.")
-            advancePlaybackQueue()
+            skipUnplayableQueueItem()
             return
         }
 
+        consecutiveQueueFailures = 0
         val remoteTrack = RemoteMusicTrack(item.id, item.name, item.size)
         val cachedFile = temporaryCacheRepository.remoteFile(remoteTrack)
         if (cachedFile.isFile && item.size > 0L && cachedFile.length() == item.size) {
@@ -233,7 +307,7 @@ class WatchPlaybackService : Service() {
             }
             if (!requestAudioFocus()) {
                 playbackStateListener?.onQueueStatus("Impossibile ottenere il controllo audio per ${item.name}.")
-                advancePlaybackQueue()
+                skipUnplayableQueueItem()
                 return
             }
             playFile(cachedFile, item.name, startPaused)
@@ -242,7 +316,7 @@ class WatchPlaybackService : Service() {
 
         if (!requestAudioFocus()) {
             playbackStateListener?.onQueueStatus("Impossibile ottenere il controllo audio per ${item.name}.")
-            advancePlaybackQueue()
+            skipUnplayableQueueItem()
             return
         }
         requestRemoteAudio(java.util.UUID.randomUUID().toString(), item.id, item.name, item.size, startPaused)
@@ -258,6 +332,9 @@ class WatchPlaybackService : Service() {
         playbackQueue = emptyList()
         playbackQueueIndex = -1
         queueStartPaused = false
+        playbackMode = LibraryPlaybackMode.NORMAL
+        shufflePlayback = false
+        consecutiveQueueFailures = 0
         releasePlayback(preserveQueue = true)
         publishQueueState()
         mainHandler.post { playbackStateListener?.onQueueFinished() }
@@ -317,9 +394,7 @@ class WatchPlaybackService : Service() {
                 playbackPositionMs = playbackDurationMs
                 publishPlaybackState()
                 if (playbackQueueIndex in playbackQueue.indices) {
-                    advancePlaybackQueue()
-                } else {
-                    playbackStateListener?.onPlaybackCompleted(currentPlaybackName)
+                    advancePlaybackQueueOnCompletion()
                 }
             }
             player.setOnErrorListener { failed, what, extra ->
@@ -800,6 +875,9 @@ class WatchPlaybackService : Service() {
         playbackQueue = emptyList()
         playbackQueueIndex = -1
         queueStartPaused = false
+        playbackMode = LibraryPlaybackMode.NORMAL
+        shufflePlayback = false
+        consecutiveQueueFailures = 0
         playbackIoExecutor.shutdownNow()
         setProgressiveBufferingListener(null)
         releaseProgressiveAudioDataSource()

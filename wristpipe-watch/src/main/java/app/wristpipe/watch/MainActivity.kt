@@ -164,12 +164,7 @@ class MainActivity : ComponentActivity() {
     private val temporaryCacheRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { WatchTemporaryCacheRepository(applicationContext) }
     private val incomingTransferRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { WatchIncomingTransferRepository(applicationContext) }
     private var savedPlaylists by mutableStateOf<List<JSONObject>>(emptyList())
-    private var activePlaylistQueue by mutableStateOf<List<PlaylistItem>>(emptyList())
-    private var activePlaylistIndex by mutableStateOf(-1)
-    // Il prossimo player preparato deve restare in pausa (reset playlist).
-    private var pauseOnNextPreparedPlayback = false
     private var remotePlayingName by mutableStateOf<String?>(null)
-    private var remotePlayingId by mutableStateOf<String?>(null)
     private var remoteExpectedSize by mutableStateOf(0L)
     @Volatile private var remoteReceivedBytes = 0L
     private var remoteProgressBytes by mutableLongStateOf(0L)
@@ -191,9 +186,6 @@ class MainActivity : ComponentActivity() {
     private var progressiveAudioSource: ProgressiveAudioDataSource? = null
     private var selectedTrack by mutableStateOf<MusicTrack?>(null)
     // Keeps the library origin independent from the physical file used for playback.
-    private var activePlaybackSource by mutableStateOf("watch")
-    private var libraryPlaybackMode by mutableStateOf(LibraryPlaybackMode.NORMAL)
-    private var activePhoneTrackId by mutableStateOf<String?>(null)
     private var pendingDelete by mutableStateOf<MusicTrack?>(null)
     private var playingName by mutableStateOf<String?>(null)
     private var playerPrepared by mutableStateOf(false)
@@ -284,7 +276,6 @@ class MainActivity : ComponentActivity() {
         override fun onRemoteTrackSelected(requestId: String?, trackId: String, trackName: String, expectedSize: Long, cachedFile: File?) {
             if (isDestroyed) return
             pendingRemoteRequestId = requestId
-            remotePlayingId = trackId
             remotePlayingName = trackName
             remoteExpectedSize = expectedSize
             remoteTempFile = cachedFile
@@ -308,10 +299,11 @@ class MainActivity : ComponentActivity() {
             } else 0f
             playerInfoBuffering = snapshot.buffering
             refreshBufferingState()
-            if (snapshot.currentName != null && snapshot.currentName != playingName) playingName = snapshot.currentName
-        }
-        override fun onPlaybackCompleted(trackName: String?) {
-            if (!isDestroyed) handlePlaybackCompleted(trackName)
+            if (snapshot.currentName != null) {
+                if (snapshot.currentName != playingName) playingName = snapshot.currentName
+            } else if (!snapshot.prepared && !snapshot.playing) {
+                playingName = null
+            }
         }
         override fun onPlaybackError(message: String) {
             if (isDestroyed) return
@@ -325,16 +317,24 @@ class MainActivity : ComponentActivity() {
         }
         override fun onQueueChanged(items: List<PlaylistItem>, index: Int) {
             if (isDestroyed) return
-            activePlaylistQueue = items
-            activePlaylistIndex = index
-            activePlaybackSource = items.getOrNull(index)?.source ?: activePlaybackSource
-            activePhoneTrackId = items.getOrNull(index)?.id?.takeIf { items.getOrNull(index)?.source == "phone" }
+            val current = items.getOrNull(index)
+            if (current?.source == "phone") {
+                remotePlayingName = current.name
+                remoteExpectedSize = current.size
+            } else {
+                remotePlayingName = null
+                remoteExpectedSize = 0L
+            }
         }
         override fun onQueueStatus(message: String) {
             if (!isDestroyed) status = message
         }
         override fun onQueueFinished() {
-            if (!isDestroyed) status = "Playlist terminata."
+            if (!isDestroyed) {
+                remotePlayingName = null
+                remoteExpectedSize = 0L
+                status = "Riproduzione terminata."
+            }
         }
     }
 
@@ -345,7 +345,6 @@ class MainActivity : ComponentActivity() {
             playbackServiceBound = true
             playbackService?.currentRemoteRequestId?.let { requestId ->
                 pendingRemoteRequestId = requestId
-                remotePlayingId = playbackService?.currentRemoteTrackId
                 remotePlayingName = playbackService?.currentRemoteTrackName
                 remoteExpectedSize = playbackService?.currentRemoteExpectedSize ?: 0L
             }
@@ -1081,13 +1080,11 @@ class MainActivity : ComponentActivity() {
                                                     onRefresh = { refreshLibraryAsync() },
                                                     onPlayAll = menuOnPlayAllWatch,
                                                     onPlaySingle = { track ->
-                                                        libraryPlaybackMode = LibraryPlaybackMode.SINGLE
-                                                        playTrack(track)
+                                                        playTrack(track, mode = LibraryPlaybackMode.SINGLE)
                                                         navigateTo(WatchDestination.PlayerAndMenu)
                                                     },
                                                     onPlayLoop = { track ->
-                                                        libraryPlaybackMode = LibraryPlaybackMode.LOOP
-                                                        playTrack(track)
+                                                        playTrack(track, mode = LibraryPlaybackMode.LOOP)
                                                         navigateTo(WatchDestination.PlayerAndMenu)
                                                     }
                                                 )
@@ -1189,13 +1186,11 @@ class MainActivity : ComponentActivity() {
                                                     onRefresh = { requestRemoteLibrary() },
                                                     onPlayAll = menuOnPlayAllPhone,
                                                     onPlaySingle = { track ->
-                                                        libraryPlaybackMode = LibraryPlaybackMode.SINGLE
-                                                        playRemoteTrack(track)
+                                                        playRemoteTrack(track, mode = LibraryPlaybackMode.SINGLE)
                                                         navigateTo(WatchDestination.PlayerAndMenu)
                                                     },
                                                     onPlayLoop = { track ->
-                                                        libraryPlaybackMode = LibraryPlaybackMode.LOOP
-                                                        playRemoteTrack(track)
+                                                        playRemoteTrack(track, mode = LibraryPlaybackMode.LOOP)
                                                         navigateTo(WatchDestination.PlayerAndMenu)
                                                     }
                                                 )
@@ -1676,7 +1671,6 @@ class MainActivity : ComponentActivity() {
             releasePlayer()
             remoteTempFile = null
             remotePlayingName = null
-            remotePlayingId = null
             remoteExpectedSize = 0L
             remoteReceivedBytes = 0L
             remoteProgressBytes = 0L
@@ -1733,14 +1727,21 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun startPlaybackQueue(items: List<PlaylistItem>, shuffle: Boolean = false, startPaused: Boolean = false) {
+    private fun startPlaybackQueue(
+        items: List<PlaylistItem>,
+        shuffle: Boolean = false,
+        startPaused: Boolean = false,
+        mode: LibraryPlaybackMode = LibraryPlaybackMode.NORMAL,
+        startIndex: Int = 0
+    ) {
+        shuffleEnabled = shuffle
         ensurePlaybackServiceRunning()
         val service = playbackService
         if (service == null) {
             status = "Servizio di riproduzione non disponibile."
             return
         }
-        service.setPlaybackQueue(items, shuffle, startPaused)
+        service.setPlaybackQueue(items, shuffle, startPaused, mode, startIndex)
     }
 
     private fun playSelectedTracks() {
@@ -1957,73 +1958,15 @@ class MainActivity : ComponentActivity() {
             .replace(Regex("[^A-Za-z0-9._ -]"), "_")
             .lowercase(java.util.Locale.ROOT)
 
-    private fun playRemoteTrack(track: RemoteMusicTrack, fromPlaylist: Boolean = false, startPaused: Boolean = false) {
-        if (!fromPlaylist) {
-            pauseOnNextPreparedPlayback = false
-            playbackService?.clearPlaybackQueue()
-            activePlaylistQueue = emptyList()
-            activePlaylistIndex = -1
-            activePlaybackSource = "phone"
-            activePhoneTrackId = track.id
-        } else {
-            pauseOnNextPreparedPlayback = startPaused
-        }
-        // Prefer the Watch's permanent offline copy before consulting temporary cache or requesting transfer.
-        val offlineName = canonicalLibraryName(track.name)
-        val offlineMatch = tracks.firstOrNull { canonicalLibraryName(it.name) == offlineName }
-        if (offlineMatch != null) {
-            status = "Brano già salvato offline sul Watch. Riproduzione locale…"
-            playTrack(offlineMatch, fromPlaylist = fromPlaylist, source = "phone", startPaused = startPaused)
-            return
-        }
-        releasePlayer(preserveQueue = fromPlaylist)
-        ensurePlaybackServiceRunning()
-        if (!requestAudioFocus()) { stopPlaybackService(); status = "Impossibile ottenere il controllo audio."; return }
-        val cached = temporaryCacheRepository.remoteFile(track)
-        remoteReconnectInProgress = false
-        if (cached.exists() && cached.length() == track.size && track.size > 0L) {
-            remotePlayingName = track.name
-            remotePlayingId = track.id
-            remoteExpectedSize = track.size
-            remoteReceivedBytes = track.size
-            remoteProgressBytes = track.size
-            selectedTrack = null
-            playingName = null
-            pendingRemoteRequestId = null
-            status = "Brano già in cache. Avvio immediato…"
-            remoteTempFile = cached
-            startRemoteTempPlayback(cached)
-            return
-        }
-        val requestId = java.util.UUID.randomUUID().toString()
-        remoteReconnectInProgress = false
-        remoteTransferFinalized = false
-        remoteReceivedBytes = 0L
-        remoteProgressBytes = 0L
-        pendingRemoteRequestId = requestId
-        remotePlayingName = track.name
-        remotePlayingId = track.id
-        remoteExpectedSize = track.size
+    private fun playRemoteTrack(track: RemoteMusicTrack, mode: LibraryPlaybackMode = LibraryPlaybackMode.NORMAL) {
+        val queue = remoteTracks.map { PlaylistItem("phone", it.id, it.name, it.size) }
+        val startIndex = queue.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
         selectedTrack = null
         playingName = null
+        status = "Preparazione del brano Phone: ${track.name}…"
         playerPrepared = false
         isPlaying = false
-        status = "Richiedo audio dal telefono: " + track.name + "…"
-        val service = playbackService
-        if (service == null) {
-            pendingRemoteRequestId = null
-            status = "Servizio di riproduzione non disponibile."
-            return
-        }
-        service.requestRemoteAudio(requestId, track.id, track.name, track.size, pauseOnNextPreparedPlayback).also { pauseOnNextPreparedPlayback = false }
-    }
-
-    private fun startRemoteTempPlayback(file: File) {
-        ensurePlaybackServiceRunning()
-        val startPaused = pauseOnNextPreparedPlayback
-        pauseOnNextPreparedPlayback = false
-        playbackService?.playFile(file, remotePlayingName ?: file.name, startPaused)
-            ?: run { status = "Servizio di riproduzione non disponibile."; releasePlayer() }
+        startPlaybackQueue(queue, shuffle = shuffleEnabled, mode = mode, startIndex = startIndex)
     }
 
     @Composable
@@ -2278,7 +2221,10 @@ class MainActivity : ComponentActivity() {
                                                                         ) {
                                                                             Box(
                                                                                 Modifier.size(40.dp)
-                                                                                    .clickable { tracePlayerControlClick("SHUFFLE") { shuffleEnabled = !shuffleEnabled } },
+                                                                                    .clickable { tracePlayerControlClick("SHUFFLE") {
+                                                                                         shuffleEnabled = !shuffleEnabled
+                                                                                         playbackService?.setShuffleEnabled(shuffleEnabled)
+                                                                                     } },
                                                                                 contentAlignment = Alignment.Center
                                                                             ) {
                                                                                 Box(
@@ -2527,8 +2473,6 @@ class MainActivity : ComponentActivity() {
         try { stopService(android.content.Intent(this, WatchPlaybackService::class.java)) } catch (_: Exception) { }
     }
 
-    private fun requestAudioFocus(): Boolean = playbackService?.requestAudioFocus() == true
-
     // Aggiorna la libreria fuori dal thread UI, così il cambio scheda resta immediato.
     private fun refreshLibraryAsync(onComplete: (() -> Unit)? = null) {
         backgroundExecutor.execute {
@@ -2555,39 +2499,13 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun restartPlaybackFromBeginning() {
-        // Se è attiva una playlist salvata/mista, ne conserva l'ordine e torna al primo elemento.
-        val source = activePlaybackSource
-        val queue = when {
-            activePlaylistQueue.isNotEmpty() -> activePlaylistQueue
-            source == "phone" -> remoteTracks.map {
-                PlaylistItem("phone", it.id, it.name, it.size)
-            }
-            source == "watch" -> {
-                tracks.map { PlaylistItem("watch", it.name, it.name, it.size) }
-            }
-            else -> {
-                restartCurrentTrack()
-                return
-            }
-        }
-
-        if (queue.isEmpty()) {
-            status = if (source == "phone") {
-                requestRemoteLibrary(showStatus = false)
-                "Libreria Phone non disponibile. Richiedo l'elenco aggiornato."
-            } else {
-                "Nessun brano disponibile sul Watch."
-            }
-            return
-        }
-
         shuffleEnabled = false
-        status = when (source) {
-            "phone" -> "Playlist Phone riportata all'inizio. In pausa."
-            "watch" -> "Playlist Watch riportata all'inizio. In pausa."
-            else -> "Playlist riportata all'inizio. In pausa."
+        playbackService?.setShuffleEnabled(false)
+        if (playbackService?.restartQueue(startPaused = true) == true) {
+            status = "Riproduzione riportata all'inizio. In pausa."
+        } else {
+            restartCurrentTrack()
         }
-        startPlaybackQueue(queue, startPaused = true)
     }
 
     private fun restartCurrentTrack() {
@@ -2597,109 +2515,31 @@ class MainActivity : ComponentActivity() {
         status = "Brano riportato all'inizio. In pausa."
     }
 
-    private fun playTrack(track: MusicTrack, fromPlaylist: Boolean = false, source: String = "watch", startPaused: Boolean = false) {
-        if (!fromPlaylist) {
-            pauseOnNextPreparedPlayback = false
-            playbackService?.clearPlaybackQueue()
-            activePlaylistQueue = emptyList()
-            activePlaylistIndex = -1
-            activePlaybackSource = source
-            if (source != "phone") activePhoneTrackId = null
-        }
-        releasePlayer(preserveQueue = fromPlaylist)
-        if (!requestAudioFocus()) {
-            status = "Impossibile ottenere il controllo audio."
-            return
-        }
-        status = "Apertura di ${track.name}…"
+    private fun playTrack(track: MusicTrack, mode: LibraryPlaybackMode = LibraryPlaybackMode.NORMAL) {
+        val queue = tracks.map { PlaylistItem("watch", it.name, it.name, it.size) }
+        val startIndex = queue.indexOfFirst { it.id == track.name }.coerceAtLeast(0)
         selectedTrack = track
-        playingName = track.name
         artistName = null
         albumName = null
         loadTrackMetadata(track)
+        status = "Apertura di ${track.name}…"
         playerPrepared = false
         isPlaying = false
-        ensurePlaybackServiceRunning()
-        playbackService?.playFile(track.file, track.name, startPaused = startPaused)
-            ?: run { status = "Servizio di riproduzione non disponibile."; releasePlayer() }
-    }
-
-    private fun handlePlaybackCompleted(trackName: String?) {
-        if (activePlaylistQueue.isNotEmpty()) return
-        if (activePlaybackSource == "phone") {
-            playNextPhoneTrackOrFinish()
-            return
-        }
-        if (libraryPlaybackMode == LibraryPlaybackMode.SINGLE) {
-            releasePlayer()
-            status = "Brano terminato."
-            return
-        }
-        if (shuffleEnabled) { playNext(); return }
-        val completedName = trackName ?: playingName
-        val currentIndex = tracks.indexOfFirst { it.name == completedName }
-        val next = tracks.getOrNull(currentIndex + 1)
-            ?: if (libraryPlaybackMode == LibraryPlaybackMode.LOOP) tracks.firstOrNull() else null
-        if (next != null) playTrack(next) else { releasePlayer(); status = "Playlist terminata." }
-    }
-
-    private fun playNextPhoneTrackOrFinish() {
-        if (libraryPlaybackMode == LibraryPlaybackMode.SINGLE) {
-            releasePlayer()
-            status = "Brano Phone terminato."
-            return
-        }
-        val currentPhoneId = remotePlayingId ?: activePhoneTrackId
-        val index = remoteTracks.indexOfFirst { it.id == currentPhoneId }
-        val next = if (shuffleEnabled) {
-            remoteTracks.filter { it.id != currentPhoneId }.randomOrNull()
-        } else {
-            if (index < 0) remoteTracks.firstOrNull() else remoteTracks.getOrNull(index + 1)
-                ?: if (libraryPlaybackMode == LibraryPlaybackMode.LOOP) remoteTracks.firstOrNull() else null
-        }
-        if (next == null) {
-            releasePlayer()
-            status = "Riproduzione Phone terminata."
-        } else {
-            playRemoteTrack(next)
-        }
+        startPlaybackQueue(queue, shuffle = shuffleEnabled, mode = mode, startIndex = startIndex)
     }
 
     private fun playNext() {
-        if (activePlaylistQueue.isNotEmpty()) {
-            playbackService?.advancePlaybackQueue()
-            return
+        if (playbackService?.skipNext() != true) {
+            status = "Non ci sono altri brani nella coda."
         }
-        if (activePlaybackSource == "phone") {
-            val currentPhoneId = remotePlayingId ?: activePhoneTrackId
-            val index = remoteTracks.indexOfFirst { it.id == currentPhoneId }
-            val next = if (shuffleEnabled) remoteTracks.filter { it.id != currentPhoneId }.randomOrNull()
-                else if (index < 0) remoteTracks.firstOrNull() else remoteTracks.getOrNull(index + 1)
-            if (next == null) status = "Fine della libreria remota." else playRemoteTrack(next)
-            return
-        }
-        val currentIndex = tracks.indexOfFirst { it.name == playingName }
-        val next = if (shuffleEnabled) tracks.filter { it.name != playingName }.randomOrNull()
-            else if (currentIndex < 0) tracks.firstOrNull() else tracks.getOrNull(currentIndex + 1)
-        if (next == null) status = "Non ci sono altri brani." else playTrack(next)
     }
 
     private fun playPrevious() {
-        if (activePlaylistQueue.isNotEmpty()) { playbackService?.advancePlaybackQueue(-1); return }
         if (playerPrepared && playbackPositionMs > 3000) {
             playbackService?.seekTo(0)
             return
         }
-        if (activePlaybackSource == "phone") {
-            val currentPhoneId = remotePlayingId ?: activePhoneTrackId
-            val index = remoteTracks.indexOfFirst { it.id == currentPhoneId }
-            val previous = if (index > 0) remoteTracks[index - 1] else null
-            if (previous != null) playRemoteTrack(previous) else playbackService?.seekTo(0)
-            return
-        }
-        val currentIndex = tracks.indexOfFirst { it.name == playingName }
-        val previous = if (currentIndex > 0) tracks[currentIndex - 1] else null
-        if (previous != null) playTrack(previous) else playbackService?.seekTo(0)
+        if (playbackService?.skipPrevious() != true) playbackService?.seekTo(0)
     }
 
     
@@ -2709,14 +2549,11 @@ class MainActivity : ComponentActivity() {
             "page=${currentDestination.page} playing=$isPlaying prepared=$playerPrepared pos=$playbackPositionMs bytes=$remoteReceivedBytes")
         playbackService?.releasePlayback(preserveQueue)
         if (!preserveQueue) {
-            activePlaylistQueue = emptyList()
-            activePlaylistIndex = -1
         }
         progressiveAudioSource = null
         resetBufferingState()
         playingName = null
         remotePlayingName = null
-        remotePlayingId = null
         remoteExpectedSize = 0L
         remoteReceivedBytes = 0L
         remoteProgressBytes = 0L
