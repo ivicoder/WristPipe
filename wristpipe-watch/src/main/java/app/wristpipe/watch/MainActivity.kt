@@ -131,12 +131,10 @@ class MainActivity : ComponentActivity() {
     private val touchDiagnosticAttachListeners = mutableListOf<Pair<android.view.View, android.view.View.OnAttachStateChangeListener>>()
     private val touchDiagnosticLayoutListeners = mutableListOf<Pair<android.view.View, android.view.View.OnLayoutChangeListener>>()
     private var touchDiagnosticViewsInstalled = false
-    // Riferimento al back stack Navigation 3: la destinazione corrente non viene duplicata nell'Activity.
-    private var navigationBackStack by mutableStateOf<MutableList<NavKey>?>(null)
+    // Il controller collega l'Activity al back stack posseduto da Navigation 3.
+    private val navigationController = WatchNavigationController()
     private val currentDestination: WatchDestination
-        get() = WatchNavigationController.currentDestination(navigationBackStack.orEmpty())
-    private var navigationDispatcher: ((WatchDestination) -> Unit)? = null
-    private var backNavigationDispatcher: (() -> Unit)? = null
+        get() = navigationController.currentDestination()
     private var menuVisible by mutableStateOf(false)
     private var offer by mutableStateOf<IncomingOffer?>(null)
     private var tracks by mutableStateOf<List<MusicTrack>>(emptyList())
@@ -647,10 +645,7 @@ class MainActivity : ComponentActivity() {
 
     private fun navigateTo(destination: WatchDestination) {
         if (destination == WatchDestination.HomeMenu) refreshMenuBatteryStatus()
-        val dispatch = navigationDispatcher
-        if (dispatch != null) {
-            dispatch(destination)
-        } else {
+        if (!navigationController.navigateToDestination(destination)) {
             WristPipeDiagnosticLog.append(
                 this, "NAVIGATION_DISPATCH_UNAVAILABLE",
                 "destination=$destination currentPage=${currentDestination}"
@@ -679,8 +674,9 @@ class MainActivity : ComponentActivity() {
             WatchDestination.HomeMenu -> navigateTo(WatchDestination.PlayerAndMenu) // Dal menu, Indietro torna al lettore.
             WatchDestination.PlayerAndMenu -> finish()      // Dal lettore, Indietro esce dall'app.
             else -> {
-                val dispatch = backNavigationDispatcher
-                if (dispatch != null) dispatch() else navigateTo(WatchNavigationController.parentDestination(currentDestination, mainTabsParentDestination, cacheParentDestination, savedPlaylistsParentDestination, playlistParentDestination))
+                if (!navigationController.navigateBack()) {
+                    navigateTo(navigationController.parentDestination(currentDestination, mainTabsParentDestination, cacheParentDestination, savedPlaylistsParentDestination, playlistParentDestination))
+                }
             }
         }
     }
@@ -935,22 +931,14 @@ class MainActivity : ComponentActivity() {
                     val swipeDismissableStrategy = rememberSwipeDismissableSceneStrategy<NavKey>()
 
                     DisposableEffect(watchBackStack) {
-                        navigationBackStack = watchBackStack
-                        navigationDispatcher = { destination ->
-                            WatchNavigationController.navigateToDestination(watchBackStack, destination)
-                        }
-                        backNavigationDispatcher = {
-                            WatchNavigationController.navigateBack(watchBackStack)
-                        }
+                        navigationController.attach(watchBackStack)
                         onDispose {
-                            navigationDispatcher = null
-                            backNavigationDispatcher = null
-                            if (navigationBackStack === watchBackStack) navigationBackStack = null
+                            navigationController.detach(watchBackStack)
                         }
                     }
 
                     LaunchedEffect(watchBackStack.lastOrNull()) {
-                        val destination = WatchNavigationController.currentDestination(watchBackStack)
+                        val destination = navigationController.currentDestination()
                         WristPipeDiagnosticLog.append(
                             this@MainActivity, "NAVIGATION_DESTINATION_CHANGED",
                             "destination=$destination stackSize=${watchBackStack.size}"
