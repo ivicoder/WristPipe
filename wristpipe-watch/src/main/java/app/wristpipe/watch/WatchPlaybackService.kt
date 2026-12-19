@@ -43,9 +43,33 @@ class WatchPlaybackService : Service() {
     internal lateinit var audioFocusController: WatchAudioFocusController
         private set
     private var audioFocusChangeListener: ((Int) -> Unit)? = null
+    private var progressiveBufferingListener: ((Boolean) -> Unit)? = null
+    private var progressiveAudioDataSource: ProgressiveAudioDataSource? = null
 
     fun setAudioFocusChangeListener(listener: ((Int) -> Unit)?) {
         audioFocusChangeListener = listener
+    }
+
+    fun setProgressiveBufferingListener(listener: ((Boolean) -> Unit)?) {
+        progressiveBufferingListener = listener
+    }
+
+    @Synchronized
+    internal fun createProgressiveAudioDataSource(
+        file: java.io.File,
+        expectedSize: Long
+    ): ProgressiveAudioDataSource {
+        progressiveAudioDataSource?.close()
+        return ProgressiveAudioDataSource(file, expectedSize) { buffering ->
+            progressiveBufferingListener?.invoke(buffering)
+        }.also { progressiveAudioDataSource = it }
+    }
+
+    @Synchronized
+    internal fun releaseProgressiveAudioDataSource(source: ProgressiveAudioDataSource? = null) {
+        val owned = progressiveAudioDataSource
+        if (source == null || owned === source) progressiveAudioDataSource = null
+        (if (source == null) owned else source)?.close()
     }
 
     override fun onCreate() {
@@ -86,6 +110,8 @@ class WatchPlaybackService : Service() {
 
     override fun onDestroy() {
         playbackIoExecutor.shutdownNow()
+        setProgressiveBufferingListener(null)
+        releaseProgressiveAudioDataSource()
         audioFocusController.abandon()
         playbackSession.release()
         WristPipeDiagnosticLog.append(this, "PLAYBACK_SERVICE_STOPPED")

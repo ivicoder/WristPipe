@@ -302,12 +302,21 @@ class MainActivity : ComponentActivity() {
             playbackService = localBinder.service()
             playbackServiceBound = true
             playbackService?.setAudioFocusChangeListener(::handleAudioFocusChange)
+            playbackService?.setProgressiveBufferingListener { buffering ->
+                runOnUiThread {
+                    if (!isDestroyed) {
+                        sourceWaitingForData = buffering
+                        refreshBufferingState()
+                    }
+                }
+            }
             WristPipeDiagnosticLog.append(this@MainActivity, "PLAYBACK_SERVICE_BOUND",
                 "playerPresent=${playbackService?.playbackSession?.current != null}")
         }
 
         override fun onServiceDisconnected(name: android.content.ComponentName) {
             playbackService?.setAudioFocusChangeListener(null)
+            playbackService?.setProgressiveBufferingListener(null)
             playbackService = null
             playbackServiceBound = false
             WristPipeDiagnosticLog.append(this@MainActivity, "PLAYBACK_SERVICE_DISCONNECTED")
@@ -1537,6 +1546,7 @@ class MainActivity : ComponentActivity() {
                 "changingConfig=$isChangingConfigurations finishing=$isFinishing playing=$isPlaying")
         }
         playbackService?.setAudioFocusChangeListener(null)
+        playbackService?.setProgressiveBufferingListener(null)
         if (playbackServiceBound) {
             try { unbindService(playbackServiceConnection) } catch (_: IllegalArgumentException) { }
             playbackServiceBound = false
@@ -2186,15 +2196,9 @@ class MainActivity : ComponentActivity() {
             temp = File(cacheDir, "wristpipe_remote_" + cacheKey + "." + safeExtension + ".part")
             if (progressiveAudioSource == null) {
                 if (temp.exists()) temp.delete()
-                lateinit var createdSource: ProgressiveAudioDataSource
-                createdSource = ProgressiveAudioDataSource(temp, remoteExpectedSize) { waitingForData ->
-                    runOnUiThread {
-                        if (progressiveAudioSource === createdSource) {
-                            sourceWaitingForData = waitingForData
-                            refreshBufferingState()
-                        }
-                    }
-                }
+                val createdSource = playbackService
+                    ?.createProgressiveAudioDataSource(temp, remoteExpectedSize)
+                    ?: throw java.io.IOException("Servizio di riproduzione non disponibile.")
                 source = createdSource
                 val activeSource = createdSource
                 runOnUiThread {
@@ -3187,7 +3191,10 @@ class MainActivity : ComponentActivity() {
         WristPipeDiagnosticLog.append(this, "PLAYER_RELEASE",
             "page=${currentDestination.page} playing=$isPlaying prepared=$playerPrepared pos=$playbackPositionMs bytes=$remoteReceivedBytes")
         playbackService?.playbackSession?.release()
-        try { progressiveAudioSource?.close() } catch (_: Exception) { }
+        try {
+            playbackService?.releaseProgressiveAudioDataSource(progressiveAudioSource)
+                ?: progressiveAudioSource?.close()
+        } catch (_: Exception) { }
         progressiveAudioSource = null
         resetBufferingState()
         playbackService?.audioFocusController?.let { focus ->
