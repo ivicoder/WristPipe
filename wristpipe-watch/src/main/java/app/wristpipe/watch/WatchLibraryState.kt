@@ -15,13 +15,33 @@ internal class WatchLibraryState {
         private set
 
     var selectedTrack by mutableStateOf<MusicTrack?>(null)
+        private set
     var pendingDelete by mutableStateOf<MusicTrack?>(null)
+        private set
+
+    fun selectForPlayback(track: MusicTrack) {
+        selectedTrack = track
+        pendingDelete = null
+    }
+
+    fun selectForDeletion(track: MusicTrack) {
+        selectedTrack = track
+        pendingDelete = track
+    }
+
+    fun clearSelection() {
+        selectedTrack = null
+        pendingDelete = null
+    }
 
     fun replaceTracks(updatedTracks: List<MusicTrack>) {
         tracks = updatedTracks
-        selectedTrack?.let { selected ->
-            selectedTrack = updatedTracks.firstOrNull { it.name == selected.name }
-            if (selectedTrack == null) pendingDelete = null
+        selectedTrack = selectedTrack?.let { selected ->
+            updatedTracks.firstOrNull { it.file.absolutePath == selected.file.absolutePath }
         }
+        pendingDelete = pendingDelete?.let { pending ->
+            updatedTracks.firstOrNull { it.file.absolutePath == pending.file.absolutePath }
+        }
+        if (selectedTrack == null) pendingDelete = null
     }
 }
