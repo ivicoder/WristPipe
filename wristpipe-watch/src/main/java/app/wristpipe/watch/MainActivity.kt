@@ -2366,7 +2366,7 @@ class MainActivity : ComponentActivity() {
             }
             player.prepareAsync()
         } catch (error: Exception) {
-            status = "Impossibile avviare il flusso audio: \${error.localizedMessage}"
+            status = "Impossibile avviare il flusso audio: ${error.localizedMessage ?: "errore"}"
             releasePlayer()
         }
     }
