@@ -185,7 +185,6 @@ class MainActivity : ComponentActivity() {
     private var cacheCountdownTick by mutableStateOf(System.currentTimeMillis())
     private var progressiveAudioSource: ProgressiveAudioDataSource? = null
     private var selectedTrack by mutableStateOf<MusicTrack?>(null)
-    // Keeps the library origin independent from the physical file used for playback.
     private var pendingDelete by mutableStateOf<MusicTrack?>(null)
     private var playingName by mutableStateOf<String?>(null)
     private var playerPrepared by mutableStateOf(false)
@@ -2548,8 +2547,6 @@ class MainActivity : ComponentActivity() {
         WristPipeDiagnosticLog.append(this, "PLAYER_RELEASE",
             "page=${currentDestination.page} playing=$isPlaying prepared=$playerPrepared pos=$playbackPositionMs bytes=$remoteReceivedBytes")
         playbackService?.releasePlayback(preserveQueue)
-        if (!preserveQueue) {
-        }
         progressiveAudioSource = null
         resetBufferingState()
         playingName = null

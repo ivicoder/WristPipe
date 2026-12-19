@@ -279,12 +279,12 @@ class WatchPlaybackService : Service() {
         }
 
         if (localFile != null) {
-            consecutiveQueueFailures = 0
             if (!requestAudioFocus()) {
                 playbackStateListener?.onQueueStatus("Impossibile ottenere il controllo audio per ${item.name}.")
                 skipUnplayableQueueItem()
                 return
             }
+            consecutiveQueueFailures = 0
             playFile(localFile, item.name, startPaused)
             return
         }
@@ -295,7 +295,6 @@ class WatchPlaybackService : Service() {
             return
         }
 
-        consecutiveQueueFailures = 0
         val remoteTrack = RemoteMusicTrack(item.id, item.name, item.size)
         val cachedFile = temporaryCacheRepository.remoteFile(remoteTrack)
         if (cachedFile.isFile && item.size > 0L && cachedFile.length() == item.size) {
@@ -310,6 +309,7 @@ class WatchPlaybackService : Service() {
                 skipUnplayableQueueItem()
                 return
             }
+            consecutiveQueueFailures = 0
             playFile(cachedFile, item.name, startPaused)
             return
         }
@@ -319,6 +319,7 @@ class WatchPlaybackService : Service() {
             skipUnplayableQueueItem()
             return
         }
+        consecutiveQueueFailures = 0
         requestRemoteAudio(java.util.UUID.randomUUID().toString(), item.id, item.name, item.size, startPaused)
     }
 
