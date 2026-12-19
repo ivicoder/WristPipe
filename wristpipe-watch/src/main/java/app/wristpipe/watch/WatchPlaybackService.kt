@@ -55,6 +55,14 @@ internal interface RemoteAudioReceiveListener {
     fun onRemoteTrackSelected(requestId: String?, trackId: String, trackName: String, expectedSize: Long, cachedFile: File?)
 }
 
+internal interface IncomingTransferListener {
+    fun onIncomingOffer(incoming: IncomingOffer)
+    fun onIncomingOfferError(message: String)
+    fun onIncomingTransferStatus(message: String)
+    fun onIncomingTransferCompleted(incoming: IncomingOffer, file: File, sha256: String)
+    fun onIncomingTransferFailed(message: String)
+}
+
 class WatchPlaybackService : Service() {
     inner class LocalBinder : Binder() {
         fun service(): WatchPlaybackService = this@WatchPlaybackService
@@ -66,9 +74,8 @@ class WatchPlaybackService : Service() {
     private val playbackIoExecutor: ExecutorService = Executors.newSingleThreadExecutor { task ->
         Thread(task, "wristpipe-playback-io").apply { isDaemon = true }
     }
-
-    internal fun executePlaybackIo(task: () -> Unit) {
-        playbackIoExecutor.execute(task)
+    private val incomingTransferExecutor: ExecutorService = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "wristpipe-incoming-transfer").apply { isDaemon = true }
     }
     private lateinit var audioFocusController: WatchAudioFocusController
     private var playbackStateListener: WatchPlaybackStateListener? = null
@@ -96,6 +103,12 @@ class WatchPlaybackService : Service() {
     @Volatile private var activeRemoteRequest: RemoteAudioRequest? = null
     @Volatile private var activeRemoteAudioChannel: ChannelClient.Channel? = null
     @Volatile private var remoteAudioReceiveListener: RemoteAudioReceiveListener? = null
+    @Volatile private var incomingTransferListener: IncomingTransferListener? = null
+    @Volatile private var pendingIncomingOffer: IncomingOffer? = null
+    @Volatile private var acceptedIncomingOfferId: String? = null
+    private val incomingTransferRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        WatchIncomingTransferRepository(applicationContext)
+    }
     private val remoteRequestHandler = Handler(Looper.getMainLooper())
     private var remoteRequestTimeout: Runnable? = null
     private var remoteRetryRunnable: Runnable? = null
@@ -108,15 +121,28 @@ class WatchPlaybackService : Service() {
 
     private val remoteChannelCallback = object : ChannelClient.ChannelCallback() {
         override fun onChannelOpened(channel: ChannelClient.Channel) {
-            if (!channel.path.startsWith(REMOTE_CHANNEL_PREFIX)) return
-            val requestId = channel.path.removePrefix(REMOTE_CHANNEL_PREFIX)
-            WristPipeDiagnosticLog.append(this@WatchPlaybackService, "SERVICE_REMOTE_CHANNEL_OPENED", "request=$requestId")
-            runCatching { receiveRemoteAudioChannel(channel, requestId) }
-                .onFailure { error ->
-                    WristPipeDiagnosticLog.append(this@WatchPlaybackService, "SERVICE_REMOTE_CHANNEL_REJECTED",
-                        "request=$requestId error=${error.javaClass.simpleName}")
-                    runCatching { Wearable.getChannelClient(applicationContext).close(channel) }
+            when {
+                channel.path.startsWith(REMOTE_CHANNEL_PREFIX) -> {
+                    val requestId = channel.path.removePrefix(REMOTE_CHANNEL_PREFIX)
+                    WristPipeDiagnosticLog.append(this@WatchPlaybackService, "SERVICE_REMOTE_CHANNEL_OPENED", "request=$requestId")
+                    runCatching { receiveRemoteAudioChannel(channel, requestId) }
+                        .onFailure { error ->
+                            WristPipeDiagnosticLog.append(this@WatchPlaybackService, "SERVICE_REMOTE_CHANNEL_REJECTED",
+                                "request=$requestId error=${error.javaClass.simpleName}")
+                            runCatching { Wearable.getChannelClient(applicationContext).close(channel) }
+                        }
                 }
+                channel.path.startsWith(INCOMING_CHANNEL_PREFIX) -> {
+                    val transferId = channel.path.removePrefix(INCOMING_CHANNEL_PREFIX)
+                    val incoming = pendingIncomingOffer?.takeIf {
+                        it.id == transferId && acceptedIncomingOfferId == transferId
+                    }
+                    if (incoming == null) {
+                        WristPipeDiagnosticLog.append(this@WatchPlaybackService, "SERVICE_INCOMING_CHANNEL_REJECTED", "transfer=$transferId")
+                        runCatching { Wearable.getChannelClient(applicationContext).close(channel) }
+                    } else receiveIncomingTransferChannel(channel, incoming)
+                }
+            }
         }
     }
 
@@ -124,6 +150,7 @@ class WatchPlaybackService : Service() {
         when (event.path) {
             REMOTE_PLAY_READY_PATH -> receiveRemotePlayReady(event.data)
             REMOTE_PLAY_FAILED_PATH -> receiveRemotePlayFailure(event.data)
+            INCOMING_OFFER_PATH -> receiveIncomingOffer(event.data, event.sourceNodeId)
         }
     }
 
@@ -139,6 +166,95 @@ class WatchPlaybackService : Service() {
     internal val currentRemoteRequestId: String? get() = activeRemoteRequest?.id
     internal val currentRemoteTrackName: String? get() = activeRemoteRequest?.trackName
     internal val currentRemoteExpectedSize: Long get() = activeRemoteRequest?.expectedSize ?: 0L
+
+    internal fun setIncomingTransferListener(listener: IncomingTransferListener?) {
+        incomingTransferListener = listener
+        val pending = pendingIncomingOffer
+        if (listener != null && pending != null) mainHandler.post {
+            if (incomingTransferListener === listener && pendingIncomingOffer?.id == pending.id) {
+                listener.onIncomingOffer(pending)
+            }
+        }
+    }
+
+    internal fun acceptIncomingTransfer(incoming: IncomingOffer) {
+        if (pendingIncomingOffer?.id != incoming.id) {
+            mainHandler.post { incomingTransferListener?.onIncomingTransferFailed("Offerta di trasferimento non più valida.") }
+            return
+        }
+        mainHandler.post { incomingTransferListener?.onIncomingTransferStatus("Invio accettazione…") }
+        incomingTransferRepository.sendDecision(incoming)
+            .addOnSuccessListener {
+                acceptedIncomingOfferId = incoming.id
+                mainHandler.post {
+                    incomingTransferListener?.onIncomingTransferStatus("Audio accettato. Attendo il canale dal telefono…")
+                }
+            }
+            .addOnFailureListener { error ->
+                mainHandler.post {
+                    incomingTransferListener?.onIncomingTransferStatus("Accettazione non inviata: ${error.localizedMessage}")
+                }
+            }
+    }
+
+    internal fun rejectIncomingTransfer(incoming: IncomingOffer) {
+        if (pendingIncomingOffer?.id != incoming.id) return
+        incomingTransferRepository.rejectDecision(incoming)
+            .addOnSuccessListener {
+                pendingIncomingOffer = null
+                acceptedIncomingOfferId = null
+                mainHandler.post { incomingTransferListener?.onIncomingTransferStatus("Trasferimento rifiutato.") }
+            }
+            .addOnFailureListener { error ->
+                mainHandler.post {
+                    incomingTransferListener?.onIncomingTransferStatus("Rifiuto non inviato: ${error.localizedMessage}")
+                }
+            }
+    }
+
+    private fun receiveIncomingOffer(data: ByteArray, sourceNodeId: String) {
+        try {
+            val incoming = incomingTransferRepository.parseOffer(data, sourceNodeId)
+            pendingIncomingOffer = incoming
+            acceptedIncomingOfferId = null
+            mainHandler.post { incomingTransferListener?.onIncomingOffer(incoming) }
+        } catch (error: Exception) {
+            val message = if (error is org.json.JSONException) {
+                "Richiesta di trasferimento non valida."
+            } else {
+                "Richiesta rifiutata: metadati MP3 non validi."
+            }
+            WristPipeDiagnosticLog.append(this, "INCOMING_OFFER_REJECTED", "reason=${error.javaClass.simpleName}")
+            mainHandler.post { incomingTransferListener?.onIncomingOfferError(message) }
+        }
+    }
+
+    private fun receiveIncomingTransferChannel(channel: ChannelClient.Channel, incoming: IncomingOffer) {
+        mainHandler.post { incomingTransferListener?.onIncomingTransferStatus("Ricezione di ${incoming.name}…") }
+        try {
+            incomingTransferExecutor.execute {
+                try {
+                    val received = incomingTransferRepository.receive(channel, incoming)
+                    if (pendingIncomingOffer?.id == incoming.id) {
+                        pendingIncomingOffer = null
+                        acceptedIncomingOfferId = null
+                    }
+                    mainHandler.post {
+                        incomingTransferListener?.onIncomingTransferCompleted(incoming, received.file, received.sha256)
+                    }
+                } catch (error: Exception) {
+                    if (pendingIncomingOffer?.id == incoming.id) acceptedIncomingOfferId = null
+                    val reason = error.cause?.localizedMessage ?: error.localizedMessage ?: "Errore sconosciuto."
+                    WristPipeDiagnosticLog.append(this, "SERVICE_INCOMING_TRANSFER_FAILED",
+                        "transfer=${incoming.id} error=${error.javaClass.simpleName} reason=$reason")
+                    mainHandler.post { incomingTransferListener?.onIncomingTransferFailed(reason) }
+                }
+            }
+        } catch (error: java.util.concurrent.RejectedExecutionException) {
+            runCatching { Wearable.getChannelClient(applicationContext).close(channel) }
+            mainHandler.post { incomingTransferListener?.onIncomingTransferFailed("Servizio di trasferimento in chiusura.") }
+        }
+    }
 
     internal fun setPlaybackStateListener(listener: WatchPlaybackStateListener?) {
         playbackStateListener = listener
@@ -880,6 +996,10 @@ class WatchPlaybackService : Service() {
         shufflePlayback = false
         consecutiveQueueFailures = 0
         playbackIoExecutor.shutdownNow()
+        incomingTransferExecutor.shutdownNow()
+        incomingTransferListener = null
+        pendingIncomingOffer = null
+        acceptedIncomingOfferId = null
         setProgressiveBufferingListener(null)
         releaseProgressiveAudioDataSource()
         releaseCurrentPlayer(true)
@@ -935,6 +1055,8 @@ class WatchPlaybackService : Service() {
         private const val REMOTE_PLAY_READY_PATH = "/wristpipe/remote/play/ready"
         private const val REMOTE_PLAY_FAILED_PATH = "/wristpipe/remote/play/failed"
         private const val REMOTE_CHANNEL_PREFIX = "/wristpipe/remote/play/data/"
+        private const val INCOMING_OFFER_PATH = "/wristpipe/transfer/offer"
+        private const val INCOMING_CHANNEL_PREFIX = "/wristpipe/transfer/data/"
         private const val CHANNEL_ID = "wristpipe_watch_playback"
         private const val NOTIFICATION_ID = 7321
         private const val REQUEST_OPEN_READER = 7322

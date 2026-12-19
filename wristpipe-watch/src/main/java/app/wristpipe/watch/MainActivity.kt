@@ -110,8 +110,6 @@ private const val BATTERY_REQUEST_PATH = "/wristpipe/status/battery/request"
 private const val BATTERY_RESPONSE_PATH = "/wristpipe/status/battery/response"
 private const val PHONE_BATTERY_RESPONSE_TIMEOUT_MS = 6_000L
 private const val PHONE_BATTERY_REFRESH_MIN_INTERVAL_MS = 5_000L
-private const val OFFER_PATH = "/wristpipe/transfer/offer"
-private const val CHANNEL_PREFIX = "/wristpipe/transfer/data/"
 private const val REMOTE_LIBRARY_REQUEST = "/wristpipe/remote/library/request"
 private const val REMOTE_LIBRARY_RESPONSE = "/wristpipe/remote/library/response"
 private const val PLAYLIST_SYNC_PATH = "/wristpipe/playlist/sync"
@@ -162,7 +160,6 @@ class MainActivity : ComponentActivity() {
     private var shuffleEnabled by mutableStateOf(false)
     private val playlistRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { WatchPlaylistRepository(applicationContext) }
     private val temporaryCacheRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { WatchTemporaryCacheRepository(applicationContext) }
-    private val incomingTransferRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { WatchIncomingTransferRepository(applicationContext) }
     private var savedPlaylists by mutableStateOf<List<JSONObject>>(emptyList())
     private var remotePlayingName by mutableStateOf<String?>(null)
     private var remoteExpectedSize by mutableStateOf(0L)
@@ -218,7 +215,6 @@ class MainActivity : ComponentActivity() {
     private var artistName by mutableStateOf<String?>(null)
     private var albumName by mutableStateOf<String?>(null)
     private var listenerRegistered = false
-    private var channelCallbackRegistered = false
     private val screenStateReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: android.content.Context?, intent: android.content.Intent?) {
             val action = intent?.action ?: return
@@ -286,6 +282,28 @@ class MainActivity : ComponentActivity() {
             playingName = null
         }
     }
+    private val incomingTransferListener = object : IncomingTransferListener {
+        override fun onIncomingOffer(incoming: IncomingOffer) {
+            if (isDestroyed) return
+            offer = incoming
+            status = "Audio in arrivo. Conferma per iniziare il trasferimento."
+        }
+        override fun onIncomingOfferError(message: String) {
+            if (!isDestroyed) status = message
+        }
+        override fun onIncomingTransferStatus(message: String) {
+            if (!isDestroyed) status = message
+        }
+        override fun onIncomingTransferCompleted(incoming: IncomingOffer, file: File, sha256: String) {
+            if (isDestroyed) return
+            if (offer?.id == incoming.id) offer = null
+            refreshLibraryAsync()
+            status = "Trasferimento verificato! Salvato in Libreria: ${file.name}\nSHA-256: $sha256"
+        }
+        override fun onIncomingTransferFailed(message: String) {
+            if (!isDestroyed) status = "Trasferimento non completato: $message"
+        }
+    }
     private val playbackStateListener = object : WatchPlaybackStateListener {
         override fun onPlaybackStateChanged(snapshot: WatchPlaybackSnapshot) {
             if (isDestroyed) return
@@ -348,6 +366,7 @@ class MainActivity : ComponentActivity() {
                 remoteExpectedSize = playbackService?.currentRemoteExpectedSize ?: 0L
             }
             playbackService?.setRemoteAudioReceiveListener(remoteAudioReceiveListener)
+            playbackService?.setIncomingTransferListener(incomingTransferListener)
             playbackService?.setPlaybackStateListener(playbackStateListener)
             playbackService?.setProgressiveBufferingListener { buffering ->
                 runOnUiThread {
@@ -365,6 +384,7 @@ class MainActivity : ComponentActivity() {
             playbackService?.setPlaybackStateListener(null)
             playbackService?.setProgressiveBufferingListener(null)
             playbackService?.setRemoteAudioReceiveListener(null)
+            playbackService?.setIncomingTransferListener(null)
             playbackService = null
             playbackServiceBound = false
             WristPipeDiagnosticLog.append(this@MainActivity, "PLAYBACK_SERVICE_DISCONNECTED")
@@ -702,34 +722,6 @@ class MainActivity : ComponentActivity() {
             }
             PLAYLIST_SYNC_PATH -> Handler(Looper.getMainLooper()).postDelayed({ refreshSavedPlaylists() }, 250L)
             REMOTE_LIBRARY_RESPONSE -> receiveRemoteLibrary(event.data)
-            OFFER_PATH -> receiveOffer(event)
-        }
-    }
-
-    private val channelCallback = object : ChannelClient.ChannelCallback() {
-        override fun onChannelOpened(channel: ChannelClient.Channel) {
-            WristPipeDiagnosticLog.append(this@MainActivity, "CHANNEL_OPENED",
-                "path=${channel.path} page=${currentDestination.page} playing=$isPlaying")
-            if (!channel.path.startsWith(CHANNEL_PREFIX)) return
-            val transferId = channel.path.removePrefix(CHANNEL_PREFIX)
-            val incoming = offer
-            if (incoming == null || incoming.id != transferId) {
-                Wearable.getChannelClient(this@MainActivity).close(channel)
-                return
-            }
-            status = "Ricezione di ${incoming.name}…"
-            val service = playbackService
-            if (service == null) {
-                WristPipeDiagnosticLog.append(this@MainActivity, "PLAYBACK_IO_UNAVAILABLE", "transferId=$transferId")
-                Wearable.getChannelClient(this@MainActivity).close(channel)
-            } else {
-                try {
-                    service.executePlaybackIo { receiveChannel(channel, incoming) }
-                } catch (error: java.util.concurrent.RejectedExecutionException) {
-                    WristPipeDiagnosticLog.append(this@MainActivity, "PLAYBACK_IO_REJECTED", "transferId=$transferId")
-                    Wearable.getChannelClient(this@MainActivity).close(channel)
-                }
-            }
         }
     }
 
@@ -1511,11 +1503,6 @@ class MainActivity : ComponentActivity() {
                 }
                 .addOnFailureListener { error -> status = "Listener messaggi non disponibile: ${error.localizedMessage}" }
         }
-        if (!channelCallbackRegistered) {
-            Wearable.getChannelClient(this).registerChannelCallback(channelCallback)
-                .addOnSuccessListener { channelCallbackRegistered = true }
-                .addOnFailureListener { error -> status = "Listener trasferimento non disponibile: ${error.localizedMessage}" }
-        }
     }
 
     override fun onStop() {
@@ -1524,10 +1511,6 @@ class MainActivity : ComponentActivity() {
         if (listenerRegistered && !keepWearableCallbacks) {
             Wearable.getMessageClient(this).removeListener(messageListener)
             listenerRegistered = false
-        }
-        if (channelCallbackRegistered && !keepWearableCallbacks) {
-            Wearable.getChannelClient(this).unregisterChannelCallback(channelCallback)
-            channelCallbackRegistered = false
         }
         super.onStop()
     }
@@ -1555,6 +1538,7 @@ class MainActivity : ComponentActivity() {
         playbackService?.setPlaybackStateListener(null)
         playbackService?.setProgressiveBufferingListener(null)
         playbackService?.setRemoteAudioReceiveListener(null)
+        playbackService?.setIncomingTransferListener(null)
         if (playbackServiceBound) {
             try { unbindService(playbackServiceConnection) } catch (_: IllegalArgumentException) { }
             playbackServiceBound = false
@@ -2591,55 +2575,18 @@ class MainActivity : ComponentActivity() {
         else -> String.format(java.util.Locale.ITALY, "%.2f MB", bytes / (1024.0 * 1024.0))
     }
 
-    private fun receiveOffer(event: MessageEvent) {
-        val incoming = try {
-            incomingTransferRepository.parseOffer(event.data, event.sourceNodeId)
-        } catch (error: Exception) {
-            status = if (error is org.json.JSONException) {
-                "Richiesta di trasferimento non valida."
-            } else {
-                "Richiesta rifiutata: metadati MP3 non validi."
-            }
-            return
-        }
-        offer = incoming
-        status = "Audio in arrivo. Conferma per iniziare il trasferimento."
-    }
-
     private fun acceptOffer(incoming: IncomingOffer) {
-        status = "Invio accettazione…"
-        incomingTransferRepository.sendDecision(incoming)
-            .addOnSuccessListener {
-                offer = incoming
-                status = "Audio accettato. Attendo il canale dal telefono…"
-            }
-            .addOnFailureListener { error ->
-                offer = incoming
-                status = "Accettazione non inviata: ${error.localizedMessage}"
-            }
+        playbackService?.acceptIncomingTransfer(incoming)
+            ?: run { status = "Servizio di trasferimento non disponibile." }
     }
 
     private fun rejectOffer(incoming: IncomingOffer) {
         offer = null
-        incomingTransferRepository.rejectDecision(incoming)
-            .addOnSuccessListener { status = "Trasferimento rifiutato." }
-            .addOnFailureListener { error -> status = "Rifiuto non inviato: ${error.localizedMessage}" }
+        playbackService?.rejectIncomingTransfer(incoming)
+            ?: run { status = "Servizio di trasferimento non disponibile." }
     }
 
-    private fun receiveChannel(channel: ChannelClient.Channel, incoming: IncomingOffer) {
-        try {
-            val received = incomingTransferRepository.receive(channel, incoming)
-            runOnUiThread {
-                if (offer?.id == incoming.id) offer = null
-                refreshLibraryAsync()
-                status = "Trasferimento verificato! Salvato in Libreria: ${received.file.name}\nSHA-256: ${received.sha256}"
-            }
-        } catch (error: Exception) {
-            runOnUiThread {
-                status = "Trasferimento non completato: ${error.cause?.localizedMessage ?: error.localizedMessage}"
-            }
-        }
-    }
+
 }
 
 @Composable
