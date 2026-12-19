@@ -410,7 +410,7 @@ class MainActivity : ComponentActivity() {
                 it.absolutePath to temporaryCacheRepository.readDisplayName(it)
             }
 
-            val loadedPlaylists = playlistRepository.load().playlists
+            val loadedPlaylists = playlistController.refresh()
 
             // La snapshot Phone viene letta in background. Una risposta live già
             // arrivata dal telefono ha sempre la precedenza sulla cache locale.
@@ -1149,12 +1149,11 @@ class MainActivity : ComponentActivity() {
                                                     phoneTracks = remoteTracks,
                                                     selectedKeys = playlistSelection,
                                                     isDuplicate = { source, id, name ->
-                                                        val key = "$source:$id"
-                                                        selectedPlaylistNames(excludingKey = key).contains(normalizedPlaylistName(name))
+                                                        playlistController.isDuplicateSelection(source, id, name)
                                                     },
                                                     formatTrackSize = { formatSize(it) },
                                                     onTrackSelectionChange = { source, id, name, size, selected ->
-                                                        setPlaylistTrackSelected(source, id, name, size, selected)
+                                                        playlistController.setTrackSelected(source, id, name, size, selected)
                                                     },
                                                     watchId = { it.name },
                                                     watchName = { it.name },
@@ -1549,11 +1548,6 @@ private fun startPlaybackQueue(
             navigateTo(playlistParentDestination)
         }
     }
-
-    private fun canonicalLibraryName(name: String): String =
-        File(name).name.trim()
-            .replace(Regex("[^A-Za-z0-9._ -]"), "_")
-            .lowercase(java.util.Locale.ROOT)
 
     private fun playRemoteTrack(track: RemoteMusicTrack, mode: LibraryPlaybackMode = LibraryPlaybackMode.NORMAL) {
         val queue = remoteTracks.map { PlaylistItem("phone", it.id, it.name, it.size) }
