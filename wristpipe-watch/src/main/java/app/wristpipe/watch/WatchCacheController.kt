@@ -3,6 +3,9 @@ package app.wristpipe.watch
 import android.content.Context
 import java.io.File
 import java.security.MessageDigest
+import android.os.Handler
+import android.os.Looper
+import java.util.concurrent.Executor
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -17,7 +20,56 @@ internal data class WatchCacheEntry(
 /** Owns the complete temporary remote-audio cache lifecycle and observable state. */
 internal class WatchCacheController(context: Context) {
     private val cacheDirectory = context.applicationContext.cacheDir
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var refreshGeneration = 0L
     val state = WatchCacheState()
+
+    fun refreshEntriesAsync(executor: Executor, onComplete: (() -> Unit)? = null) {
+        val generation = ++refreshGeneration
+        executor.execute {
+            val entries = loadEntries()
+            mainHandler.post {
+                if (generation != refreshGeneration) return@post
+                publishEntries(entries)
+                onComplete?.invoke()
+            }
+        }
+    }
+
+    fun saveToLibraryAsync(
+        source: File,
+        trackName: String,
+        libraryDirectory: File,
+        executor: Executor,
+        onComplete: (Result<File>) -> Unit
+    ) {
+        executor.execute {
+            val result = runCatching { copyToLibrary(source, trackName, libraryDirectory) }
+            mainHandler.post { onComplete(result) }
+        }
+    }
+
+    fun deleteAsync(file: File, executor: Executor, onComplete: (Boolean) -> Unit) {
+        executor.execute {
+            val deleted = delete(file)
+            mainHandler.post { onComplete(deleted) }
+        }
+    }
+
+    fun clearAllAsync(
+        executor: Executor,
+        onComplete: (Result<Pair<Int, Long>>) -> Unit
+    ) {
+        val generation = ++refreshGeneration
+        executor.execute {
+            val result = runCatching { clearAll() }
+            val entries = if (result.isSuccess) loadEntries() else null
+            mainHandler.post {
+                if (generation == refreshGeneration && entries != null) publishEntries(entries)
+                onComplete(result)
+            }
+        }
+    }
 
     fun remoteFile(track: RemoteMusicTrack): File =
         File(cacheDirectory, CACHE_PREFIX + cacheKey(track.id) + "." + safeExtension(track.name))

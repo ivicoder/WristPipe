@@ -154,7 +154,6 @@ class MainActivity : ComponentActivity() {
     private var remoteTransferFinalized by mutableStateOf(false)
     private var remoteReconnectInProgress by mutableStateOf(false)
     private var remoteTempFile: File? = null
-    private var cacheInfoRequestId = 0L
     private var showClearCacheConfirmation by mutableStateOf(false)
     private var pendingCacheActionFile by mutableStateOf<File?>(null)
     private var selectedCacheFile by mutableStateOf<File?>(null)
@@ -1183,23 +1182,21 @@ class MainActivity : ComponentActivity() {
         }
         // Copying a large audio file can take long enough to block Compose input.
         // Keep file I/O off the UI thread and publish the result only when complete.
-        backgroundExecutor.execute {
-            try {
-                require(source.exists()) { "Il file temporaneo non è più disponibile." }
-                val destination = cacheController.copyToLibrary(
-                    source, trackName, watchLibraryController.directory
-                )
-                runOnUiThread {
+        try {
+            cacheController.saveToLibraryAsync(
+                source, trackName, watchLibraryController.directory, backgroundExecutor
+            ) { result ->
+                result.onSuccess { destination ->
                     if (remoteTempFile == source) remoteTempFile = null
                     refreshLibraryAsync()
                     refreshTemporaryCacheInfo()
                     status = "Brano salvato nella libreria Watch: ${destination.name}"
-                }
-            } catch (error: Exception) {
-                runOnUiThread {
+                }.onFailure { error ->
                     status = "Salvataggio sul Watch non riuscito: ${error.localizedMessage}"
                 }
             }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            status = "Impossibile salvare il brano: applicazione in chiusura."
         }
     }
 
@@ -1214,13 +1211,10 @@ class MainActivity : ComponentActivity() {
         }
         status = "Eliminazione file temporaneo…"
         try {
-            backgroundExecutor.execute {
-                val deleted = cacheController.delete(file)
-                runOnUiThread {
-                    if (isFinishing || isDestroyed) return@runOnUiThread
-                    refreshTemporaryCacheInfo()
-                    status = if (deleted) "File temporaneo eliminato." else "Non è stato possibile eliminare il file."
-                }
+            cacheController.deleteAsync(file, backgroundExecutor) { deleted ->
+                if (isFinishing || isDestroyed) return@deleteAsync
+                refreshTemporaryCacheInfo()
+                status = if (deleted) "File temporaneo eliminato." else "Non è stato possibile eliminare il file."
             }
         } catch (_: java.util.concurrent.RejectedExecutionException) {
             status = "Impossibile eliminare il file: applicazione in chiusura."
@@ -1230,14 +1224,9 @@ class MainActivity : ComponentActivity() {
     
 
     private fun refreshTemporaryCacheInfo() {
-        val requestId = ++cacheInfoRequestId
         try {
-            backgroundExecutor.execute {
-                val entries = cacheController.loadEntries()
-                runOnUiThread {
-                    if (requestId != cacheInfoRequestId || isFinishing || isDestroyed) return@runOnUiThread
-                    cacheController.publishEntries(entries)
-                }
+            cacheController.refreshEntriesAsync(backgroundExecutor) {
+                if (isFinishing || isDestroyed) return@refreshEntriesAsync
             }
         } catch (_: java.util.concurrent.RejectedExecutionException) {
             // The Activity is shutting down; a cache refresh is no longer needed.
@@ -1260,14 +1249,14 @@ class MainActivity : ComponentActivity() {
         }
         status = "Svuotamento cache…"
         try {
-            backgroundExecutor.execute {
-                val (deleted, bytes) = cacheController.clearAll()
-                val remaining = cacheController.loadEntries()
-                runOnUiThread {
-                    if (isFinishing || isDestroyed) return@runOnUiThread
-                    cacheController.publishEntries(remaining)
+            cacheController.clearAllAsync(backgroundExecutor) { result ->
+                if (isFinishing || isDestroyed) return@clearAllAsync
+                result.onSuccess { (deleted, bytes) ->
+                    val remaining = cacheState.entries
                     status = if (remaining.isEmpty()) "Cache svuotata: ${formatSize(bytes)} liberati."
                     else "Eliminati ${deleted} file temporanei; alcuni file non sono stati rimossi."
+                }.onFailure { error ->
+                    status = "Svuotamento cache non riuscito: ${error.localizedMessage}"
                 }
             }
         } catch (_: java.util.concurrent.RejectedExecutionException) {
