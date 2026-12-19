@@ -8,8 +8,8 @@ import org.json.JSONObject
 /**
  * UI state for playlist browsing and editing.
  *
- * The playlist controller owns use-cases and synchronization; this class only
- * exposes observable Compose state. Playback remains owned by WatchPlaybackService.
+ * Persistence and synchronization stay in WatchPlaylistRepository and the
+ * activity's Wearable coordination; playback remains owned by WatchPlaybackService.
  */
 internal class WatchPlaylistState {
     var selectionEntries by mutableStateOf<Map<String, PlaylistSelectionEntry>>(emptyMap())
