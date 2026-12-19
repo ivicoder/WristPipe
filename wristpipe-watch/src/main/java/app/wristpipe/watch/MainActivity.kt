@@ -132,7 +132,7 @@ class MainActivity : ComponentActivity() {
     private val touchDiagnosticLayoutListeners = mutableListOf<Pair<android.view.View, android.view.View.OnLayoutChangeListener>>()
     private var touchDiagnosticViewsInstalled = false
     // Riferimento al back stack Navigation 3: la destinazione corrente non viene duplicata nell'Activity.
-    private var navigationBackStack: MutableList<NavKey>? = null
+    private var navigationBackStack by mutableStateOf<MutableList<NavKey>?>(null)
     private val currentDestination: WatchDestination
         get() = WatchNavigationController.currentDestination(navigationBackStack.orEmpty())
     private var navigationDispatcher: ((WatchDestination) -> Unit)? = null
