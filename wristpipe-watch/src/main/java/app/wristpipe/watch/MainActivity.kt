@@ -129,7 +129,7 @@ class MainActivity : ComponentActivity() {
     private val touchDiagnosticAttachListeners = mutableListOf<Pair<android.view.View, android.view.View.OnAttachStateChangeListener>>()
     private val touchDiagnosticLayoutListeners = mutableListOf<Pair<android.view.View, android.view.View.OnLayoutChangeListener>>()
     private var touchDiagnosticViewsInstalled = false
-    // Il controller collega l'Activity al back stack posseduto da Navigation 3.
+    // La Activity coordina navigazione e playback; i casi d'uso playlist appartengono al controller.
     private val navigationController = WatchNavigationController()
     private val currentDestination: WatchDestination
         get() = navigationController.currentDestination()
