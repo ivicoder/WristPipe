@@ -1549,6 +1549,80 @@ private fun startPlaybackQueue(
         }
     }
 
+    private fun requestRemoteLibrary(showStatus: Boolean = true, force: Boolean = true) {
+        val now = System.currentTimeMillis()
+        if (!force && now - lastRemoteLibraryRequestAt < 8000L) return
+        if (showStatus) status = "Richiedo libreria musicale del telefono…"
+        Wearable.getNodeClient(this).connectedNodes.addOnSuccessListener { nodes ->
+            if (nodes.isEmpty()) {
+                if (showStatus) status = "Telefono non collegato. Verifica Wear OS e Bluetooth."
+                return@addOnSuccessListener
+            }
+            lastRemoteLibraryRequestAt = System.currentTimeMillis()
+            Wearable.getMessageClient(this).sendMessage(nodes.first().id, REMOTE_LIBRARY_REQUEST, byteArrayOf(1))
+                .addOnSuccessListener {
+                    if (showStatus) status = "Richiesta libreria inviata al telefono."
+                }
+                .addOnFailureListener { error ->
+                    if (showStatus) status = "Richiesta libreria fallita: " + error.localizedMessage
+                }
+        }.addOnFailureListener { error ->
+            if (showStatus) status = "Telefono non raggiungibile: " + error.localizedMessage
+        }
+    }
+
+    private fun receiveRemoteLibrary(data: ByteArray) {
+        try {
+            val root = JSONObject(String(data, Charsets.UTF_8))
+            val array = root.optJSONArray("tracks") ?: org.json.JSONArray()
+            val found = LinkedHashMap<String, RemoteMusicTrack>()
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i) ?: continue
+                val id = item.optString("id").trim()
+                val name = item.optString("name").trim()
+                if (id.isBlank() || name.isBlank()) continue
+                if (!found.containsKey(id)) found[id] = RemoteMusicTrack(id, name, item.optLong("size"))
+            }
+            runOnUiThread {
+                remoteTracks = found.values.toList()
+                getSharedPreferences("wristpipe_remote_library", MODE_PRIVATE).edit()
+                    .putString("tracks", JSONObject().put("tracks", JSONArray().apply {
+                        found.values.forEach { track ->
+                            put(JSONObject().put("id", track.id).put("name", track.name).put("size", track.size))
+                        }
+                    }).toString()).apply()
+                if (playAllPhoneAfterLibrary) {
+                    playAllPhoneAfterLibrary = false
+                    val queue = remoteTracks.map { PlaylistItem("phone", it.id, it.name, it.size) }
+                    if (queue.isEmpty()) status = "Nessun brano disponibile sul telefono."
+                    else {
+                        shuffleEnabled = false
+                        status = "Riproduzione di tutti i brani Phone (" + queue.size + ")."
+                        navigateTo(WatchDestination.PlayerAndMenu)
+                        startPlaybackQueue(queue)
+                    }
+                }
+                // Il conteggio viene mostrato nella schermata Musica telefono, non nel messaggio globale.
+                if (returnToPlaylistAfterLibrary) {
+                    returnToPlaylistAfterLibrary = false
+                    navigateTo(WatchDestination.WatchLibrary)
+                }
+            }
+        } catch (error: Exception) {
+            runOnUiThread { status = "Risposta libreria telefono non valida: " + error.localizedMessage }
+        }
+    }
+
+    private fun canonicalLibraryName(name: String): String =
+        File(name).name.trim()
+            .replace(Regex("[^A-Za-z0-9._ -]"), "_")
+            .lowercase(java.util.Locale.ROOT)
+
+    private fun playRemoteTrack(track: RemoteMusicTrack, mode: LibraryPlaybackMode = LibraryPlaybackMode.NORMAL) {
+        val queue = remoteTracks.map { PlaylistItem("phone", it.id, it.name, it.size) }
+        val startIndex = queue.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
+        watchLibraryState.clearSelection()
+        playingName = null
     private fun playRemoteTrack(track: RemoteMusicTrack, mode: LibraryPlaybackMode = LibraryPlaybackMode.NORMAL) {
         val queue = remoteTracks.map { PlaylistItem("phone", it.id, it.name, it.size) }
         val startIndex = queue.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
