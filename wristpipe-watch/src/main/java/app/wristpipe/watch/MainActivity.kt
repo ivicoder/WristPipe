@@ -612,6 +612,7 @@ class MainActivity : ComponentActivity() {
 
     // Le schede principali ricordano se sono state aperte dal lettore o dal menu.
     private fun parentDestination(destination: WatchDestination): WatchDestination = when (destination) {
+                                                WatchDestination.PlayerAndMenu -> Unit
         WatchDestination.WatchLibrary,
         WatchDestination.PhoneLibrary,
         WatchDestination.DownloadBuffer -> mainTabsParentDestination
@@ -945,22 +946,7 @@ class MainActivity : ComponentActivity() {
                         }
                     ) {
                         val watchBackStack = rememberNavBackStack(WatchDestination.PlayerAndMenu as NavKey)
-                        Box(
-                            Modifier.fillMaxSize()
-                                .onFocusChanged {
-                                    traceFocusChange("PLAYER_GROUP", it.isFocused, it.hasFocus, it.isCaptured)
-                                }
-                                .hierarchicalFocusGroup(active = watchBackStack.lastOrNull() == WatchDestination.PlayerAndMenu)
-                        ) {
-                            PlayerPagerScreen(
-                                isActive = watchBackStack.lastOrNull() == WatchDestination.PlayerAndMenu,
-                                menuListState = wearListStates.homeMenu,
-                                onOpenWatchLibrary = menuOnOpenWatchLibrary,
-                                onOpenPhoneLibrary = menuOnOpenPhoneLibrary,
-                                onOpenPlaylists = menuOnOpenPlaylists,
-                                onOpenCache = menuOnOpenCache
-                            )
-                        }
+                        
                     val swipeDismissableStrategy = rememberSwipeDismissableSceneStrategy<NavKey>()
 
                     DisposableEffect(watchBackStack) {
@@ -1342,7 +1328,22 @@ class MainActivity : ComponentActivity() {
                         sceneStrategies = listOf(swipeDismissableStrategy),
                         entryProvider = entryProvider<NavKey> {
                             entry<WatchDestination.PlayerAndMenu> {
-                                Box(Modifier.fillMaxSize())
+                                Box(
+                                    Modifier.fillMaxSize()
+                                        .onFocusChanged {
+                                            traceFocusChange("PLAYER_GROUP", it.isFocused, it.hasFocus, it.isCaptured)
+                                        }
+                                        .hierarchicalFocusGroup(active = watchBackStack.lastOrNull() == WatchDestination.PlayerAndMenu)
+                                ) {
+                                    PlayerPagerScreen(
+                                        isActive = watchBackStack.lastOrNull() == WatchDestination.PlayerAndMenu,
+                                        menuListState = wearListStates.homeMenu,
+                                        onOpenWatchLibrary = menuOnOpenWatchLibrary,
+                                        onOpenPhoneLibrary = menuOnOpenPhoneLibrary,
+                                        onOpenPlaylists = menuOnOpenPlaylists,
+                                        onOpenCache = menuOnOpenCache
+                                    )
+                                }
                             }
                             entry<WatchDestination.HomeMenu> { SecondaryScreenContent(WatchDestination.HomeMenu) }
                             entry<WatchDestination.WatchLibrary> { SecondaryScreenContent(WatchDestination.WatchLibrary) }
