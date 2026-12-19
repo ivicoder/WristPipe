@@ -3,31 +3,44 @@ package app.wristpipe.watch
 import androidx.navigation3.runtime.NavKey
 
 /**
- * Centralized operations for the Wear OS Navigation 3 back stack.
- *
- * The stack is the sole owner of navigation history. Parent resolution is
- * centralized here so screens do not maintain a second navigation model.
+ * Owns the bridge between Activity-originated navigation requests and the
+ * Navigation 3 back stack. Navigation 3 remains the sole source of history;
+ * this controller never keeps a parallel destination or stack.
  */
-internal object WatchNavigationController {
-    fun navigateToDestination(backStack: MutableList<NavKey>, destination: WatchDestination) {
-        val existingIndex = backStack.indexOf(destination)
+internal class WatchNavigationController {
+    private var backStack: MutableList<NavKey>? = null
+
+    fun attach(backStack: MutableList<NavKey>) {
+        this.backStack = backStack
+    }
+
+    fun detach(backStack: MutableList<NavKey>) {
+        if (this.backStack === backStack) this.backStack = null
+    }
+
+    fun currentDestination(): WatchDestination =
+        backStack?.lastOrNull() as? WatchDestination ?: WatchDestination.PlayerAndMenu
+
+    fun navigateToDestination(destination: WatchDestination): Boolean {
+        val stack = backStack ?: return false
+        val existingIndex = stack.indexOf(destination)
         if (existingIndex >= 0) {
-            while (backStack.lastIndex > existingIndex) {
-                backStack.removeAt(backStack.lastIndex)
+            while (stack.lastIndex > existingIndex) {
+                stack.removeAt(stack.lastIndex)
             }
         } else {
-            backStack.add(destination)
+            stack.add(destination)
         }
+        return true
     }
 
-    fun navigateBack(backStack: MutableList<NavKey>) {
-        if (backStack.size > 1) {
-            backStack.removeAt(backStack.lastIndex)
-        }
+    fun navigateBack(): Boolean {
+        val stack = backStack ?: return false
+        if (stack.size <= 1) return false
+        stack.removeAt(stack.lastIndex)
+        return true
     }
 
-    fun currentDestination(backStack: List<NavKey>): WatchDestination =
-        backStack.lastOrNull() as? WatchDestination ?: WatchDestination.PlayerAndMenu
     fun parentDestination(
         destination: WatchDestination,
         mainTabsParent: WatchDestination,
@@ -48,5 +61,4 @@ internal object WatchNavigationController {
         WatchDestination.HomeMenu -> WatchDestination.PlayerAndMenu
         WatchDestination.PlayerAndMenu -> WatchDestination.HomeMenu
     }
-
 }
