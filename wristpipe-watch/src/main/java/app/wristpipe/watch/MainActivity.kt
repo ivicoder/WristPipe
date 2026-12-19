@@ -302,11 +302,13 @@ class MainActivity : ComponentActivity() {
             val localBinder = binder as? WatchPlaybackService.LocalBinder ?: return
             playbackService = localBinder.service()
             playbackServiceBound = true
+            playbackService?.setAudioFocusChangeListener(::handleAudioFocusChange)
             WristPipeDiagnosticLog.append(this@MainActivity, "PLAYBACK_SERVICE_BOUND",
                 "playerPresent=${playbackService?.playbackSession?.current != null}")
         }
 
         override fun onServiceDisconnected(name: android.content.ComponentName) {
+            playbackService?.setAudioFocusChangeListener(null)
             playbackService = null
             playbackServiceBound = false
             WristPipeDiagnosticLog.append(this@MainActivity, "PLAYBACK_SERVICE_DISCONNECTED")
@@ -319,6 +321,10 @@ class MainActivity : ComponentActivity() {
         }
     private val mediaPlayer: MediaPlayer?
         get() = mediaPlayerSession.current
+    private val audioFocusController: WatchAudioFocusController
+        get() = checkNotNull(playbackService?.audioFocusController) {
+            "Audio focus non disponibile prima del collegamento al servizio."
+        }
     private val audioManager by lazy { getSystemService(AUDIO_SERVICE) as AudioManager }
     private val listRotaryFocusRequester = FocusRequester()
 
@@ -621,12 +627,6 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
-
-    private val audioFocusController: WatchAudioFocusController by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
-        WatchAudioFocusController(this, ::handleAudioFocusChange)
-    }
-
-
 
     private val messageListener = MessageClient.OnMessageReceivedListener { event ->
         when (event.path) {
@@ -1508,6 +1508,12 @@ class MainActivity : ComponentActivity() {
         connectionHandler.removeCallbacks(connectionMonitor)
         clearRemoteRequestTimeout()
         releasePlayer()
+        playbackService?.setAudioFocusChangeListener(null)
+        if (playbackServiceBound) {
+            try { unbindService(playbackServiceConnection) } catch (_: IllegalArgumentException) { }
+            playbackServiceBound = false
+        }
+        playbackService = null
         executor.shutdown()
         backgroundExecutor.shutdownNow()
         super.onDestroy()
@@ -3145,12 +3151,12 @@ class MainActivity : ComponentActivity() {
     private fun releasePlayer() {
         WristPipeDiagnosticLog.append(this, "PLAYER_RELEASE",
             "page=${currentDestination.page} playing=$isPlaying prepared=$playerPrepared pos=$playbackPositionMs bytes=$remoteReceivedBytes")
-        mediaPlayerSession.release()
+        playbackService?.playbackSession?.release()
         try { progressiveAudioSource?.close() } catch (_: Exception) { }
         progressiveAudioSource = null
         resetBufferingState()
-        if (audioFocusController.isRequested) {
-            audioFocusController.abandon()
+        playbackService?.audioFocusController?.let { focus ->
+            if (focus.isRequested) focus.abandon()
         }
         stopPlaybackService()
         playbackFocusCoordinator.clearResumeRequest()

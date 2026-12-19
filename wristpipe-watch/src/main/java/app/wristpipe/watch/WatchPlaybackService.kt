@@ -9,6 +9,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.os.Binder
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
@@ -22,22 +23,28 @@ import androidx.wear.ongoing.Status
  * stream orchestration are migrated into this service in the following steps.
  */
 class WatchPlaybackService : Service() {
-    inner class LocalBinder : IBinder() {
+    inner class LocalBinder : Binder() {
         fun service(): WatchPlaybackService = this@WatchPlaybackService
     }
 
     private val binder = LocalBinder()
     internal lateinit var playbackSession: WatchPlaybackSession
         private set
+    internal lateinit var audioFocusController: WatchAudioFocusController
+        private set
+    private var audioFocusChangeListener: ((Int) -> Unit)? = null
+
+    fun setAudioFocusChangeListener(listener: ((Int) -> Unit)?) {
+        audioFocusChangeListener = listener
+    }
 
     override fun onCreate() {
         super.onCreate()
-        val audioAttributes = android.media.AudioAttributes.Builder()
-            .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
-            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC)
-            .build()
+        audioFocusController = WatchAudioFocusController(applicationContext) { change ->
+            audioFocusChangeListener?.invoke(change)
+        }
         playbackSession = WatchPlaybackSession(
-            WatchMediaPlayerFactory(applicationContext, audioAttributes)
+            WatchMediaPlayerFactory(applicationContext, audioFocusController.audioAttributes)
         )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
@@ -68,6 +75,7 @@ class WatchPlaybackService : Service() {
     }
 
     override fun onDestroy() {
+        audioFocusController.abandon()
         playbackSession.release()
         WristPipeDiagnosticLog.append(this, "PLAYBACK_SERVICE_STOPPED")
         super.onDestroy()
