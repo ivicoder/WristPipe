@@ -131,8 +131,10 @@ class MainActivity : ComponentActivity() {
     private val touchDiagnosticAttachListeners = mutableListOf<Pair<android.view.View, android.view.View.OnAttachStateChangeListener>>()
     private val touchDiagnosticLayoutListeners = mutableListOf<Pair<android.view.View, android.view.View.OnLayoutChangeListener>>()
     private var touchDiagnosticViewsInstalled = false
-    // La destinazione tipizzata è lo stato di navigazione; il back stack resta la fonte di verità.
-    private var currentDestination by mutableStateOf<WatchDestination>(WatchDestination.PlayerAndMenu)
+    // Riferimento al back stack Navigation 3: la destinazione corrente non viene duplicata nell'Activity.
+    private var navigationBackStack: MutableList<NavKey>? = null
+    private val currentDestination: WatchDestination
+        get() = WatchNavigationController.currentDestination(navigationBackStack.orEmpty())
     private var navigationDispatcher: ((WatchDestination) -> Unit)? = null
     private var backNavigationDispatcher: (() -> Unit)? = null
     private var menuVisible by mutableStateOf(false)
@@ -933,6 +935,7 @@ class MainActivity : ComponentActivity() {
                     val swipeDismissableStrategy = rememberSwipeDismissableSceneStrategy<NavKey>()
 
                     DisposableEffect(watchBackStack) {
+                        navigationBackStack = watchBackStack
                         navigationDispatcher = { destination ->
                             WatchNavigationController.navigateToDestination(watchBackStack, destination)
                         }
@@ -942,18 +945,16 @@ class MainActivity : ComponentActivity() {
                         onDispose {
                             navigationDispatcher = null
                             backNavigationDispatcher = null
+                            if (navigationBackStack === watchBackStack) navigationBackStack = null
                         }
                     }
 
                     LaunchedEffect(watchBackStack.lastOrNull()) {
                         val destination = WatchNavigationController.currentDestination(watchBackStack)
-                        if (currentDestination != destination) {
-                            currentDestination = destination
-                            WristPipeDiagnosticLog.append(
-                                this@MainActivity, "NAVIGATION_DESTINATION_CHANGED",
-                                "destination=$destination stackSize=${watchBackStack.size}"
-                            )
-                        }
+                        WristPipeDiagnosticLog.append(
+                            this@MainActivity, "NAVIGATION_DESTINATION_CHANGED",
+                            "destination=$destination stackSize=${watchBackStack.size}"
+                        )
                     }
 
                     @Composable
