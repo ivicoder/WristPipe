@@ -2284,6 +2284,9 @@ class MainActivity : ComponentActivity() {
 
     private fun startRemoteStreamPlayback(source: ProgressiveAudioDataSource) {
         try {
+            // Start the service before prepareAsync: a configuration change while
+            // buffering must not leave the player owned only by a bound Activity.
+            ensurePlaybackServiceRunning()
             val player = mediaPlayerSession.create()
             resetBufferingState()
             mediaPlayerSession.installBufferingListener(player, onBufferingChanged = { buffering ->
@@ -2350,6 +2353,8 @@ class MainActivity : ComponentActivity() {
 
     private fun startRemoteTempPlayback(file: File) {
         try {
+            // Keep the service started throughout asynchronous preparation.
+            ensurePlaybackServiceRunning()
             val player = mediaPlayerSession.create()
             resetBufferingState()
             mediaPlayerSession.installBufferingListener(player, onBufferingChanged = { buffering ->
@@ -3032,6 +3037,9 @@ class MainActivity : ComponentActivity() {
         playerPrepared = false
         isPlaying = false
         try {
+            // Promote the bound service to a started foreground service before
+            // asynchronous preparation, not only after onPrepared fires.
+            ensurePlaybackServiceRunning()
             val created = mediaPlayerSession.create()
             resetBufferingState()
             mediaPlayerSession.installBufferingListener(created, onBufferingChanged = { buffering ->
