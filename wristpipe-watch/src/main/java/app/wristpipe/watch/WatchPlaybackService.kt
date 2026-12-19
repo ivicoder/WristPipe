@@ -19,6 +19,8 @@ import android.os.Looper
 import android.os.SystemClock
 import com.google.android.gms.tasks.Tasks
 import com.google.android.gms.wearable.ChannelClient
+import com.google.android.gms.wearable.MessageClient
+import com.google.android.gms.wearable.MessageEvent
 import com.google.android.gms.wearable.Wearable
 import org.json.JSONObject
 import java.io.BufferedInputStream
@@ -99,6 +101,29 @@ class WatchPlaybackService : Service() {
     private var remoteRetryCount = 0
     @Volatile private var remoteReceivedBytes = 0L
     private val temporaryCacheRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { WatchTemporaryCacheRepository(applicationContext) }
+    private var remoteChannelCallbackRegistered = false
+    private var remoteMessageListenerRegistered = false
+
+    private val remoteChannelCallback = object : ChannelClient.ChannelCallback() {
+        override fun onChannelOpened(channel: ChannelClient.Channel) {
+            if (!channel.path.startsWith(REMOTE_CHANNEL_PREFIX)) return
+            val requestId = channel.path.removePrefix(REMOTE_CHANNEL_PREFIX)
+            WristPipeDiagnosticLog.append(this@WatchPlaybackService, "SERVICE_REMOTE_CHANNEL_OPENED", "request=$requestId")
+            runCatching { receiveRemoteAudioChannel(channel, requestId) }
+                .onFailure { error ->
+                    WristPipeDiagnosticLog.append(this@WatchPlaybackService, "SERVICE_REMOTE_CHANNEL_REJECTED",
+                        "request=$requestId error=${error.javaClass.simpleName}")
+                    runCatching { Wearable.getChannelClient(applicationContext).close(channel) }
+                }
+        }
+    }
+
+    private val remoteMessageListener = MessageClient.OnMessageReceivedListener { event ->
+        when (event.path) {
+            REMOTE_PLAY_READY_PATH -> receiveRemotePlayReady(event.data)
+            REMOTE_PLAY_FAILED_PATH -> receiveRemotePlayFailure(event.data)
+        }
+    }
 
     private data class RemoteAudioRequest(
         val id: String,
@@ -722,6 +747,16 @@ class WatchPlaybackService : Service() {
     override fun onCreate() {
         super.onCreate()
         audioFocusController = WatchAudioFocusController(applicationContext, ::handleAudioFocusChange)
+        Wearable.getChannelClient(applicationContext).registerChannelCallback(remoteChannelCallback)
+            .addOnSuccessListener { remoteChannelCallbackRegistered = true }
+            .addOnFailureListener { error ->
+                WristPipeDiagnosticLog.append(this, "SERVICE_REMOTE_CHANNEL_LISTENER_FAILED", error.javaClass.simpleName)
+            }
+        Wearable.getMessageClient(applicationContext).addListener(remoteMessageListener)
+            .addOnSuccessListener { remoteMessageListenerRegistered = true }
+            .addOnFailureListener { error ->
+                WristPipeDiagnosticLog.append(this, "SERVICE_REMOTE_MESSAGE_LISTENER_FAILED", error.javaClass.simpleName)
+            }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
@@ -752,6 +787,14 @@ class WatchPlaybackService : Service() {
 
     override fun onDestroy() {
         cancelRemoteAudioRequest()
+        if (remoteChannelCallbackRegistered) {
+            Wearable.getChannelClient(applicationContext).unregisterChannelCallback(remoteChannelCallback)
+            remoteChannelCallbackRegistered = false
+        }
+        if (remoteMessageListenerRegistered) {
+            Wearable.getMessageClient(applicationContext).removeListener(remoteMessageListener)
+            remoteMessageListenerRegistered = false
+        }
         remoteRequestHandler.removeCallbacksAndMessages(null)
         remoteAudioReceiveListener = null
         playbackQueue = emptyList()
@@ -810,6 +853,9 @@ class WatchPlaybackService : Service() {
         private const val REMOTE_RETRY_DELAY_MS = 1_500L
         private const val MAX_REMOTE_RETRIES = 6
         private const val REMOTE_PLAY_REQUEST_PATH = "/wristpipe/remote/play/request"
+        private const val REMOTE_PLAY_READY_PATH = "/wristpipe/remote/play/ready"
+        private const val REMOTE_PLAY_FAILED_PATH = "/wristpipe/remote/play/failed"
+        private const val REMOTE_CHANNEL_PREFIX = "/wristpipe/remote/play/data/"
         private const val CHANNEL_ID = "wristpipe_watch_playback"
         private const val NOTIFICATION_ID = 7321
         private const val REQUEST_OPEN_READER = 7322

@@ -114,9 +114,6 @@ private const val OFFER_PATH = "/wristpipe/transfer/offer"
 private const val CHANNEL_PREFIX = "/wristpipe/transfer/data/"
 private const val REMOTE_LIBRARY_REQUEST = "/wristpipe/remote/library/request"
 private const val REMOTE_LIBRARY_RESPONSE = "/wristpipe/remote/library/response"
-private const val REMOTE_PLAY_READY = "/wristpipe/remote/play/ready"
-private const val REMOTE_PLAY_FAILED = "/wristpipe/remote/play/failed"
-private const val REMOTE_CHANNEL_PREFIX = "/wristpipe/remote/play/data/"
 private const val PLAYLIST_SYNC_PATH = "/wristpipe/playlist/sync"
 private const val BUFFER_SIZE = 512 * 1024
 private const val PROGRESS_UPDATE_BYTES = 1024L * 1024L
@@ -707,8 +704,6 @@ class MainActivity : ComponentActivity() {
             }
             PLAYLIST_SYNC_PATH -> Handler(Looper.getMainLooper()).postDelayed({ refreshSavedPlaylists() }, 250L)
             REMOTE_LIBRARY_RESPONSE -> receiveRemoteLibrary(event.data)
-            REMOTE_PLAY_READY -> playbackService?.receiveRemotePlayReady(event.data)
-            REMOTE_PLAY_FAILED -> playbackService?.receiveRemotePlayFailure(event.data)
             OFFER_PATH -> receiveOffer(event)
         }
     }
@@ -717,23 +712,6 @@ class MainActivity : ComponentActivity() {
         override fun onChannelOpened(channel: ChannelClient.Channel) {
             WristPipeDiagnosticLog.append(this@MainActivity, "CHANNEL_OPENED",
                 "path=${channel.path} page=${currentDestination.page} playing=$isPlaying")
-            if (channel.path.startsWith(REMOTE_CHANNEL_PREFIX)) {
-                val requestId = channel.path.removePrefix(REMOTE_CHANNEL_PREFIX)
-                remoteReconnectInProgress = false
-                val service = playbackService
-                if (service == null) {
-                    WristPipeDiagnosticLog.append(this@MainActivity, "PLAYBACK_IO_UNAVAILABLE", "remoteChannel=$requestId")
-                    Wearable.getChannelClient(this@MainActivity).close(channel)
-                } else {
-                    try {
-                        service.receiveRemoteAudioChannel(channel, requestId)
-                    } catch (error: java.util.concurrent.RejectedExecutionException) {
-                        WristPipeDiagnosticLog.append(this@MainActivity, "PLAYBACK_IO_REJECTED", "remoteChannel=$requestId")
-                        Wearable.getChannelClient(this@MainActivity).close(channel)
-                    }
-                }
-                return
-            }
             if (!channel.path.startsWith(CHANNEL_PREFIX)) return
             val transferId = channel.path.removePrefix(CHANNEL_PREFIX)
             val incoming = offer
