@@ -105,8 +105,6 @@ private const val PING_PATH = "/wristpipe/connection/ping"
 private const val PONG_PATH = "/wristpipe/connection/pong"
 private const val BATTERY_REQUEST_PATH = "/wristpipe/status/battery/request"
 private const val BATTERY_RESPONSE_PATH = "/wristpipe/status/battery/response"
-private const val PHONE_BATTERY_RESPONSE_TIMEOUT_MS = 6_000L
-private const val PHONE_BATTERY_REFRESH_MIN_INTERVAL_MS = 5_000L
 private const val PLAYLIST_SYNC_PATH = "/wristpipe/playlist/sync"
 private const val BUFFER_SIZE = 512 * 1024
 private const val PROGRESS_UPDATE_BYTES = 1024L * 1024L
@@ -171,20 +169,15 @@ class MainActivity : ComponentActivity() {
     private var isBuffering by mutableStateOf(false)
     private var playerInfoBuffering = false
     private var sourceWaitingForData = false
-    private var phoneConnected by mutableStateOf(false)
-    private var watchBatteryPercent by mutableStateOf(-1)
-    private var phoneBatteryPercent by mutableStateOf(-1)
-    private var batteryRequestInFlight = false
-    private var batteryRequestAttempts = 0
-    private var batteryRequestGeneration = 0L
-    private var batteryRequestTimeout: Runnable? = null
-    private var lastBatteryRefreshAtMs = 0L
+    private val deviceStatusController by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { WatchDeviceStatusController(applicationContext) }
     private var activityResumed by mutableStateOf(false)
     private val connectionHandler = Handler(Looper.getMainLooper())
     private val connectionMonitor = object : Runnable {
         override fun run() {
             if (!activityResumed) return
-            refreshPhoneConnection()
+            deviceStatusController.refreshPhoneConnection {
+                if (activityResumed && listenerRegistered) requestRemoteLibrary(showStatus = false, force = false)
+            }
             connectionHandler.postDelayed(this, 3000L)
         }
     }
@@ -406,134 +399,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun readCurrentBatteryPercent(): Int {
-        val battery = registerReceiver(
-            null,
-            android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED)
-        ) ?: return -1
-        val level = battery.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1)
-        val scale = battery.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, -1)
-        return if (level >= 0 && scale > 0) (level * 100 / scale).coerceIn(0, 100) else -1
-    }
-
-    private fun clearBatteryRequestTimeout() {
-        batteryRequestTimeout?.let { Handler(Looper.getMainLooper()).removeCallbacks(it) }
-        batteryRequestTimeout = null
-    }
-
-    private fun requestPhoneBatteryStatus() {
-        if (!listenerRegistered || batteryRequestInFlight || batteryRequestAttempts >= 2) {
-            WristPipeDiagnosticLog.append(this, "BATTERY_REQUEST_SKIPPED",
-                "listener=$listenerRegistered inFlight=$batteryRequestInFlight attempts=$batteryRequestAttempts")
-            return
-        }
-        clearBatteryRequestTimeout()
-        batteryRequestInFlight = true
-        batteryRequestAttempts++
-        val requestGeneration = ++batteryRequestGeneration
-        WristPipeDiagnosticLog.append(this, "BATTERY_REQUEST_BEGIN",
-            "attempt=$batteryRequestAttempts generation=$requestGeneration")
-
-        // Arm the timeout before any asynchronous node lookup/send operation.
-        // This prevents a fast response from arriving before the timeout exists.
-        val timeout = Runnable {
-            if (batteryRequestGeneration != requestGeneration || !batteryRequestInFlight) {
-                WristPipeDiagnosticLog.append(this, "BATTERY_TIMEOUT_IGNORED",
-                    "generation=$requestGeneration current=$batteryRequestGeneration inFlight=$batteryRequestInFlight")
-                return@Runnable
-            }
-            batteryRequestTimeout = null
-            batteryRequestInFlight = false
-            batteryRequestGeneration++
-            WristPipeDiagnosticLog.append(this, "BATTERY_RESPONSE_TIMEOUT",
-                "attempts=$batteryRequestAttempts generation=$requestGeneration page=${currentDestination} resumed=$activityResumed")
-            if (currentDestination == WatchDestination.PlayerAndMenu && menuVisible && activityResumed && batteryRequestAttempts < 2) {
-                requestPhoneBatteryStatus()
-            }
-        }
-        batteryRequestTimeout = timeout
-        Handler(Looper.getMainLooper()).postDelayed(timeout, PHONE_BATTERY_RESPONSE_TIMEOUT_MS)
-
-        Wearable.getNodeClient(this).connectedNodes
-            .addOnSuccessListener { nodes ->
-                if (batteryRequestGeneration != requestGeneration || !batteryRequestInFlight) {
-                    WristPipeDiagnosticLog.append(this, "BATTERY_NODE_RESULT_IGNORED",
-                        "generation=$requestGeneration current=$batteryRequestGeneration")
-                    return@addOnSuccessListener
-                }
-                WristPipeDiagnosticLog.append(this, "BATTERY_NODES_RESULT", "count=${nodes.size}")
-                if (nodes.isEmpty()) {
-                    clearBatteryRequestTimeout()
-                    batteryRequestInFlight = false
-                    batteryRequestGeneration++
-                    WristPipeDiagnosticLog.append(this, "BATTERY_NO_NODES")
-                    return@addOnSuccessListener
-                }
-                nodes.forEach { node ->
-                    Wearable.getMessageClient(this).sendMessage(
-                        node.id, BATTERY_REQUEST_PATH, byteArrayOf(1)
-                    ).addOnSuccessListener {
-                        WristPipeDiagnosticLog.append(this, "BATTERY_REQUEST_SENT", "node=${node.id}")
-                    }.addOnFailureListener { error ->
-                        WristPipeDiagnosticLog.append(this, "BATTERY_REQUEST_SEND_FAILED",
-                            "node=${node.id} error=${error.javaClass.simpleName}")
-                        if (batteryRequestGeneration == requestGeneration && batteryRequestInFlight) {
-                            clearBatteryRequestTimeout()
-                            batteryRequestInFlight = false
-                            batteryRequestGeneration++
-                            if (batteryRequestAttempts < 2 && currentDestination == WatchDestination.PlayerAndMenu && menuVisible) {
-                                requestPhoneBatteryStatus()
-                            }
-                        }
-                    }
-                }
-            }
-            .addOnFailureListener { error ->
-                if (batteryRequestGeneration == requestGeneration && batteryRequestInFlight) {
-                    clearBatteryRequestTimeout()
-                    batteryRequestInFlight = false
-                    batteryRequestGeneration++
-                    WristPipeDiagnosticLog.append(this, "BATTERY_NODES_FAILED", error.javaClass.simpleName)
-                } else {
-                    WristPipeDiagnosticLog.append(this, "BATTERY_NODES_FAILURE_IGNORED",
-                        "generation=$requestGeneration current=$batteryRequestGeneration")
-                }
-            }
-    }
-
-    private fun refreshMenuBatteryStatus() {
-        val now = SystemClock.elapsedRealtime()
-        if (batteryRequestInFlight) {
-            WristPipeDiagnosticLog.append(this, "BATTERY_REFRESH_SKIPPED", "reason=in_flight")
-            watchBatteryPercent = readCurrentBatteryPercent()
-            return
-        }
-        if (lastBatteryRefreshAtMs != 0L &&
-            now - lastBatteryRefreshAtMs < PHONE_BATTERY_REFRESH_MIN_INTERVAL_MS) {
-            WristPipeDiagnosticLog.append(this, "BATTERY_REFRESH_SKIPPED",
-                "reason=throttled elapsedMs=${now - lastBatteryRefreshAtMs}")
-            watchBatteryPercent = readCurrentBatteryPercent()
-            return
-        }
-        lastBatteryRefreshAtMs = now
-        watchBatteryPercent = readCurrentBatteryPercent()
-        batteryRequestAttempts = 0
-        requestPhoneBatteryStatus()
-    }
-
-    private fun refreshPhoneConnection() {
-        Wearable.getNodeClient(this).connectedNodes
-            .addOnSuccessListener { nodes ->
-                val connected = nodes.isNotEmpty()
-                val justConnected = connected && !phoneConnected
-                phoneConnected = connected
-                if (justConnected && activityResumed && listenerRegistered) {
-                    requestRemoteLibrary(showStatus = false, force = false)
-                }
-            }
-            .addOnFailureListener { phoneConnected = false }
-    }
-
     private fun refreshBufferingState() {
         isBuffering = playerInfoBuffering || sourceWaitingForData
     }
@@ -575,6 +440,15 @@ class MainActivity : ComponentActivity() {
                 "control=$control page=${currentDestination} elapsedMs=${SystemClock.elapsedRealtime() - startedAt}"
             )
         }
+    }
+
+    private fun refreshMenuBatteryStatus() {
+        deviceStatusController.refreshMenuBatteryStatus(
+            listenerRegistered = listenerRegistered,
+            onPlayerPage = currentDestination == WatchDestination.PlayerAndMenu,
+            menuVisible = menuVisible,
+            activityResumed = activityResumed
+        )
     }
 
     private fun navigateTo(destination: WatchDestination) {
@@ -624,23 +498,7 @@ class MainActivity : ComponentActivity() {
                     .addOnFailureListener { error -> status = "Errore ping: ${error.localizedMessage}" }
             }
             PONG_PATH -> status = "Connessione bidirezionale verificata con il telefono."
-            BATTERY_RESPONSE_PATH -> {
-                try {
-                    val response = JSONObject(String(event.data, Charsets.UTF_8))
-                    phoneBatteryPercent = response.optInt("level", -1).takeIf { it in 0..100 } ?: -1
-                    WristPipeDiagnosticLog.append(this, "BATTERY_RESPONSE_RECEIVED", "level=$phoneBatteryPercent bytes=${event.data.size}")
-                    batteryRequestInFlight = false
-                    batteryRequestAttempts = 0
-                    batteryRequestGeneration++
-                    clearBatteryRequestTimeout()
-                } catch (error: Exception) {
-                    WristPipeDiagnosticLog.append(this, "BATTERY_RESPONSE_PARSE_FAILED", error.javaClass.simpleName)
-                    phoneBatteryPercent = -1
-                    batteryRequestInFlight = false
-                    batteryRequestGeneration++
-                    clearBatteryRequestTimeout()
-                }
-            }
+            BATTERY_RESPONSE_PATH -> deviceStatusController.receiveBatteryResponse(event.data)
             PLAYLIST_SYNC_PATH -> Handler(Looper.getMainLooper()).postDelayed({ playlistController.refresh() }, 250L)
             WatchPhoneLibraryController.RESPONSE_PATH -> receiveRemoteLibrary(event.data)
         }
@@ -926,9 +784,9 @@ class MainActivity : ComponentActivity() {
                                                     watchTrackCount = watchLibraryState.tracks.size,
                                                     phoneTrackCount = remoteTracks.size,
                                                     playlistCount = playlistState.playlists.size,
-                                                    phoneConnected = phoneConnected,
-                                                    watchBatteryPercent = watchBatteryPercent,
-                                                    phoneBatteryPercent = phoneBatteryPercent,
+                                                    phoneConnected = deviceStatusController.state.phoneConnected,
+                                                    watchBatteryPercent = deviceStatusController.state.watchBatteryPercent,
+                                                    phoneBatteryPercent = deviceStatusController.state.phoneBatteryPercent,
                                                     onOpenWatchLibrary = menuOnOpenWatchLibrary,
                                                     onOpenPhoneLibrary = menuOnOpenPhoneLibrary,
                                                     onOpenPlaylists = menuOnOpenPlaylists,
@@ -1245,7 +1103,7 @@ class MainActivity : ComponentActivity() {
         activityResumed = true
         if (isPlaying && currentDestination != WatchDestination.PlayerAndMenu) navigateTo(WatchDestination.PlayerAndMenu)
         WristPipeDiagnosticLog.append(this, "LIFECYCLE_RESUME", "page=${currentDestination} playing=$isPlaying pos=$playbackPositionMs")
-        refreshPhoneConnection()
+        deviceStatusController.refreshPhoneConnection { requestRemoteLibrary(showStatus = false, force = false) }
         if (currentDestination == WatchDestination.PlayerAndMenu && menuVisible) refreshMenuBatteryStatus()
         connectionHandler.removeCallbacks(connectionMonitor)
         connectionHandler.postDelayed(connectionMonitor, 3000L)
@@ -1296,6 +1154,7 @@ class MainActivity : ComponentActivity() {
         }
         activityResumed = false
         connectionHandler.removeCallbacks(connectionMonitor)
+        deviceStatusController.close()
         // The service owns playback. A configuration change detaches this
         // UI client without stopping audio; an explicit app exit still releases it.
         pendingPlaybackQueueAction = null
