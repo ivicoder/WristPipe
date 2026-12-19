@@ -1786,7 +1786,7 @@ class MainActivity : ComponentActivity() {
     private fun playRemoteTrack(track: RemoteMusicTrack, mode: LibraryPlaybackMode = LibraryPlaybackMode.NORMAL) {
         val queue = remoteTracks.map { PlaylistItem("phone", it.id, it.name, it.size) }
         val startIndex = queue.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
-        watchLibraryState.selectedTrack = null
+        watchLibraryState.clearSelection()
         playingName = null
         status = "Preparazione del brano Phone: ${track.name}…"
         playerPrepared = false
