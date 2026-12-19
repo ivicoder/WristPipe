@@ -108,8 +108,6 @@ private const val BATTERY_REQUEST_PATH = "/wristpipe/status/battery/request"
 private const val BATTERY_RESPONSE_PATH = "/wristpipe/status/battery/response"
 private const val PHONE_BATTERY_RESPONSE_TIMEOUT_MS = 6_000L
 private const val PHONE_BATTERY_REFRESH_MIN_INTERVAL_MS = 5_000L
-private const val REMOTE_LIBRARY_REQUEST = "/wristpipe/remote/library/request"
-private const val REMOTE_LIBRARY_RESPONSE = "/wristpipe/remote/library/response"
 private const val PLAYLIST_SYNC_PATH = "/wristpipe/playlist/sync"
 private const val BUFFER_SIZE = 512 * 1024
 private const val PROGRESS_UPDATE_BYTES = 1024L * 1024L
@@ -135,7 +133,8 @@ class MainActivity : ComponentActivity() {
         get() = navigationController.currentDestination()
     private var menuVisible by mutableStateOf(false)
     private var offer by mutableStateOf<IncomingOffer?>(null)
-    private var remoteTracks by mutableStateOf<List<RemoteMusicTrack>>(emptyList())
+    private val phoneLibraryController by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { WatchPhoneLibraryController(applicationContext) }
+    private val remoteTracks: List<RemoteMusicTrack> get() = phoneLibraryController.state.tracks
     private val playlistController by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { WatchPlaylistController(applicationContext) }
     private val playlistState: WatchPlaylistState get() = playlistController.state
     private val playlistSelection: Set<String>
@@ -186,7 +185,6 @@ class MainActivity : ComponentActivity() {
     private var batteryRequestTimeout: Runnable? = null
     private var lastBatteryRefreshAtMs = 0L
     private var activityResumed by mutableStateOf(false)
-    private var lastRemoteLibraryRequestAt = 0L
     private val connectionHandler = Handler(Looper.getMainLooper())
     private val connectionMonitor = object : Runnable {
         override fun run() {
@@ -414,35 +412,13 @@ class MainActivity : ComponentActivity() {
 
             // La snapshot Phone viene letta in background. Una risposta live già
             // arrivata dal telefono ha sempre la precedenza sulla cache locale.
-            val loadedRemoteTracks = try {
-                val raw = getSharedPreferences("wristpipe_remote_library", MODE_PRIVATE)
-                    .getString("tracks", null)
-                if (raw.isNullOrBlank()) {
-                    emptyList()
-                } else {
-                    val array = JSONObject(raw).optJSONArray("tracks") ?: JSONArray()
-                    val found = LinkedHashMap<String, RemoteMusicTrack>()
-                    for (i in 0 until array.length()) {
-                        val item = array.optJSONObject(i) ?: continue
-                        val id = item.optString("id").trim()
-                        val name = item.optString("name").trim()
-                        if (id.isNotBlank() && name.isNotBlank() && !found.containsKey(id)) {
-                            found[id] = RemoteMusicTrack(id, name, item.optLong("size"))
-                        }
-                    }
-                    found.values.toList()
-                }
-            } catch (_: Exception) {
-                emptyList()
-            }
+            val loadedRemoteTracks = phoneLibraryController.loadSnapshot()
 
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 watchLibraryState.replaceTracks(loadedTracks)
                 playlistState.replacePlaylists(loadedPlaylists)
-                if (remoteTracks.isEmpty() && loadedRemoteTracks.isNotEmpty()) {
-                    remoteTracks = loadedRemoteTracks
-                }
+                phoneLibraryController.restoreSnapshotIfEmpty(loadedRemoteTracks)
                 temporaryCacheFilesState = remainingCacheFiles
                 temporaryCacheCompletionTimes = loadedCacheCompletionTimes
                 temporaryCacheDisplayNames = loadedCacheDisplayNames
@@ -687,7 +663,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
             PLAYLIST_SYNC_PATH -> Handler(Looper.getMainLooper()).postDelayed({ playlistController.refresh() }, 250L)
-            REMOTE_LIBRARY_RESPONSE -> receiveRemoteLibrary(event.data)
+            WatchPhoneLibraryController.RESPONSE_PATH -> receiveRemoteLibrary(event.data)
         }
     }
 
@@ -1556,47 +1532,15 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun requestRemoteLibrary(showStatus: Boolean = true, force: Boolean = true) {
-        val now = System.currentTimeMillis()
-        if (!force && now - lastRemoteLibraryRequestAt < 8000L) return
-        if (showStatus) status = "Richiedo libreria musicale del telefono…"
-        Wearable.getNodeClient(this).connectedNodes.addOnSuccessListener { nodes ->
-            if (nodes.isEmpty()) {
-                if (showStatus) status = "Telefono non collegato. Verifica Wear OS e Bluetooth."
-                return@addOnSuccessListener
-            }
-            lastRemoteLibraryRequestAt = System.currentTimeMillis()
-            Wearable.getMessageClient(this).sendMessage(nodes.first().id, REMOTE_LIBRARY_REQUEST, byteArrayOf(1))
-                .addOnSuccessListener {
-                    if (showStatus) status = "Richiesta libreria inviata al telefono."
-                }
-                .addOnFailureListener { error ->
-                    if (showStatus) status = "Richiesta libreria fallita: " + error.localizedMessage
-                }
-        }.addOnFailureListener { error ->
-            if (showStatus) status = "Telefono non raggiungibile: " + error.localizedMessage
+        phoneLibraryController.request(force = force) { message ->
+            if (showStatus) status = message
         }
     }
 
     private fun receiveRemoteLibrary(data: ByteArray) {
-        try {
-            val root = JSONObject(String(data, Charsets.UTF_8))
-            val array = root.optJSONArray("tracks") ?: org.json.JSONArray()
-            val found = LinkedHashMap<String, RemoteMusicTrack>()
-            for (i in 0 until array.length()) {
-                val item = array.optJSONObject(i) ?: continue
-                val id = item.optString("id").trim()
-                val name = item.optString("name").trim()
-                if (id.isBlank() || name.isBlank()) continue
-                if (!found.containsKey(id)) found[id] = RemoteMusicTrack(id, name, item.optLong("size"))
-            }
-            runOnUiThread {
-                remoteTracks = found.values.toList()
-                getSharedPreferences("wristpipe_remote_library", MODE_PRIVATE).edit()
-                    .putString("tracks", JSONObject().put("tracks", JSONArray().apply {
-                        found.values.forEach { track ->
-                            put(JSONObject().put("id", track.id).put("name", track.name).put("size", track.size))
-                        }
-                    }).toString()).apply()
+        runOnUiThread {
+            try {
+                phoneLibraryController.receive(data)
                 if (playAllPhoneAfterLibrary) {
                     playAllPhoneAfterLibrary = false
                     val queue = remoteTracks.map { PlaylistItem("phone", it.id, it.name, it.size) }
@@ -1613,9 +1557,9 @@ class MainActivity : ComponentActivity() {
                     returnToPlaylistAfterLibrary = false
                     navigateTo(WatchDestination.WatchLibrary)
                 }
+            } catch (error: Exception) {
+                status = "Risposta libreria telefono non valida: " + error.localizedMessage
             }
-        } catch (error: Exception) {
-            runOnUiThread { status = "Risposta libreria telefono non valida: " + error.localizedMessage }
         }
     }
 
