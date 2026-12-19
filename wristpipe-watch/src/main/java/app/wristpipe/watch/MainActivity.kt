@@ -135,7 +135,6 @@ class MainActivity : ComponentActivity() {
         get() = navigationController.currentDestination()
     private var menuVisible by mutableStateOf(false)
     private var offer by mutableStateOf<IncomingOffer?>(null)
-    private var tracks by mutableStateOf<List<MusicTrack>>(emptyList())
     private var remoteTracks by mutableStateOf<List<RemoteMusicTrack>>(emptyList())
     // Single source of truth for playlist selection. The selected keys are derived from
     // the canonical entries, so the two representations cannot become inconsistent.
@@ -181,8 +180,7 @@ class MainActivity : ComponentActivity() {
     private var selectedCacheFile by mutableStateOf<File?>(null)
     private var pendingCacheAction by mutableStateOf("")
     private var cacheCountdownTick by mutableStateOf(System.currentTimeMillis())
-    private var selectedTrack by mutableStateOf<MusicTrack?>(null)
-    private var pendingDelete by mutableStateOf<MusicTrack?>(null)
+    private val watchLibraryState = WatchLibraryState()
     private var playingName by mutableStateOf<String?>(null)
     private var playerPrepared by mutableStateOf(false)
     private var isPlaying by mutableStateOf(false)
@@ -279,7 +277,7 @@ class MainActivity : ComponentActivity() {
             remoteProgressBytes = remoteReceivedBytes
             remoteTransferFinalized = cachedFile != null
             remoteReconnectInProgress = false
-            selectedTrack = null
+            watchLibraryState.selectedTrack = null
             playingName = null
         }
     }
@@ -450,7 +448,7 @@ class MainActivity : ComponentActivity() {
 
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
-                tracks = loadedTracks
+                watchLibraryState.replaceTracks(loadedTracks)
                 savedPlaylists = loadedPlaylists
                 if (remoteTracks.isEmpty() && loadedRemoteTracks.isNotEmpty()) {
                     remoteTracks = loadedRemoteTracks
@@ -459,10 +457,6 @@ class MainActivity : ComponentActivity() {
                 temporaryCacheCompletionTimes = loadedCacheCompletionTimes
                 temporaryCacheDisplayNames = loadedCacheDisplayNames
                 temporaryCacheSize = loadedCacheSize
-                selectedTrack?.let { selected ->
-                    selectedTrack = tracks.firstOrNull { it.name == selected.name }
-                    if (selectedTrack == null) pendingDelete = null
-                }
             }
         }
     }
@@ -843,7 +837,7 @@ class MainActivity : ComponentActivity() {
                 val menuOnPlayAllWatch = remember(this@MainActivity) {
                     {
                         refreshLibraryAsync {
-                            val queue = tracks.map { PlaylistItem("watch", it.name, it.name, it.size) }
+                            val queue = watchLibraryState.tracks.map { PlaylistItem("watch", it.name, it.name, it.size) }
                             if (queue.isEmpty()) {
                                 status = "Nessun brano disponibile sul Watch."
                             } else {
@@ -982,7 +976,7 @@ class MainActivity : ComponentActivity() {
                                                 WatchDestination.HomeMenu -> WatchHomeMenu(
                                                     scaffoldPadding = scaffoldPadding,
                                                     listState = wearListStates.homeMenu,
-                                                    watchTrackCount = tracks.size,
+                                                    watchTrackCount = watchLibraryState.tracks.size,
                                                     phoneTrackCount = remoteTracks.size,
                                                     playlistCount = savedPlaylists.size,
                                                     phoneConnected = phoneConnected,
@@ -994,13 +988,13 @@ class MainActivity : ComponentActivity() {
                                                     onOpenCache = menuOnOpenCache
                                                 )
                                                 WatchDestination.WatchLibrary -> WatchLibraryScreen(
-                                                    tracks = tracks,
+                                                    watchLibraryState.tracks = watchLibraryState.tracks,
                                                     listState = wearListState,
                                                     contentPadding = scaffoldPadding,
                                                     trackKey = { "watch-library-${it.name}" },
                                                     trackName = { it.name },
                                                     trackSizeLabel = { formatSize(it.size) },
-                                                    totalSizeLabel = formatSize(tracks.sumOf { it.size }),
+                                                    totalSizeLabel = formatSize(watchLibraryState.tracks.sumOf { it.size }),
                                                     isPlayingTrack = { playingName == it.name && isPlaying },
                                                     incomingOffer = offer,
                                                     status = status,
@@ -1015,8 +1009,8 @@ class MainActivity : ComponentActivity() {
                                                         navigateTo(WatchDestination.PlayerAndMenu)
                                                     },
                                                     onDelete = { track ->
-                                                        selectedTrack = track
-                                                        pendingDelete = track
+                                                        watchLibraryState.selectedTrack = track
+                                                        watchLibraryState.pendingDelete = track
                                                         navigateTo(WatchDestination.DeleteTrack)
                                                     },
                                                     onAcceptOffer = ::acceptOffer,
@@ -1046,7 +1040,7 @@ class MainActivity : ComponentActivity() {
                                                     title = "BRANI SUL WATCH",
                                                     emptyMessage = "Nessun brano offline sul Watch.",
                                                     selectedCount = playlistSelection.size,
-                                                    tracks = tracks,
+                                                    watchLibraryState.tracks = watchLibraryState.tracks,
                                                     trackKey = { it.name },
                                                     trackId = { it.name },
                                                     trackName = { it.name },
@@ -1073,7 +1067,7 @@ class MainActivity : ComponentActivity() {
                                                     title = "BRANI SUL TELEFONO",
                                                     emptyMessage = "Nessun brano trovato. Verifica la connessione con il telefono.",
                                                     selectedCount = playlistSelection.size,
-                                                    tracks = remoteTracks,
+                                                    watchLibraryState.tracks = remoteTracks,
                                                     trackKey = { it.id },
                                                     trackId = { it.id },
                                                     trackName = { it.name },
@@ -1102,14 +1096,14 @@ class MainActivity : ComponentActivity() {
                                                     formatSize = { formatSize(it) }
                                                 )
                                                 WatchDestination.PhoneLibrary -> PhoneLibraryScreen(
-                                                    tracks = remoteTracks,
+                                                    watchLibraryState.tracks = remoteTracks,
                                                     listState = wearListState,
                                                     contentPadding = scaffoldPadding,
                                                     trackKey = { "remote-${it.id}" },
                                                     trackName = { it.name },
                                                     trackSizeLabel = { formatSize(it.size) },
                                                     isAvailableOffline = { remote ->
-                                                        tracks.any {
+                                                        watchLibraryState.tracks.any {
                                                             canonicalLibraryName(it.name) == canonicalLibraryName(remote.name)
                                                         }
                                                     },
@@ -1164,7 +1158,7 @@ class MainActivity : ComponentActivity() {
                                                     onPlaylistNameChange = { playlistNameInput = it },
                                                     shuffle = playlistShuffle,
                                                     onShuffleChange = { playlistShuffle = !playlistShuffle },
-                                                    watchTracks = tracks,
+                                                    watchTracks = watchLibraryState.tracks,
                                                     phoneTracks = remoteTracks,
                                                     selectedKeys = playlistSelection,
                                                     isDuplicate = { source, id, name ->
@@ -1202,12 +1196,12 @@ class MainActivity : ComponentActivity() {
                                                     listState = wearListState,
                                                     contentPadding = scaffoldPadding,
                                                     onCancel = {
-                                                        pendingDelete = null
-                                                        selectedTrack = null
+                                                        watchLibraryState.pendingDelete = null
+                                                        watchLibraryState.selectedTrack = null
                                                         navigateTo(WatchDestination.WatchLibrary)
                                                     },
                                                     onConfirm = {
-                                                        pendingDelete?.let { deleteTrack(it) }
+                                                        watchLibraryState.pendingDelete?.let { deleteTrack(it) }
                                                         navigateTo(WatchDestination.WatchLibrary)
                                                     }
                                                 )
@@ -1579,7 +1573,7 @@ class MainActivity : ComponentActivity() {
 
     private fun playSelectedTracks() {
         val selected = mutableListOf<PlaylistItem>()
-        tracks.forEach { track ->
+        watchLibraryState.tracks.forEach { track ->
             if (playlistSelection.contains("watch:" + track.name)) {
                 selected.add(PlaylistItem("watch", track.name, track.name, track.size))
             }
@@ -1675,7 +1669,7 @@ class MainActivity : ComponentActivity() {
 
     private fun createPlaylist() {
         val selected = mutableListOf<PlaylistItem>()
-        tracks.forEach { track ->
+        watchLibraryState.tracks.forEach { track ->
             if (playlistSelection.contains("watch:" + track.name)) selected.add(PlaylistItem("watch", track.name, track.name, track.size))
         }
         remoteTracks.forEach { track ->
@@ -1794,7 +1788,7 @@ class MainActivity : ComponentActivity() {
     private fun playRemoteTrack(track: RemoteMusicTrack, mode: LibraryPlaybackMode = LibraryPlaybackMode.NORMAL) {
         val queue = remoteTracks.map { PlaylistItem("phone", it.id, it.name, it.size) }
         val startIndex = queue.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
-        selectedTrack = null
+        watchLibraryState.selectedTrack = null
         playingName = null
         status = "Preparazione del brano Phone: ${track.name}…"
         playerPrepared = false
@@ -1925,7 +1919,7 @@ class MainActivity : ComponentActivity() {
                         WatchHomeMenu(
                             scaffoldPadding = scaffoldPadding,
                             listState = menuListState,
-                            watchTrackCount = tracks.size,
+                            watchTrackCount = watchLibraryState.tracks.size,
                             phoneTrackCount = remoteTracks.size,
                             playlistCount = savedPlaylists.size,
                             phoneConnected = phoneConnected,
@@ -1975,12 +1969,12 @@ class MainActivity : ComponentActivity() {
                                                                         Text("WRISTPIPE", fontSize = 10.sp, fontWeight = FontWeight.Bold,
                                                                             color = Color(0xFF72DFFF), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                                                         Spacer(Modifier.height(2.dp))
-                                                                        Text(selectedTrack?.name ?: remotePlayingName ?: "Scegli un brano",
+                                                                        Text(watchLibraryState.selectedTrack?.name ?: remotePlayingName ?: "Scegli un brano",
                                                                             modifier = Modifier.fillMaxWidth().height(16.dp).basicMarquee(iterations = 2),
                                                                             fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1,
                                                                             overflow = TextOverflow.Clip, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                                                             color = Color.White)
-                                                                        Text(artistName ?: if (selectedTrack != null) (albumName ?: "Artista non indicato")
+                                                                        Text(artistName ?: if (watchLibraryState.selectedTrack != null) (albumName ?: "Artista non indicato")
                                                                             else if (remotePlayingName != null) "Dal telefono · cache"
                                                                             else "La tua musica, sempre con te",
                                                                             modifier = Modifier.fillMaxWidth().height(14.dp),
@@ -2177,7 +2171,7 @@ class MainActivity : ComponentActivity() {
                                                                         }
                                                                         Box(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp)
                                                                             .size(40.dp).clip(CircleShape).background(Color(0x663B6E9D))
-                                                                            .clickable(enabled = if (remotePlayingName != null) remoteTracks.isNotEmpty() else tracks.isNotEmpty()) { playNext() },
+                                                                            .clickable(enabled = if (remotePlayingName != null) remoteTracks.isNotEmpty() else watchLibraryState.tracks.isNotEmpty()) { playNext() },
                                                                             contentAlignment = Alignment.Center) {
                                                                             WearOutlineIcon("skip-forward", Color.White, Modifier.size(17.dp))
                                                                         }
@@ -2265,7 +2259,7 @@ class MainActivity : ComponentActivity() {
             }
             runOnUiThread {
                 if (requestId == metadataLoadSequence &&
-                    selectedTrack?.file?.absolutePath == track.file.absolutePath &&
+                    watchLibraryState.selectedTrack?.file?.absolutePath == track.file.absolutePath &&
                     !isFinishing && !isDestroyed) {
                     artistName = loadedArtist
                     albumName = loadedAlbum
@@ -2311,11 +2305,7 @@ class MainActivity : ComponentActivity() {
         backgroundExecutor.execute {
             val loadedTracks = watchLibraryRepository.loadTracks()
             runOnUiThread {
-                tracks = loadedTracks
-                selectedTrack?.let { selected ->
-                    selectedTrack = loadedTracks.firstOrNull { it.name == selected.name }
-                    if (selectedTrack == null) pendingDelete = null
-                }
+                watchLibraryState.replaceTracks(loadedTracks)
                 onComplete?.invoke()
             }
         }
@@ -2343,9 +2333,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun playTrack(track: MusicTrack, mode: LibraryPlaybackMode = LibraryPlaybackMode.NORMAL) {
-        val queue = tracks.map { PlaylistItem("watch", it.name, it.name, it.size) }
+        val queue = watchLibraryState.tracks.map { PlaylistItem("watch", it.name, it.name, it.size) }
         val startIndex = queue.indexOfFirst { it.id == track.name }.coerceAtLeast(0)
-        selectedTrack = track
+        watchLibraryState.selectedTrack = track
         artistName = null
         albumName = null
         loadTrackMetadata(track)
@@ -2395,8 +2385,8 @@ class MainActivity : ComponentActivity() {
 
     private fun deleteTrack(track: MusicTrack) {
         if (playingName == track.name) releasePlayer()
-        pendingDelete = null
-        selectedTrack = null
+        watchLibraryState.pendingDelete = null
+        watchLibraryState.selectedTrack = null
         status = "Eliminazione di ${track.name}…"
         try {
             backgroundExecutor.execute {
