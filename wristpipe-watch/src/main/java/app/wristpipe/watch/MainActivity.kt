@@ -3,7 +3,6 @@ package app.wristpipe.watch
 import app.wristpipe.WristPipeDiagnosticLog
 
 import android.media.AudioManager
-import android.media.MediaPlayer
 import android.media.MediaMetadataRetriever
 import android.os.Build
 import android.content.pm.PackageManager
@@ -170,7 +169,7 @@ class MainActivity : ComponentActivity() {
     private var savedPlaylists by mutableStateOf<List<JSONObject>>(emptyList())
     private var activePlaylistQueue by mutableStateOf<List<PlaylistItem>>(emptyList())
     private var activePlaylistIndex by mutableStateOf(-1)
-    // Il prossimo MediaPlayer preparato deve restare in pausa (reset playlist).
+    // Il prossimo player preparato deve restare in pausa (reset playlist).
     private var pauseOnNextPreparedPlayback = false
     private var remotePlayingName by mutableStateOf<String?>(null)
     private var remotePlayingId by mutableStateOf<String?>(null)
@@ -240,49 +239,6 @@ class MainActivity : ComponentActivity() {
         }
     }
     private var screenStateReceiverRegistered = false
-    private val playbackFocusCoordinator: WatchPlaybackFocusCoordinator by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
-        WatchPlaybackFocusCoordinator(
-            isPlaying = { isPlaying },
-            hasPlayer = { mediaPlayer != null },
-            isPrepared = { playerPrepared },
-            pauseAndUpdateProgress = {
-                mediaPlayer?.let { active ->
-                    mediaPlayerSession.pause(active)
-                    updatePlaybackProgress(active)
-                }
-            },
-            resumePreparedPlayback = {
-                mediaPlayer?.let { startPreparedPlayback(it, "Riproduzione ripresa.") }
-            },
-            setPlaying = { isPlaying = it },
-            setStatus = { status = it }
-        )
-    }
-    private val playbackController: WatchPlaybackController by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
-        WatchPlaybackController(
-            session = mediaPlayerSession,
-            audioFocusController = audioFocusController,
-            focusCoordinator = playbackFocusCoordinator,
-            isCurrentPlayer = { mediaPlayer === it },
-            isPrepared = { playerPrepared },
-            isPlaying = { isPlaying },
-            setPlaying = { isPlaying = it },
-            setStatus = { status = it },
-            consumePauseOnPrepared = {
-                if (pauseOnNextPreparedPlayback) {
-                    pauseOnNextPreparedPlayback = false
-                    true
-                } else false
-            },
-            resetPlaybackPosition = {
-                playbackPositionMs = 0
-                playbackProgressFraction = 0f
-            },
-            ensurePlaybackServiceRunning = ::ensurePlaybackServiceRunning,
-            updatePlaybackProgress = ::updatePlaybackProgress,
-            updateVolumeLabel = ::updateVolumeLabel
-        )
-    }
     // I/O leggero e metadati hanno un thread dedicato: non contendono il thread UI
     // né la coda usata per i trasferimenti audio Wearable.
     private val backgroundExecutor = Executors.newSingleThreadExecutor()
@@ -293,10 +249,7 @@ class MainActivity : ComponentActivity() {
         override fun onSourceReady(requestId: String, source: ProgressiveAudioDataSource) {
             if (requestId != pendingRemoteRequestId) return
             progressiveAudioSource = source
-            if (mediaPlayerSession.current == null) {
-                status = "Buffer iniziale in caricamento…"
-                startRemoteStreamPlayback(source)
-            }
+            status = "Buffer iniziale in caricamento…"
         }
         override fun onProgress(requestId: String, receivedBytes: Long, expectedSize: Long) {
             if (requestId != pendingRemoteRequestId) return
@@ -332,6 +285,35 @@ class MainActivity : ComponentActivity() {
             else remoteReconnectInProgress = message.startsWith("Collegamento interrotto") || message.startsWith("Ricollegamento")
         }
     }
+    private val playbackStateListener = object : WatchPlaybackStateListener {
+        override fun onPlaybackStateChanged(snapshot: WatchPlaybackSnapshot) {
+            if (isDestroyed) return
+            playerPrepared = snapshot.prepared
+            isPlaying = snapshot.playing
+            playbackPositionMs = snapshot.positionMs
+            playbackDurationMs = snapshot.durationMs
+            playbackProgressFraction = if (snapshot.durationMs > 0) {
+                (snapshot.positionMs.toFloat() / snapshot.durationMs.toFloat()).coerceIn(0f, 1f)
+            } else 0f
+            playerInfoBuffering = snapshot.buffering
+            refreshBufferingState()
+            if (snapshot.currentName != null && snapshot.currentName != playingName) playingName = snapshot.currentName
+        }
+        override fun onPlaybackCompleted(trackName: String?) {
+            if (!isDestroyed) handlePlaybackCompleted(trackName)
+        }
+        override fun onPlaybackError(message: String) {
+            if (isDestroyed) return
+            status = message
+            playerPrepared = false
+            isPlaying = false
+            if (pendingRemoteRequestId == null) {
+                playingName = null
+                stopPlaybackService()
+            }
+        }
+    }
+
     private val playbackServiceConnection = object : android.content.ServiceConnection {
         override fun onServiceConnected(name: android.content.ComponentName, binder: android.os.IBinder) {
             val localBinder = binder as? WatchPlaybackService.LocalBinder ?: return
@@ -344,7 +326,7 @@ class MainActivity : ComponentActivity() {
                 remoteExpectedSize = playbackService?.currentRemoteExpectedSize ?: 0L
             }
             playbackService?.setRemoteAudioReceiveListener(remoteAudioReceiveListener)
-            playbackService?.setAudioFocusChangeListener(::handleAudioFocusChange)
+            playbackService?.setPlaybackStateListener(playbackStateListener)
             playbackService?.setProgressiveBufferingListener { buffering ->
                 runOnUiThread {
                     if (!isDestroyed) {
@@ -354,11 +336,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
             WristPipeDiagnosticLog.append(this@MainActivity, "PLAYBACK_SERVICE_BOUND",
-                "playerPresent=${playbackService?.playbackSession?.current != null}")
+                "playerPresent=${playbackService?.playbackSnapshot?.prepared == true}")
         }
 
         override fun onServiceDisconnected(name: android.content.ComponentName) {
-            playbackService?.setAudioFocusChangeListener(null)
+            playbackService?.setPlaybackStateListener(null)
             playbackService?.setProgressiveBufferingListener(null)
             playbackService?.setRemoteAudioReceiveListener(null)
             playbackService = null
@@ -367,16 +349,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private val mediaPlayerSession: WatchPlaybackSession
-        get() = checkNotNull(playbackService?.playbackSession) {
-            "Playback service non ancora connesso: comando audio non disponibile."
-        }
-    private val mediaPlayer: MediaPlayer?
-        get() = mediaPlayerSession.current
-    private val audioFocusController: WatchAudioFocusController
-        get() = checkNotNull(playbackService?.audioFocusController) {
-            "Audio focus non disponibile prima del collegamento al servizio."
-        }
     private val audioManager by lazy { getSystemService(AUDIO_SERVICE) as AudioManager }
     private val listRotaryFocusRequester = FocusRequester()
 
@@ -1576,7 +1548,7 @@ class MainActivity : ComponentActivity() {
         }
         activityResumed = false
         connectionHandler.removeCallbacks(connectionMonitor)
-        // The service owns MediaPlayer. A configuration change detaches this
+        // The service owns playback. A configuration change detaches this
         // UI client without stopping audio; an explicit app exit still releases it.
         if (isFinishing && !isChangingConfigurations) {
             releasePlayer()
@@ -1584,8 +1556,9 @@ class MainActivity : ComponentActivity() {
             WristPipeDiagnosticLog.append(this, "PLAYER_RETAINED_BY_SERVICE",
                 "changingConfig=$isChangingConfigurations finishing=$isFinishing playing=$isPlaying")
         }
-        playbackService?.setAudioFocusChangeListener(null)
+        playbackService?.setPlaybackStateListener(null)
         playbackService?.setProgressiveBufferingListener(null)
+        playbackService?.setRemoteAudioReceiveListener(null)
         if (playbackServiceBound) {
             try { unbindService(playbackServiceConnection) } catch (_: IllegalArgumentException) { }
             playbackServiceBound = false
@@ -2060,7 +2033,7 @@ class MainActivity : ComponentActivity() {
             status = "Servizio di riproduzione non disponibile."
             return
         }
-        service.requestRemoteAudio(requestId, track.id, track.name, track.size)
+        service.requestRemoteAudio(requestId, track.id, track.name, track.size, pauseOnNextPreparedPlayback).also { pauseOnNextPreparedPlayback = false }
     }
 
     private fun receiveRemotePlayReady(data: ByteArray) {
@@ -2073,7 +2046,7 @@ class MainActivity : ComponentActivity() {
             remoteProgressBytes = remoteReceivedBytes
             remoteTrackDurationMs = response.optLong("durationMs", 0L).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
             if (remoteTrackDurationMs > 0) { playbackDurationMs = remoteTrackDurationMs; playbackPositionMs = 0 }
-            playbackService?.updateRemotePlayReady(id, remoteExpectedSize, remoteReceivedBytes)
+            playbackService?.updateRemotePlayReady(id, remoteExpectedSize, remoteReceivedBytes, remoteTrackDurationMs)
             status = "Ricezione audio: " + (if (remoteExpectedSize > 0) (remoteReceivedBytes * 100 / remoteExpectedSize).toInt() else 0) + "% · " + response.optString("name")
         } catch (_: Exception) { }
     }
@@ -2087,122 +2060,19 @@ class MainActivity : ComponentActivity() {
         } catch (_: Exception) { status = "Il telefono ha segnalato un errore durante la richiesta audio." }
     }
 
-    private fun startRemoteStreamPlayback(source: ProgressiveAudioDataSource) {
-        try {
-            // Start the service before prepareAsync: a configuration change while
-            // buffering must not leave the player owned only by a bound Activity.
-            ensurePlaybackServiceRunning()
-            val player = mediaPlayerSession.create()
-            resetBufferingState()
-            mediaPlayerSession.installBufferingListener(player, onBufferingChanged = { buffering ->
-                runOnUiThread {
-                    if (mediaPlayer === player) {
-                        playerInfoBuffering = buffering
-                        refreshBufferingState()
-                    }
-                }
-            }, onInfo = { what, extra, buffering ->
-                WristPipeDiagnosticLog.append(this, "MEDIAPLAYER_INFO",
-                    "what=$what extra=$extra buffering=$buffering")
-            })
-            player.setDataSource(source)
-            mediaPlayerSession.installPreparedListener(player) { ready ->
-                playerPrepared = true
-                
-                val preparedDuration = try { ready.duration.coerceAtLeast(0) } catch (_: Exception) { 0 }
-                playbackDurationMs = preparedDuration.takeIf { it > 0 } ?: remoteTrackDurationMs
-                playbackProgressFraction = 0f
-                updatePlaybackProgress(ready)
-                WristPipeDiagnosticLog.append(this, "MEDIAPLAYER_PREPARED",
-                    "remote=true duration=$playbackDurationMs")
-                startPreparedPlayback(
-                    ready,
-                    "Riproduzione dal telefono · buffer progressivo attivo.",
-                    "Buffer pronto. Attendo disponibilità audio."
-                )
-                updateVolumeLabel()
-            }
-            mediaPlayerSession.installCompletionListener(player) { when {
-                    activePlaylistQueue.isNotEmpty() -> {
-                        if (shuffleEnabled) playNext() else advancePlaylist()
-                    }
-                    activePlaybackSource == "phone" -> playNextPhoneTrackOrFinish()
-                    shuffleEnabled -> playNext()
-                    else -> {
-                        releasePlayer()
-                        status = "Riproduzione remota terminata."
-                    }
-                } }
-            mediaPlayerSession.installErrorListener(player) { what, extra ->
-                val failedPlayer = player
-                val resumePosition = try { failedPlayer.currentPosition.coerceAtLeast(0) } catch (_: Exception) { playbackPositionMs }
-                WristPipeDiagnosticLog.append(this, "MEDIAPLAYER_ERROR", "remote=true what=$what extra=$extra pos=$resumePosition bytes=$remoteReceivedBytes")
-                playbackPositionMs = resumePosition
-                mediaPlayerSession.release(failedPlayer)
-                playerPrepared = false
-                isPlaying = false
-                if (pendingRemoteRequestId != null && progressiveAudioSource != null) {
-                    status = "Lettore in recupero. Mantengo il buffer e riprovo il collegamento…"
-                    playbackService?.handleRemotePlayFailure(pendingRemoteRequestId!!, "Il lettore remoto ha interrotto la lettura.", retryable = true)
-                } else {
-                    status = "Errore lettore remoto ($what/$extra)."
-                    releasePlayer()
-                }
-            }
-            player.prepareAsync()
-        } catch (error: Exception) {
-            status = "Impossibile avviare il flusso audio: ${error.localizedMessage ?: "errore"}"
-            releasePlayer()
-        }
+    private fun startRemoteTempPlayback(file: File) {
+        ensurePlaybackServiceRunning()
+        playbackService?.playFile(file, remotePlayingName ?: file.name)
+            ?: run { status = "Servizio di riproduzione non disponibile."; releasePlayer() }
     }
 
     private fun startRemoteTempPlayback(file: File) {
-        try {
-            // Keep the service started throughout asynchronous preparation.
-            ensurePlaybackServiceRunning()
-            val player = mediaPlayerSession.create()
-            resetBufferingState()
-            mediaPlayerSession.installBufferingListener(player, onBufferingChanged = { buffering ->
-                runOnUiThread {
-                    if (mediaPlayer === player) {
-                        playerInfoBuffering = buffering
-                        refreshBufferingState()
-                    }
-                }
-            }, onInfo = { what, extra, buffering ->
-                WristPipeDiagnosticLog.append(this, "MEDIAPLAYER_INFO",
-                    "what=$what extra=$extra buffering=$buffering")
-            })
-            player.setDataSource(file.absolutePath)
-            mediaPlayerSession.installPreparedListener(player) { ready ->
-                playerPrepared = true
-                
-                updatePlaybackProgress(ready)
-                startPreparedPlayback(ready, "Riproduzione dalla cache.")
-                updateVolumeLabel()
-            }
-            mediaPlayerSession.installCompletionListener(player) { when {
-                    activePlaylistQueue.isNotEmpty() -> {
-                        if (shuffleEnabled) playNext() else advancePlaylist()
-                    }
-                    activePlaybackSource == "phone" -> playNextPhoneTrackOrFinish()
-                    shuffleEnabled -> playNext()
-                    else -> {
-                        releasePlayer()
-                        status = "Riproduzione remota terminata."
-                    }
-                } }
-            mediaPlayerSession.installErrorListener(player) { what, extra ->
-                status = "Errore lettore remoto ($what/$extra)."
-                releasePlayer()
-            }
-            player.prepareAsync()
-        } catch (error: Exception) {
-            status = "Impossibile riprodurre la cache: ${error.localizedMessage}"
-            releasePlayer()
-        }
+        ensurePlaybackServiceRunning()
+        val startPaused = pauseOnNextPreparedPlayback
+        pauseOnNextPreparedPlayback = false
+        playbackService?.playFile(file, remotePlayingName ?: file.name, startPaused)
+            ?: run { status = "Servizio di riproduzione non disponibile."; releasePlayer() }
     }
-
 
     @Composable
     private fun PlayerPagerScreen(
@@ -2272,15 +2142,12 @@ class MainActivity : ComponentActivity() {
             snapshotFlow {
                 Triple(
                     isActive && pagerState.settledPage == 0 && activityResumed && playerPrepared && isPlaying,
-                    mediaPlayer,
                     playerPrepared
                 )
-            }.collectLatest { (shouldPoll, activePlayer, prepared) ->
-                if (shouldPoll && activePlayer != null) {
-                    while (isActive && pagerState.settledPage == 0 && activityResumed &&
-                        playerPrepared && isPlaying && mediaPlayer === activePlayer
-                    ) {
-                        updatePlaybackProgress(activePlayer)
+            }.collectLatest { (shouldPoll, prepared) ->
+                if (shouldPoll) {
+                    while (isActive && pagerState.settledPage == 0 && activityResumed && playerPrepared && isPlaying) {
+                        playbackService?.refreshPlaybackProgress()
                         delay(250)
                     }
                 } else if (!prepared) {
@@ -2627,23 +2494,6 @@ class MainActivity : ComponentActivity() {
         )
     }
 
-    private fun updatePlaybackProgress(player: MediaPlayer) {
-        if (mediaPlayer !== player || !playerPrepared) return
-        val playerDuration = try { player.duration.coerceAtLeast(0) } catch (_: Exception) { 0 }
-        val fallbackDuration = if (remotePlayingName != null) remoteTrackDurationMs else playbackDurationMs
-        val duration = playerDuration.takeIf { it > 0 }
-            ?: fallbackDuration.takeIf { it > 0 }
-            ?: playbackDurationMs
-        val position = try { player.currentPosition.coerceAtLeast(0) } catch (_: Exception) { playbackPositionMs }
-        val boundedPosition = if (duration > 0) position.coerceIn(0, duration) else position
-        playbackPositionMs = boundedPosition
-        if (duration > 0 && playbackDurationMs != duration) playbackDurationMs = duration
-        val progress = if (duration > 0) {
-            (boundedPosition.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
-        } else 0f
-        if (playbackProgressFraction != progress) playbackProgressFraction = progress
-    }
-
     private fun updateVolumeLabel() {
         val maximum = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
         val current = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
@@ -2725,19 +2575,7 @@ class MainActivity : ComponentActivity() {
         try { stopService(android.content.Intent(this, WatchPlaybackService::class.java)) } catch (_: Exception) { }
     }
 
-    private fun startPreparedPlayback(
-        player: MediaPlayer,
-        playingMessage: String,
-        waitingMessage: String = "Audio in attesa della disponibilità del sistema."
-    ) = playbackController.startPreparedPlayback(player, playingMessage, waitingMessage)
-
-    private fun handleAudioFocusChange(change: Int) {
-        playbackFocusCoordinator.handleFocusChange(change)
-    }
-
-    private fun requestAudioFocus(): Boolean {
-        return audioFocusController.request()
-    }
+    private fun requestAudioFocus(): Boolean = playbackService?.requestAudioFocus() == true
 
     // Aggiorna la libreria fuori dal thread UI, così il cambio scheda resta immediato.
     private fun refreshLibraryAsync(onComplete: (() -> Unit)? = null) {
@@ -2761,7 +2599,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun toggleCurrentPlayback() {
-        playbackController.toggle(mediaPlayer)
+        playbackService?.togglePlayback()
     }
 
     private fun restartPlaybackFromBeginning() {
@@ -2803,22 +2641,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun restartCurrentTrack() {
-        val current = mediaPlayer ?: return
         if (!playerPrepared) return
-        try {
-            if (isPlaying) mediaPlayerSession.pause(current)
-            isPlaying = false
-            playbackFocusCoordinator.clearResumeRequest()
-            mediaPlayerSession.seekTo(0, current)
-            playbackPositionMs = 0
-            playbackProgressFraction = 0f
-            status = "Brano riportato all'inizio. In pausa."
-        } catch (error: Exception) {
-            status = "Impossibile riportare il brano all'inizio: ${error.localizedMessage}"
-        }
+        playbackService?.pausePlayback()
+        playbackService?.seekTo(0)
+        status = "Brano riportato all'inizio. In pausa."
     }
-
-    
 
     private fun playTrack(track: MusicTrack, fromPlaylist: Boolean = false, source: String = "watch") {
         if (!fromPlaylist) {
@@ -2841,66 +2668,31 @@ class MainActivity : ComponentActivity() {
         loadTrackMetadata(track)
         playerPrepared = false
         isPlaying = false
-        try {
-            // Promote the bound service to a started foreground service before
-            // asynchronous preparation, not only after onPrepared fires.
-            ensurePlaybackServiceRunning()
-            val created = mediaPlayerSession.create()
-            resetBufferingState()
-            mediaPlayerSession.installBufferingListener(created, onBufferingChanged = { buffering ->
-                runOnUiThread {
-                    if (mediaPlayer === created) {
-                        playerInfoBuffering = buffering
-                        refreshBufferingState()
-                    }
-                }
-            }, onInfo = { what, extra, buffering ->
-                WristPipeDiagnosticLog.append(this, "MEDIAPLAYER_INFO",
-                    "what=$what extra=$extra buffering=$buffering")
-            })
-            created.setDataSource(track.file.absolutePath)
-            mediaPlayerSession.installPreparedListener(created) { ready ->
-                playerPrepared = true
-                
-                updatePlaybackProgress(ready)
-                startPreparedPlayback(ready, "Riproduzione avviata.")
-                updateVolumeLabel()
-            }
-            mediaPlayerSession.installCompletionListener(created) completion@{
-                if (activePlaylistQueue.isNotEmpty()) {
-                    if (shuffleEnabled) playNext() else advancePlaylist()
-                    return@completion
-                }
-                if (activePlaybackSource == "phone") {
-                    playNextPhoneTrackOrFinish()
-                    return@completion
-                }
-                if (libraryPlaybackMode == LibraryPlaybackMode.SINGLE) {
-                    releasePlayer()
-                    status = "Brano terminato."
-                    return@completion
-                }
-                if (shuffleEnabled) {
-                    playNext()
-                    return@completion
-                }
-                val currentIndex = tracks.indexOfFirst { it.name == track.name }
-                val next = tracks.getOrNull(currentIndex + 1)
-                    ?: if (libraryPlaybackMode == LibraryPlaybackMode.LOOP) tracks.firstOrNull() else null
-                if (next != null) playTrack(next) else {
-                    releasePlayer()
-                    status = "Playlist terminata."
-                }
-            }
-            mediaPlayerSession.installErrorListener(created) { what, extra ->
-                status = "Errore lettore audio ($what/$extra)."
-                releasePlayer()
-            }
-            created.prepareAsync()
-        } catch (error: Exception) {
-            releasePlayer()
-            status = "Impossibile riprodurre il brano: ${error.localizedMessage ?: "errore"}"
+        ensurePlaybackServiceRunning()
+        playbackService?.playFile(track.file, track.name, startPaused = false)
+            ?: run { status = "Servizio di riproduzione non disponibile."; releasePlayer() }
+    }
+
+    private fun handlePlaybackCompleted(trackName: String?) {
+        if (activePlaylistQueue.isNotEmpty()) {
+            if (shuffleEnabled) playNext() else advancePlaylist()
+            return
         }
+        if (activePlaybackSource == "phone") {
+            playNextPhoneTrackOrFinish()
+            return
+        }
+        if (libraryPlaybackMode == LibraryPlaybackMode.SINGLE) {
+            releasePlayer()
+            status = "Brano terminato."
+            return
+        }
+        if (shuffleEnabled) { playNext(); return }
+        val completedName = trackName ?: playingName
+        val currentIndex = tracks.indexOfFirst { it.name == completedName }
+        val next = tracks.getOrNull(currentIndex + 1)
+            ?: if (libraryPlaybackMode == LibraryPlaybackMode.LOOP) tracks.firstOrNull() else null
+        if (next != null) playTrack(next) else { releasePlayer(); status = "Playlist terminata." }
     }
 
     private fun playNextPhoneTrackOrFinish() {
@@ -2949,41 +2741,30 @@ class MainActivity : ComponentActivity() {
 
     private fun playPrevious() {
         if (activePlaylistQueue.isNotEmpty()) { advancePlaylist(-1); return }
-        val current = mediaPlayer
-        if (current != null && playerPrepared && current.currentPosition > 3000) {
-            mediaPlayerSession.seekTo(0, current)
+        if (playerPrepared && playbackPositionMs > 3000) {
+            playbackService?.seekTo(0)
             return
         }
         if (activePlaybackSource == "phone") {
             val currentPhoneId = remotePlayingId ?: activePhoneTrackId
             val index = remoteTracks.indexOfFirst { it.id == currentPhoneId }
             val previous = if (index > 0) remoteTracks[index - 1] else null
-            if (previous != null) playRemoteTrack(previous) else mediaPlayerSession.seekTo(0, current)
+            if (previous != null) playRemoteTrack(previous) else playbackService?.seekTo(0)
             return
         }
         val currentIndex = tracks.indexOfFirst { it.name == playingName }
         val previous = if (currentIndex > 0) tracks[currentIndex - 1] else null
-        if (previous != null) playTrack(previous) else mediaPlayerSession.seekTo(0, current)
+        if (previous != null) playTrack(previous) else playbackService?.seekTo(0)
     }
 
     
 
     private fun releasePlayer() {
-        playbackService?.cancelRemoteAudioRequest()
         WristPipeDiagnosticLog.append(this, "PLAYER_RELEASE",
             "page=${currentDestination.page} playing=$isPlaying prepared=$playerPrepared pos=$playbackPositionMs bytes=$remoteReceivedBytes")
-        playbackService?.playbackSession?.release()
-        try {
-            playbackService?.releaseProgressiveAudioDataSource(progressiveAudioSource)
-                ?: progressiveAudioSource?.close()
-        } catch (_: Exception) { }
+        playbackService?.releasePlayback()
         progressiveAudioSource = null
         resetBufferingState()
-        playbackService?.audioFocusController?.let { focus ->
-            if (focus.isRequested) focus.abandon()
-        }
-        stopPlaybackService()
-        playbackFocusCoordinator.clearResumeRequest()
         playingName = null
         remotePlayingName = null
         remotePlayingId = null
@@ -2999,6 +2780,7 @@ class MainActivity : ComponentActivity() {
         albumName = null
         playerPrepared = false
         isPlaying = false
+        stopPlaybackService()
     }
 
     private fun deleteTrack(track: MusicTrack) {
