@@ -18,6 +18,7 @@ import android.os.SystemClock
 import com.google.android.gms.tasks.Tasks
 import com.google.android.gms.wearable.ChannelClient
 import com.google.android.gms.wearable.Wearable
+import org.json.JSONObject
 import java.io.BufferedInputStream
 import java.io.File
 import java.security.MessageDigest
@@ -82,6 +83,11 @@ class WatchPlaybackService : Service() {
         val trackName: String,
         var expectedSize: Long
     )
+
+    internal val currentRemoteRequestId: String? get() = activeRemoteRequest?.id
+    internal val currentRemoteTrackId: String? get() = activeRemoteRequest?.trackId
+    internal val currentRemoteTrackName: String? get() = activeRemoteRequest?.trackName
+    internal val currentRemoteExpectedSize: Long get() = activeRemoteRequest?.expectedSize ?: 0L
 
     internal fun setRemoteAudioReceiveListener(listener: RemoteAudioReceiveListener?) {
         remoteAudioReceiveListener = listener
@@ -198,6 +204,8 @@ class WatchPlaybackService : Service() {
         cancelRemoteChannelWatchdog()
         progressiveAudioDataSource?.fail(java.io.IOException(reason))
         val received = remoteReceivedBytes
+        activeRemoteAudioChannel?.let { runCatching { Wearable.getChannelClient(applicationContext).close(it) } }
+        activeRemoteAudioChannel = null
         activeRemoteRequestId = null
         activeRemoteRequest = null
         postRemoteAudioEvent { it.onFailed(id, reason, received) }
@@ -226,6 +234,9 @@ class WatchPlaybackService : Service() {
         }
         var source: ProgressiveAudioDataSource? = null
         var temp: File? = null
+        clearRemoteRequestTimeout()
+        cancelRemoteRetry()
+        activeRemoteAudioChannel = channel
         try {
             WristPipeDiagnosticLog.append(this, "AUDIO_CHANNEL_RECEIVE_BEGIN",
                 "request=$requestId expected=${request.expectedSize}")
@@ -246,7 +257,6 @@ class WatchPlaybackService : Service() {
                 }
             }
             source = activeSource
-            activeRemoteAudioChannel = channel
             val offsetAtStart = activeSource.availableBytes()
             remoteReceivedBytes = offsetAtStart
             scheduleRemoteChannelWatchdog(requestId, offsetAtStart)

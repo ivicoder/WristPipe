@@ -115,7 +115,6 @@ private const val OFFER_PATH = "/wristpipe/transfer/offer"
 private const val CHANNEL_PREFIX = "/wristpipe/transfer/data/"
 private const val REMOTE_LIBRARY_REQUEST = "/wristpipe/remote/library/request"
 private const val REMOTE_LIBRARY_RESPONSE = "/wristpipe/remote/library/response"
-private const val REMOTE_PLAY_REQUEST = "/wristpipe/remote/play/request"
 private const val REMOTE_PLAY_READY = "/wristpipe/remote/play/ready"
 private const val REMOTE_PLAY_FAILED = "/wristpipe/remote/play/failed"
 private const val REMOTE_CHANNEL_PREFIX = "/wristpipe/remote/play/data/"
@@ -294,8 +293,10 @@ class MainActivity : ComponentActivity() {
         override fun onSourceReady(requestId: String, source: ProgressiveAudioDataSource) {
             if (requestId != pendingRemoteRequestId) return
             progressiveAudioSource = source
-            status = "Buffer iniziale in caricamento…"
-            startRemoteStreamPlayback(source)
+            if (mediaPlayerSession.current == null) {
+                status = "Buffer iniziale in caricamento…"
+                startRemoteStreamPlayback(source)
+            }
         }
         override fun onProgress(requestId: String, receivedBytes: Long, expectedSize: Long) {
             if (requestId != pendingRemoteRequestId) return
@@ -336,6 +337,12 @@ class MainActivity : ComponentActivity() {
             val localBinder = binder as? WatchPlaybackService.LocalBinder ?: return
             playbackService = localBinder.service()
             playbackServiceBound = true
+            playbackService?.currentRemoteRequestId?.let { requestId ->
+                pendingRemoteRequestId = requestId
+                remotePlayingId = playbackService?.currentRemoteTrackId
+                remotePlayingName = playbackService?.currentRemoteTrackName
+                remoteExpectedSize = playbackService?.currentRemoteExpectedSize ?: 0L
+            }
             playbackService?.setRemoteAudioReceiveListener(remoteAudioReceiveListener)
             playbackService?.setAudioFocusChangeListener(::handleAudioFocusChange)
             playbackService?.setProgressiveBufferingListener { buffering ->
@@ -714,7 +721,7 @@ class MainActivity : ComponentActivity() {
             if (channel.path.startsWith(REMOTE_CHANNEL_PREFIX)) {
                 val requestId = channel.path.removePrefix(REMOTE_CHANNEL_PREFIX)
                 if (requestId != pendingRemoteRequestId) { Wearable.getChannelClient(this@MainActivity).close(channel); return }
-                        remoteReconnectInProgress = false
+                remoteReconnectInProgress = false
                 val service = playbackService
                 if (service == null) {
                     WristPipeDiagnosticLog.append(this@MainActivity, "PLAYBACK_IO_UNAVAILABLE", "remoteChannel=$requestId")
