@@ -1295,36 +1295,28 @@ class MainActivity : ComponentActivity() {
                         backStack = watchBackStack,
                         onBack = { goBack() },
                         entryProvider = entryProvider<NavKey> {
-                            entry<WatchDestination.PlayerAndMenu> {
-                                Box(
-                                    Modifier.fillMaxSize()
-                                        .onFocusChanged {
-                                            traceFocusChange("PLAYER_GROUP", it.isFocused, it.hasFocus, it.isCaptured)
-                                        }
-                                        .hierarchicalFocusGroup(active = watchBackStack.lastOrNull() == WatchDestination.PlayerAndMenu)
-                                ) {
-                                    PlayerPagerScreen(
-                                        isActive = watchBackStack.lastOrNull() == WatchDestination.PlayerAndMenu,
-                                        menuListState = wearListStates.homeMenu,
-                                        onOpenWatchLibrary = menuOnOpenWatchLibrary,
-                                        onOpenPhoneLibrary = menuOnOpenPhoneLibrary,
-                                        onOpenPlaylists = menuOnOpenPlaylists,
-                                        onOpenCache = menuOnOpenCache
-                                    )
-                                }
-                            }
-                            entry<WatchDestination.HomeMenu> { SecondaryScreenContent(WatchDestination.HomeMenu) }
-                            entry<WatchDestination.WatchLibrary> { SecondaryScreenContent(WatchDestination.WatchLibrary) }
-                            entry<WatchDestination.PhoneLibrary> { SecondaryScreenContent(WatchDestination.PhoneLibrary) }
-                            entry<WatchDestination.WatchTrackPicker> { SecondaryScreenContent(WatchDestination.WatchTrackPicker) }
-                            entry<WatchDestination.PhoneTrackPicker> { SecondaryScreenContent(WatchDestination.PhoneTrackPicker) }
-                            entry<WatchDestination.DownloadBuffer> { SecondaryScreenContent(WatchDestination.DownloadBuffer) }
-                            entry<WatchDestination.PlaylistEditor> { SecondaryScreenContent(WatchDestination.PlaylistEditor) }
-                            entry<WatchDestination.Cache> { SecondaryScreenContent(WatchDestination.Cache) }
-                            entry<WatchDestination.SavedPlaylists> { SecondaryScreenContent(WatchDestination.SavedPlaylists) }
-                            entry<WatchDestination.PlaylistActions> { SecondaryScreenContent(WatchDestination.PlaylistActions) }
-                            entry<WatchDestination.DeleteTrack> { SecondaryScreenContent(WatchDestination.DeleteTrack) }
-                                                    }
+                            watchDestinationEntries(
+                                playerContent = {
+                                    Box(
+                                        Modifier.fillMaxSize()
+                                            .onFocusChanged {
+                                                traceFocusChange("PLAYER_GROUP", it.isFocused, it.hasFocus, it.isCaptured)
+                                            }
+                                            .hierarchicalFocusGroup(active = watchBackStack.lastOrNull() == WatchDestination.PlayerAndMenu)
+                                    ) {
+                                        PlayerPagerScreen(
+                                            isActive = watchBackStack.lastOrNull() == WatchDestination.PlayerAndMenu,
+                                            menuListState = wearListStates.homeMenu,
+                                            onOpenWatchLibrary = menuOnOpenWatchLibrary,
+                                            onOpenPhoneLibrary = menuOnOpenPhoneLibrary,
+                                            onOpenPlaylists = menuOnOpenPlaylists,
+                                            onOpenCache = menuOnOpenCache
+                                        )
+                                    }
+                                },
+                                secondaryContent = { destination -> SecondaryScreenContent(destination) }
+                            )
+                        }
                     )
                     }
                 }
