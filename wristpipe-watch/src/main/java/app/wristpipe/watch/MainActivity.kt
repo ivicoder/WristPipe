@@ -2062,12 +2062,6 @@ class MainActivity : ComponentActivity() {
 
     private fun startRemoteTempPlayback(file: File) {
         ensurePlaybackServiceRunning()
-        playbackService?.playFile(file, remotePlayingName ?: file.name)
-            ?: run { status = "Servizio di riproduzione non disponibile."; releasePlayer() }
-    }
-
-    private fun startRemoteTempPlayback(file: File) {
-        ensurePlaybackServiceRunning()
         val startPaused = pauseOnNextPreparedPlayback
         pauseOnNextPreparedPlayback = false
         playbackService?.playFile(file, remotePlayingName ?: file.name, startPaused)
