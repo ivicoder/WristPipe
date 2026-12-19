@@ -86,6 +86,7 @@ class WatchPlaybackService : Service() {
     private var playbackMode = LibraryPlaybackMode.NORMAL
     private var shufflePlayback = false
     private var consecutiveQueueFailures = 0
+    private var queueFailurePending = false
     private var mediaPlayer: MediaPlayer? = null
     private var playerPrepared = false
     private var playerPlaying = false
@@ -280,6 +281,7 @@ class WatchPlaybackService : Service() {
         playbackMode = mode
         shufflePlayback = shuffle
         consecutiveQueueFailures = 0
+        queueFailurePending = false
         val safeIndex = startIndex.coerceIn(0, (validItems.size - 1).coerceAtLeast(0))
         playbackQueue = if (shuffle && validItems.isNotEmpty()) {
             listOf(validItems[safeIndex]) + validItems.filterIndexed { index, _ -> index != safeIndex }.shuffled()
@@ -309,6 +311,8 @@ class WatchPlaybackService : Service() {
         check(Looper.myLooper() == Looper.getMainLooper()) { "Playback queue must be changed on the main thread." }
         if (playbackQueue.isEmpty()) return false
         playbackQueueIndex = 0
+        queueFailurePending = false
+        consecutiveQueueFailures = 0
         queueStartPaused = startPaused
         publishQueueState()
         startCurrentQueueItem()
@@ -373,6 +377,46 @@ class WatchPlaybackService : Service() {
         startCurrentQueueItem()
     }
 
+    /**
+     * Handles failures from MediaPlayer in one place. Queue failures advance asynchronously
+     * so a synchronous prepare/start failure cannot recurse through the entire queue.
+     */
+    private fun handlePlaybackFailure(message: String) {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            mainHandler.post { handlePlaybackFailure(message) }
+            return
+        }
+        if (queueFailurePending) return
+
+        val failedQueue = playbackQueue
+        val failedIndex = playbackQueueIndex
+        val hasQueueItem = failedIndex in failedQueue.indices
+
+        releaseCurrentPlayer(true)
+        releaseProgressiveAudioDataSource()
+        currentPlaybackName = null
+        fallbackDurationMs = 0
+        playbackPositionMs = 0
+        playbackDurationMs = 0
+        publishPlaybackState()
+
+        if (!hasQueueItem) {
+            playbackStateListener?.onPlaybackError(message)
+            return
+        }
+
+        queueFailurePending = true
+        playbackStateListener?.onQueueStatus("$message Passo al brano successivo.")
+        mainHandler.post {
+            if (playbackQueue === failedQueue && playbackQueueIndex == failedIndex) {
+                queueFailurePending = false
+                skipUnplayableQueueItem()
+            } else {
+                queueFailurePending = false
+            }
+        }
+    }
+
     private fun startCurrentQueueItem() {
         val item = playbackQueue.getOrNull(playbackQueueIndex) ?: return
         val startPaused = queueStartPaused
@@ -400,7 +444,6 @@ class WatchPlaybackService : Service() {
                 skipUnplayableQueueItem()
                 return
             }
-            consecutiveQueueFailures = 0
             playFile(localFile, item.name, startPaused)
             return
         }
@@ -425,7 +468,6 @@ class WatchPlaybackService : Service() {
                 skipUnplayableQueueItem()
                 return
             }
-            consecutiveQueueFailures = 0
             playFile(cachedFile, item.name, startPaused)
             return
         }
@@ -435,7 +477,6 @@ class WatchPlaybackService : Service() {
             skipUnplayableQueueItem()
             return
         }
-        consecutiveQueueFailures = 0
         requestRemoteAudio(java.util.UUID.randomUUID().toString(), item.id, item.name, item.size, startPaused)
     }
 
@@ -452,6 +493,7 @@ class WatchPlaybackService : Service() {
         playbackMode = LibraryPlaybackMode.NORMAL
         shufflePlayback = false
         consecutiveQueueFailures = 0
+        queueFailurePending = false
         releasePlayback(preserveQueue = true)
         publishQueueState()
         mainHandler.post { playbackStateListener?.onQueueFinished() }
@@ -497,6 +539,7 @@ class WatchPlaybackService : Service() {
             player.setOnPreparedListener { ready ->
                 if (mediaPlayer !== ready) return@setOnPreparedListener
                 playerPrepared = true
+                consecutiveQueueFailures = 0
                 playerBuffering = false
                 playbackDurationMs = runCatching { ready.duration.coerceAtLeast(0) }.getOrDefault(0).takeIf { it > 0 } ?: fallbackDurationMs
                 playbackPositionMs = 0
@@ -522,8 +565,7 @@ class WatchPlaybackService : Service() {
                     releaseCurrentPlayer(false)
                     handleRemotePlayFailure(activeRemoteRequestId!!, "Il lettore remoto ha interrotto la lettura.", true)
                 } else {
-                    releaseCurrentPlayer(true)
-                    playbackStateListener?.onPlaybackError("Errore lettore audio ($what/$extra).")
+                    handlePlaybackFailure("Errore lettore audio ($what/$extra).")
                 }
                 true
             }
@@ -531,8 +573,7 @@ class WatchPlaybackService : Service() {
             player.prepareAsync()
             publishPlaybackState()
         } catch (error: Exception) {
-            releaseCurrentPlayer(true)
-            playbackStateListener?.onPlaybackError("Impossibile avviare la riproduzione: ${error.localizedMessage ?: "errore"}")
+            handlePlaybackFailure("Impossibile avviare la riproduzione: ${error.localizedMessage ?: "errore"}")
         }
     }
     private fun startPreparedPlayback() {
@@ -551,7 +592,7 @@ class WatchPlaybackService : Service() {
             updatePlaybackProgress()
         } catch (error: Exception) {
             playerPlaying = false
-            playbackStateListener?.onPlaybackError("Impossibile avviare la riproduzione: ${error.localizedMessage ?: "errore"}")
+            handlePlaybackFailure("Impossibile avviare la riproduzione: ${error.localizedMessage ?: "errore"}")
         }
         publishPlaybackState()
     }
@@ -787,10 +828,10 @@ class WatchPlaybackService : Service() {
 
     private fun failRemoteRequest(id: String, reason: String) {
         if (activeRemoteRequestId != id) return
+        val failedRequest = activeRemoteRequest?.takeIf { it.id == id }
         clearRemoteRequestTimeout()
         cancelRemoteRetry()
         cancelRemoteChannelWatchdog()
-        progressiveAudioDataSource?.fail(java.io.IOException(reason))
         val received = remoteReceivedBytes
         activeRemoteAudioChannel?.let { runCatching { Wearable.getChannelClient(applicationContext).close(it) } }
         activeRemoteAudioChannel = null
@@ -798,6 +839,17 @@ class WatchPlaybackService : Service() {
         activeRemoteRequest = null
         postRemoteAudioEvent { it.onFailed(id, reason, received) }
         postRemoteStatus(id, "Collegamento instabile: $reason. Ricevuti $received byte.", true)
+
+        // Queue ownership stays in this service: a terminal remote failure must not
+        // leave the current Phone track selected forever.
+        mainHandler.post {
+            val current = playbackQueue.getOrNull(playbackQueueIndex)
+            if (failedRequest != null && current?.source == "phone" && current.id == failedRequest.trackId) {
+                handlePlaybackFailure("Impossibile ricevere ${failedRequest.trackName}: $reason.")
+            } else if (failedRequest == null) {
+                handlePlaybackFailure("Trasferimento audio non riuscito: $reason")
+            }
+        }
     }
 
     private fun postRemoteStatus(id: String, message: String, terminal: Boolean = false) {
