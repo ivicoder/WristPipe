@@ -1297,7 +1297,7 @@ class MainActivity : ComponentActivity() {
 
                     NavDisplay(
                         backStack = watchBackStack,
-                        onBack = { backNavigationDispatcher?.invoke() },
+                        onBack = { goBack() },
                         modifier = Modifier.fillMaxSize(),
                         sceneStrategies = listOf(swipeDismissableStrategy),
                         entryProvider = entryProvider<NavKey> {
