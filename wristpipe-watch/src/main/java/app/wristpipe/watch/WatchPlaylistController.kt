@@ -32,8 +32,11 @@ internal class WatchPlaylistController(context: Context) {
         require(source == "watch" || source == "phone") { "Unsupported playlist source." }
         val key = selectionKey(source, id)
         val normalized = canonicalLibraryName(name)
+        if (normalized.isBlank()) return false
         return state.selectionEntries.values.any {
-            it.key != key && canonicalLibraryName(it.name) == normalized
+            it.key != key && canonicalLibraryName(it.name).let { selectedName ->
+                selectedName.isNotBlank() && selectedName == normalized
+            }
         }
     }
 
@@ -109,7 +112,7 @@ internal class WatchPlaylistController(context: Context) {
             return false
         }
         if (selected.groupBy { canonicalLibraryName(it.name) }
-                .any { it.key.isNotBlank() && it.value.size > 1 }) {
+                .any { it.value.size > 1 }) {
             state.status = "Playlist non salvata: rimuovi i brani con nomi duplicati."
             return false
         }

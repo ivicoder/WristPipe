@@ -1620,11 +1620,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun canonicalLibraryName(name: String): String =
-        File(name).name.trim()
-            .replace(Regex("[^A-Za-z0-9._ -]"), "_")
-            .lowercase(java.util.Locale.ROOT)
-
     private fun playRemoteTrack(track: RemoteMusicTrack, mode: LibraryPlaybackMode = LibraryPlaybackMode.NORMAL) {
         val queue = remoteTracks.map { PlaylistItem("phone", it.id, it.name, it.size) }
         val startIndex = queue.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
