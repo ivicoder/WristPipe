@@ -3,7 +3,7 @@ package app.wristpipe.watch
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.fillMaxSize
-import androidx.navigation3.runtime.EntryProvider
+import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.ui.NavDisplay
 import androidx.wear.compose.navigation3.rememberSwipeDismissableSceneStrategy
@@ -19,7 +19,7 @@ import androidx.wear.compose.navigation3.rememberSwipeDismissableSceneStrategy
 internal fun WatchNavigationHost(
     backStack: MutableList<NavKey>,
     onBack: () -> Unit,
-    entryProvider: EntryProvider<NavKey>,
+    entryProvider: (NavKey) -> NavEntry<NavKey>,
     modifier: Modifier = Modifier
 ) {
     val swipeDismissableStrategy = rememberSwipeDismissableSceneStrategy<NavKey>()
