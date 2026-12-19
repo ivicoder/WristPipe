@@ -79,9 +79,7 @@ import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberNavBackStack
-import androidx.navigation3.ui.NavDisplay
 import androidx.navigation3.runtime.entryProvider
-import androidx.wear.compose.navigation3.rememberSwipeDismissableSceneStrategy
 import androidx.wear.compose.foundation.pager.HorizontalPager
 import androidx.wear.compose.foundation.pager.rememberPagerState
 import androidx.wear.compose.foundation.hierarchicalFocusGroup
@@ -928,8 +926,6 @@ class MainActivity : ComponentActivity() {
                     ) {
                         val watchBackStack = rememberNavBackStack(WatchDestination.PlayerAndMenu as NavKey)
                         
-                    val swipeDismissableStrategy = rememberSwipeDismissableSceneStrategy<NavKey>()
-
                     DisposableEffect(watchBackStack) {
                         navigationController.attach(watchBackStack)
                         onDispose {
@@ -1295,11 +1291,9 @@ class MainActivity : ComponentActivity() {
                                             }
                     }
 
-                    NavDisplay(
+                    WatchNavigationHost(
                         backStack = watchBackStack,
                         onBack = { goBack() },
-                        modifier = Modifier.fillMaxSize(),
-                        sceneStrategies = listOf(swipeDismissableStrategy),
                         entryProvider = entryProvider<NavKey> {
                             entry<WatchDestination.PlayerAndMenu> {
                                 Box(
