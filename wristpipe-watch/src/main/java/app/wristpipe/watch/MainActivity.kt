@@ -1030,7 +1030,7 @@ class MainActivity : ComponentActivity() {
                                                 .onFocusChanged {
                                                     traceFocusChange("SECONDARY_GROUP", it.isFocused, it.hasFocus, it.isCaptured)
                                                 }
-                                                .hierarchicalFocusGroup(active = destination != WatchDestination.PlayerAndMenu)
+                                                .hierarchicalFocusGroup(active = isActiveDestination)
                                                 // Questo nodo stabile copre l'intero schermo secondario:
                                                 // i tocchi restano nella gerarchia di questa schermata e
                                                 // non raggiungono il Pager sottostante. Non consuma eventi,
