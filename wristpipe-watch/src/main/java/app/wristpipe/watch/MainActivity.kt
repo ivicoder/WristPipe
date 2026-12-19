@@ -290,7 +290,6 @@ class MainActivity : ComponentActivity() {
             updateVolumeLabel = ::updateVolumeLabel
         )
     }
-    private val executor = Executors.newSingleThreadExecutor()
     // I/O leggero e metadati hanno un thread dedicato: non contendono il thread UI
     // né la coda usata per i trasferimenti audio Wearable.
     private val backgroundExecutor = Executors.newSingleThreadExecutor()
@@ -674,7 +673,18 @@ class MainActivity : ComponentActivity() {
                 remoteReconnectInProgress = false
                 activeRemoteChannel = channel
                 scheduleRemoteChannelWatchdog(requestId, remoteReceivedBytes)
-                executor.execute { receiveRemoteAudioChannel(channel, requestId) }
+                val service = playbackService
+                if (service == null) {
+                    WristPipeDiagnosticLog.append(this@MainActivity, "PLAYBACK_IO_UNAVAILABLE", "remoteChannel=$requestId")
+                    Wearable.getChannelClient(this@MainActivity).close(channel)
+                } else {
+                    try {
+                        service.executePlaybackIo { receiveRemoteAudioChannel(channel, requestId) }
+                    } catch (error: java.util.concurrent.RejectedExecutionException) {
+                        WristPipeDiagnosticLog.append(this@MainActivity, "PLAYBACK_IO_REJECTED", "remoteChannel=$requestId")
+                        Wearable.getChannelClient(this@MainActivity).close(channel)
+                    }
+                }
                 return
             }
             if (!channel.path.startsWith(CHANNEL_PREFIX)) return
@@ -685,7 +695,18 @@ class MainActivity : ComponentActivity() {
                 return
             }
             status = "Ricezione di ${incoming.name}…"
-            executor.execute { receiveChannel(channel, incoming) }
+            val service = playbackService
+            if (service == null) {
+                WristPipeDiagnosticLog.append(this@MainActivity, "PLAYBACK_IO_UNAVAILABLE", "transferId=$transferId")
+                Wearable.getChannelClient(this@MainActivity).close(channel)
+            } else {
+                try {
+                    service.executePlaybackIo { receiveChannel(channel, incoming) }
+                } catch (error: java.util.concurrent.RejectedExecutionException) {
+                    WristPipeDiagnosticLog.append(this@MainActivity, "PLAYBACK_IO_REJECTED", "transferId=$transferId")
+                    Wearable.getChannelClient(this@MainActivity).close(channel)
+                }
+            }
         }
     }
 
@@ -1521,7 +1542,6 @@ class MainActivity : ComponentActivity() {
             playbackServiceBound = false
         }
         playbackService = null
-        executor.shutdown()
         backgroundExecutor.shutdownNow()
         super.onDestroy()
     }

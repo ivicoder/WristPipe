@@ -12,6 +12,8 @@ import android.content.pm.ServiceInfo
 import android.os.Binder
 import android.os.Build
 import android.os.IBinder
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 import androidx.core.app.NotificationCompat
 import androidx.wear.ongoing.OngoingActivity
 import androidx.wear.ongoing.Status
@@ -28,6 +30,14 @@ class WatchPlaybackService : Service() {
     }
 
     private val binder = LocalBinder()
+    // Channel reads can outlive an Activity recreation while playback remains active.
+    private val playbackIoExecutor: ExecutorService = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "wristpipe-playback-io").apply { isDaemon = true }
+    }
+
+    internal fun executePlaybackIo(task: () -> Unit) {
+        playbackIoExecutor.execute(task)
+    }
     internal lateinit var playbackSession: WatchPlaybackSession
         private set
     internal lateinit var audioFocusController: WatchAudioFocusController
@@ -75,6 +85,7 @@ class WatchPlaybackService : Service() {
     }
 
     override fun onDestroy() {
+        playbackIoExecutor.shutdownNow()
         audioFocusController.abandon()
         playbackSession.release()
         WristPipeDiagnosticLog.append(this, "PLAYBACK_SERVICE_STOPPED")
