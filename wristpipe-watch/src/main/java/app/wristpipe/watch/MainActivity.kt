@@ -277,7 +277,7 @@ class MainActivity : ComponentActivity() {
             remoteProgressBytes = remoteReceivedBytes
             remoteTransferFinalized = cachedFile != null
             remoteReconnectInProgress = false
-            watchLibraryState.selectedTrack = null
+            watchLibraryState.clearSelection()
             playingName = null
         }
     }
@@ -1009,8 +1009,7 @@ class MainActivity : ComponentActivity() {
                                                         navigateTo(WatchDestination.PlayerAndMenu)
                                                     },
                                                     onDelete = { track ->
-                                                        watchLibraryState.selectedTrack = track
-                                                        watchLibraryState.pendingDelete = track
+                                                        watchLibraryState.selectForDeletion(track)
                                                         navigateTo(WatchDestination.DeleteTrack)
                                                     },
                                                     onAcceptOffer = ::acceptOffer,
@@ -1196,8 +1195,7 @@ class MainActivity : ComponentActivity() {
                                                     listState = wearListState,
                                                     contentPadding = scaffoldPadding,
                                                     onCancel = {
-                                                        watchLibraryState.pendingDelete = null
-                                                        watchLibraryState.selectedTrack = null
+                                                        watchLibraryState.clearSelection()
                                                         navigateTo(WatchDestination.WatchLibrary)
                                                     },
                                                     onConfirm = {
@@ -2335,7 +2333,7 @@ class MainActivity : ComponentActivity() {
     private fun playTrack(track: MusicTrack, mode: LibraryPlaybackMode = LibraryPlaybackMode.NORMAL) {
         val queue = watchLibraryState.tracks.map { PlaylistItem("watch", it.name, it.name, it.size) }
         val startIndex = queue.indexOfFirst { it.id == track.name }.coerceAtLeast(0)
-        watchLibraryState.selectedTrack = track
+        watchLibraryState.selectForPlayback(track)
         artistName = null
         albumName = null
         loadTrackMetadata(track)
@@ -2385,8 +2383,7 @@ class MainActivity : ComponentActivity() {
 
     private fun deleteTrack(track: MusicTrack) {
         if (playingName == track.name) releasePlayer()
-        watchLibraryState.pendingDelete = null
-        watchLibraryState.selectedTrack = null
+        watchLibraryState.clearSelection()
         status = "Eliminazione di ${track.name}…"
         try {
             backgroundExecutor.execute {
