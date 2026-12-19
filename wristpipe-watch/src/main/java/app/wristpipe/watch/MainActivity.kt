@@ -180,7 +180,6 @@ class MainActivity : ComponentActivity() {
     private var selectedCacheFile by mutableStateOf<File?>(null)
     private var pendingCacheAction by mutableStateOf("")
     private var cacheCountdownTick by mutableStateOf(System.currentTimeMillis())
-    private var progressiveAudioSource: ProgressiveAudioDataSource? = null
     private var selectedTrack by mutableStateOf<MusicTrack?>(null)
     private var pendingDelete by mutableStateOf<MusicTrack?>(null)
     private var playingName by mutableStateOf<String?>(null)
@@ -229,10 +228,11 @@ class MainActivity : ComponentActivity() {
     private var metadataLoadSequence = 0L
     private var playbackService: WatchPlaybackService? = null
     private var playbackServiceBound = false
+    // Conserva l'ultima richiesta mentre il binding Android completa onServiceConnected.
+    private var pendingPlaybackQueueAction: (() -> Unit)? = null
     private val remoteAudioReceiveListener = object : RemoteAudioReceiveListener {
         override fun onSourceReady(requestId: String, source: ProgressiveAudioDataSource) {
             if (requestId != pendingRemoteRequestId) return
-            progressiveAudioSource = source
             status = "Buffer iniziale in caricamento…"
         }
         override fun onProgress(requestId: String, receivedBytes: Long, expectedSize: Long) {
@@ -378,6 +378,11 @@ class MainActivity : ComponentActivity() {
             }
             WristPipeDiagnosticLog.append(this@MainActivity, "PLAYBACK_SERVICE_BOUND",
                 "playerPresent=${playbackService?.playbackSnapshot?.prepared == true}")
+            if (!isDestroyed && !isFinishing) {
+                val pendingAction = pendingPlaybackQueueAction
+                pendingPlaybackQueueAction = null
+                pendingAction?.invoke()
+            }
         }
 
         override fun onServiceDisconnected(name: android.content.ComponentName) {
@@ -1529,6 +1534,7 @@ class MainActivity : ComponentActivity() {
         connectionHandler.removeCallbacks(connectionMonitor)
         // The service owns playback. A configuration change detaches this
         // UI client without stopping audio; an explicit app exit still releases it.
+        pendingPlaybackQueueAction = null
         if (isFinishing && !isChangingConfigurations) {
             releasePlayer()
         } else {
@@ -1718,13 +1724,26 @@ class MainActivity : ComponentActivity() {
         startIndex: Int = 0
     ) {
         shuffleEnabled = shuffle
+        val queue = items.toList()
         ensurePlaybackServiceRunning()
         val service = playbackService
-        if (service == null) {
-            status = "Servizio di riproduzione non disponibile."
+        if (service != null) {
+            pendingPlaybackQueueAction = null
+            service.setPlaybackQueue(queue, shuffle, startPaused, mode, startIndex)
             return
         }
-        service.setPlaybackQueue(items, shuffle, startPaused, mode, startIndex)
+
+        // Il binding è asincrono: non perdere la coda se il callback arriva dopo il tap.
+        // Una richiesta successiva sostituisce questa, così viene eseguita solo l'ultima.
+        pendingPlaybackQueueAction = {
+            val connectedService = playbackService
+            if (connectedService != null && !isDestroyed && !isFinishing) {
+                connectedService.setPlaybackQueue(queue, shuffle, startPaused, mode, startIndex)
+            } else if (!isDestroyed) {
+                status = "Servizio di riproduzione non disponibile."
+            }
+        }
+        status = "Avvio del servizio di riproduzione…"
     }
 
     private fun playSelectedTracks() {
@@ -2531,7 +2550,6 @@ class MainActivity : ComponentActivity() {
         WristPipeDiagnosticLog.append(this, "PLAYER_RELEASE",
             "page=${currentDestination.page} playing=$isPlaying prepared=$playerPrepared pos=$playbackPositionMs bytes=$remoteReceivedBytes")
         playbackService?.releasePlayback(preserveQueue)
-        progressiveAudioSource = null
         resetBufferingState()
         playingName = null
         remotePlayingName = null

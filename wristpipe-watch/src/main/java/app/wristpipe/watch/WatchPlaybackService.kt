@@ -204,7 +204,10 @@ class WatchPlaybackService : Service() {
             .addOnSuccessListener {
                 pendingIncomingOffer = null
                 acceptedIncomingOfferId = null
-                mainHandler.post { incomingTransferListener?.onIncomingTransferStatus("Trasferimento rifiutato.") }
+                mainHandler.post {
+                    stopForegroundPlaybackIfIdle()
+                    incomingTransferListener?.onIncomingTransferStatus("Trasferimento rifiutato.")
+                }
             }
             .addOnFailureListener { error ->
                 mainHandler.post {
@@ -241,6 +244,7 @@ class WatchPlaybackService : Service() {
                         acceptedIncomingOfferId = null
                     }
                     mainHandler.post {
+                        stopForegroundPlaybackIfIdle()
                         incomingTransferListener?.onIncomingTransferCompleted(incoming, received.file, received.sha256)
                     }
                 } catch (error: Exception) {
@@ -248,7 +252,10 @@ class WatchPlaybackService : Service() {
                     val reason = error.cause?.localizedMessage ?: error.localizedMessage ?: "Errore sconosciuto."
                     WristPipeDiagnosticLog.append(this, "SERVICE_INCOMING_TRANSFER_FAILED",
                         "transfer=${incoming.id} error=${error.javaClass.simpleName} reason=$reason")
-                    mainHandler.post { incomingTransferListener?.onIncomingTransferFailed(reason) }
+                    mainHandler.post {
+                        stopForegroundPlaybackIfIdle()
+                        incomingTransferListener?.onIncomingTransferFailed(reason)
+                    }
                 }
             }
         } catch (error: java.util.concurrent.RejectedExecutionException) {
@@ -294,7 +301,7 @@ class WatchPlaybackService : Service() {
         queueStartPaused = startPaused
         publishQueueState()
         if (playbackQueueIndex >= 0) startCurrentQueueItem()
-        else playbackStateListener?.onQueueFinished()
+        else finishPlaybackQueue()
     }
 
     internal fun setShuffleEnabled(enabled: Boolean) {
@@ -496,7 +503,22 @@ class WatchPlaybackService : Service() {
         queueFailurePending = false
         releasePlayback(preserveQueue = true)
         publishQueueState()
+        stopForegroundPlaybackIfIdle()
         mainHandler.post { playbackStateListener?.onQueueFinished() }
+    }
+
+    /** Stops the media foreground state only after playback and accepted transfers are idle. */
+    private fun stopForegroundPlaybackIfIdle() {
+        if (playbackQueue.isNotEmpty() || acceptedIncomingOfferId != null) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        } else {
+            @Suppress("DEPRECATION")
+            stopForeground(true)
+        }
+        // A bound Activity keeps the service instance alive; this only clears its started state.
+        stopSelf()
+        WristPipeDiagnosticLog.append(this, "PLAYBACK_FOREGROUND_STOPPED", "queueEmpty=true incomingTransferActive=false")
     }
 
     private fun snapshotPlayback() = WatchPlaybackSnapshot(playerPrepared, playerPlaying, playbackPositionMs, playbackDurationMs, playerBuffering, currentPlaybackName)
