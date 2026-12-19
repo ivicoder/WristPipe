@@ -16,16 +16,29 @@ import androidx.wear.ongoing.OngoingActivity
 import androidx.wear.ongoing.Status
 
 /**
- * Keeps the Watch playback task visible while audio is playing or buffering.
+ * Process-scoped owner of the platform MediaPlayer session.
  *
- * The player and remote stream are still owned by MainActivity in this migration
- * step. The ongoing activity gives Wear OS a persistent, one-tap route back to
- * the reader instead of relying on the Activity being resumed automatically.
+ * The Activity binds for access to the session. Playback callbacks and remote
+ * stream orchestration are migrated into this service in the following steps.
  */
 class WatchPlaybackService : Service() {
+    inner class LocalBinder : IBinder() {
+        fun service(): WatchPlaybackService = this@WatchPlaybackService
+    }
+
+    private val binder = LocalBinder()
+    internal lateinit var playbackSession: WatchPlaybackSession
+        private set
 
     override fun onCreate() {
         super.onCreate()
+        val audioAttributes = android.media.AudioAttributes.Builder()
+            .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC)
+            .build()
+        playbackSession = WatchPlaybackSession(
+            WatchMediaPlayerFactory(applicationContext, audioAttributes)
+        )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
@@ -55,11 +68,12 @@ class WatchPlaybackService : Service() {
     }
 
     override fun onDestroy() {
+        playbackSession.release()
         WristPipeDiagnosticLog.append(this, "PLAYBACK_SERVICE_STOPPED")
         super.onDestroy()
     }
 
-    override fun onBind(intent: Intent?): IBinder? = null
+    override fun onBind(intent: Intent?): IBinder = binder
 
     private fun buildNotification(): Notification {
         val openReaderIntent = Intent(this, MainActivity::class.java).apply {

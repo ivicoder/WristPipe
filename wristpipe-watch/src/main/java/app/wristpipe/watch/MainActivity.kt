@@ -295,9 +295,28 @@ class MainActivity : ComponentActivity() {
     // né la coda usata per i trasferimenti audio Wearable.
     private val backgroundExecutor = Executors.newSingleThreadExecutor()
     private var metadataLoadSequence = 0L
-    private val mediaPlayerSession: WatchPlaybackSession by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
-        WatchPlaybackSession(mediaPlayerFactory)
+    private var playbackService: WatchPlaybackService? = null
+    private var playbackServiceBound = false
+    private val playbackServiceConnection = object : android.content.ServiceConnection {
+        override fun onServiceConnected(name: android.content.ComponentName, binder: android.os.IBinder) {
+            val localBinder = binder as? WatchPlaybackService.LocalBinder ?: return
+            playbackService = localBinder.service()
+            playbackServiceBound = true
+            WristPipeDiagnosticLog.append(this@MainActivity, "PLAYBACK_SERVICE_BOUND",
+                "playerPresent=${playbackService?.playbackSession?.current != null}")
+        }
+
+        override fun onServiceDisconnected(name: android.content.ComponentName) {
+            playbackService = null
+            playbackServiceBound = false
+            WristPipeDiagnosticLog.append(this@MainActivity, "PLAYBACK_SERVICE_DISCONNECTED")
+        }
     }
+
+    private val mediaPlayerSession: WatchPlaybackSession
+        get() = checkNotNull(playbackService?.playbackSession) {
+            "Playback service non ancora connesso: comando audio non disponibile."
+        }
     private val mediaPlayer: MediaPlayer?
         get() = mediaPlayerSession.current
     private val audioManager by lazy { getSystemService(AUDIO_SERVICE) as AudioManager }
@@ -607,9 +626,7 @@ class MainActivity : ComponentActivity() {
         WatchAudioFocusController(this, ::handleAudioFocusChange)
     }
 
-    private val mediaPlayerFactory: WatchMediaPlayerFactory by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
-        WatchMediaPlayerFactory(applicationContext, audioFocusController.audioAttributes)
-    }
+
 
     private val messageListener = MessageClient.OnMessageReceivedListener { event ->
         when (event.path) {
@@ -768,7 +785,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         logAndRequestNotificationPermission()
-        WristPipeDiagnosticLog.append(this, "ACTIVITY_CREATE", "savedState=${savedInstanceState != null}")
+        val playbackIntent = android.content.Intent(this, WatchPlaybackService::class.java)
+        playbackServiceBound = bindService(playbackIntent, playbackServiceConnection, BIND_AUTO_CREATE)
+        WristPipeDiagnosticLog.append(this, "ACTIVITY_CREATE", "savedState=${savedInstanceState != null} playbackBindRequested=$playbackServiceBound")
         try {
             val screenFilter = android.content.IntentFilter().apply {
                 addAction(android.content.Intent.ACTION_SCREEN_OFF)
