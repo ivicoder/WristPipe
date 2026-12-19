@@ -1,15 +1,39 @@
 package app.wristpipe.watch
 
+import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import java.io.File
 
 /**
- * Snapshot state for the local Watch library UI.
- *
- * Keeps the selected and pending-delete track aligned with refreshed file
- * instances without taking ownership of playback or storage operations.
+ * Owns the Watch music library: filesystem discovery/deletion and its observable
+ * selection state. Playback queue execution remains in WatchPlaybackService.
  */
+internal class WatchLibraryController(context: Context) {
+    val directory: File = File(context.applicationContext.filesDir, LIBRARY_DIRECTORY)
+    val state = WatchLibraryState()
+
+    fun loadTracks(): List<MusicTrack> {
+        if (!directory.exists()) directory.mkdirs()
+        return directory.listFiles()
+            ?.asSequence()
+            ?.filter { it.isFile && it.extension.lowercase() in SUPPORTED_EXTENSIONS }
+            ?.map(::MusicTrack)
+            ?.sortedBy { it.name.lowercase() }
+            ?.toList()
+            ?: emptyList()
+    }
+
+    fun delete(track: MusicTrack): Boolean =
+        runCatching { track.file.delete() }.getOrDefault(false)
+
+    companion object {
+        private const val LIBRARY_DIRECTORY = "music"
+        private val SUPPORTED_EXTENSIONS = setOf("mp3", "m4a")
+    }
+}
+
 internal class WatchLibraryState {
     var tracks by mutableStateOf<List<MusicTrack>>(emptyList())
         private set
