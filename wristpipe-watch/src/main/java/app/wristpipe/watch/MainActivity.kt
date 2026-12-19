@@ -988,7 +988,7 @@ class MainActivity : ComponentActivity() {
                                                     onOpenCache = menuOnOpenCache
                                                 )
                                                 WatchDestination.WatchLibrary -> WatchLibraryScreen(
-                                                    watchLibraryState.tracks = watchLibraryState.tracks,
+                                                    tracks = watchLibraryState.tracks,
                                                     listState = wearListState,
                                                     contentPadding = scaffoldPadding,
                                                     trackKey = { "watch-library-${it.name}" },
@@ -1040,7 +1040,7 @@ class MainActivity : ComponentActivity() {
                                                     title = "BRANI SUL WATCH",
                                                     emptyMessage = "Nessun brano offline sul Watch.",
                                                     selectedCount = playlistSelection.size,
-                                                    watchLibraryState.tracks = watchLibraryState.tracks,
+                                                    tracks = watchLibraryState.tracks,
                                                     trackKey = { it.name },
                                                     trackId = { it.name },
                                                     trackName = { it.name },
@@ -1067,7 +1067,7 @@ class MainActivity : ComponentActivity() {
                                                     title = "BRANI SUL TELEFONO",
                                                     emptyMessage = "Nessun brano trovato. Verifica la connessione con il telefono.",
                                                     selectedCount = playlistSelection.size,
-                                                    watchLibraryState.tracks = remoteTracks,
+                                                    tracks = remoteTracks,
                                                     trackKey = { it.id },
                                                     trackId = { it.id },
                                                     trackName = { it.name },
@@ -1096,7 +1096,7 @@ class MainActivity : ComponentActivity() {
                                                     formatSize = { formatSize(it) }
                                                 )
                                                 WatchDestination.PhoneLibrary -> PhoneLibraryScreen(
-                                                    watchLibraryState.tracks = remoteTracks,
+                                                    tracks = remoteTracks,
                                                     listState = wearListState,
                                                     contentPadding = scaffoldPadding,
                                                     trackKey = { "remote-${it.id}" },
