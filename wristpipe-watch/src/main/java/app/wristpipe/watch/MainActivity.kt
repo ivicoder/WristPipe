@@ -1507,7 +1507,14 @@ class MainActivity : ComponentActivity() {
         activityResumed = false
         connectionHandler.removeCallbacks(connectionMonitor)
         clearRemoteRequestTimeout()
-        releasePlayer()
+        // The service owns MediaPlayer. A configuration change detaches this
+        // UI client without stopping audio; an explicit app exit still releases it.
+        if (isFinishing && !isChangingConfigurations) {
+            releasePlayer()
+        } else {
+            WristPipeDiagnosticLog.append(this, "PLAYER_RETAINED_BY_SERVICE",
+                "changingConfig=$isChangingConfigurations finishing=$isFinishing playing=$isPlaying")
+        }
         playbackService?.setAudioFocusChangeListener(null)
         if (playbackServiceBound) {
             try { unbindService(playbackServiceConnection) } catch (_: IllegalArgumentException) { }
