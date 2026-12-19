@@ -156,6 +156,9 @@ class MainActivity : ComponentActivity() {
     private var playlistStatus by mutableStateOf("Seleziona brani dalle due librerie.")
     private var playlistShuffle by mutableStateOf(false)
     private var shuffleEnabled by mutableStateOf(false)
+    private val watchLibraryRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        WatchLibraryRepository(applicationContext)
+    }
     private val playlistRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { WatchPlaylistRepository(applicationContext) }
     private val temporaryCacheRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { WatchTemporaryCacheRepository(applicationContext) }
     private var savedPlaylists by mutableStateOf<List<JSONObject>>(emptyList())
@@ -402,13 +405,7 @@ class MainActivity : ComponentActivity() {
         val protectedCachePath = remoteTempFile?.absolutePath
         val protectActivePlayback = isPlaying
         backgroundExecutor.execute {
-            val library = File(filesDir, "music")
-            if (!library.exists()) library.mkdirs()
-            val loadedTracks = library.listFiles()
-                ?.filter { it.isFile && it.extension.lowercase() in setOf("mp3", "m4a") }
-                ?.map { MusicTrack(it) }
-                ?.sortedBy { it.name.lowercase() }
-                ?: emptyList()
+            val loadedTracks = watchLibraryRepository.loadTracks()
 
             val now = System.currentTimeMillis()
             temporaryCacheRepository.deleteExpired(
@@ -1415,8 +1412,9 @@ class MainActivity : ComponentActivity() {
         backgroundExecutor.execute {
             try {
                 require(source.exists()) { "Il file temporaneo non è più disponibile." }
-                val library = File(filesDir, "music")
-                val destination = temporaryCacheRepository.copyToLibrary(source, trackName, library)
+                val destination = temporaryCacheRepository.copyToLibrary(
+                    source, trackName, watchLibraryRepository.directory
+                )
                 runOnUiThread {
                     if (remoteTempFile == source) remoteTempFile = null
                     refreshLibraryAsync()
@@ -2311,13 +2309,7 @@ class MainActivity : ComponentActivity() {
     // Aggiorna la libreria fuori dal thread UI, così il cambio scheda resta immediato.
     private fun refreshLibraryAsync(onComplete: (() -> Unit)? = null) {
         backgroundExecutor.execute {
-            val library = File(filesDir, "music")
-            if (!library.exists()) library.mkdirs()
-            val loadedTracks = library.listFiles()
-                ?.filter { it.isFile && it.extension.lowercase() in setOf("mp3", "m4a") }
-                ?.map { MusicTrack(it) }
-                ?.sortedBy { it.name.lowercase() }
-                ?: emptyList()
+            val loadedTracks = watchLibraryRepository.loadTracks()
             runOnUiThread {
                 tracks = loadedTracks
                 selectedTrack?.let { selected ->
@@ -2408,7 +2400,7 @@ class MainActivity : ComponentActivity() {
         status = "Eliminazione di ${track.name}…"
         try {
             backgroundExecutor.execute {
-                val deleted = try { track.file.delete() } catch (_: Exception) { false }
+                val deleted = watchLibraryRepository.delete(track)
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     refreshLibraryAsync()
