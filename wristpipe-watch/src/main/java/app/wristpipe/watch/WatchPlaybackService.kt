@@ -40,7 +40,7 @@ internal interface WatchPlaybackStateListener {
     fun onPlaybackCompleted(trackName: String?)
     fun onPlaybackError(message: String)
     fun onQueueChanged(items: List<PlaylistItem>, index: Int)
-    fun onQueueItemRequested(item: PlaylistItem, startPaused: Boolean)
+    fun onQueueStatus(message: String)
     fun onQueueFinished()
 }
 
@@ -51,6 +51,7 @@ internal interface RemoteAudioReceiveListener {
     fun onFailed(requestId: String, message: String, receivedBytes: Long)
     fun onChannelClosed(requestId: String, channel: ChannelClient.Channel)
     fun onStatus(requestId: String, message: String, terminal: Boolean)
+    fun onRemoteTrackSelected(requestId: String?, trackId: String, trackName: String, expectedSize: Long, cachedFile: File?)
 }
 
 class WatchPlaybackService : Service() {
@@ -120,14 +121,11 @@ class WatchPlaybackService : Service() {
                 if (playbackStateListener !== target) return@post
                 target.onPlaybackStateChanged(snapshotPlayback())
                 target.onQueueChanged(playbackQueue, playbackQueueIndex)
-                if (playbackQueueIndex in playbackQueue.indices && mediaPlayer == null && activeRemoteRequestId == null) {
-                    dispatchCurrentQueueItem(target)
-                }
             }
         }
     }
 
-    fun setPlaybackQueue(items: List<PlaylistItem>, shuffle: Boolean = false, startPaused: Boolean = false) {
+    internal fun setPlaybackQueue(items: List<PlaylistItem>, shuffle: Boolean = false, startPaused: Boolean = false) {
         check(Looper.myLooper() == Looper.getMainLooper()) { "Playback queue must be changed on the main thread." }
         val validItems = items.filter { it.source == "watch" || it.source == "phone" }
             .filter { it.id.isNotBlank() && it.name.isNotBlank() }
@@ -135,11 +133,11 @@ class WatchPlaybackService : Service() {
         playbackQueueIndex = if (playbackQueue.isEmpty()) -1 else 0
         queueStartPaused = startPaused
         publishQueueState()
-        if (playbackQueueIndex >= 0) dispatchCurrentQueueItem()
+        if (playbackQueueIndex >= 0) startCurrentQueueItem()
         else playbackStateListener?.onQueueFinished()
     }
 
-    fun clearPlaybackQueue() {
+    internal fun clearPlaybackQueue() {
         check(Looper.myLooper() == Looper.getMainLooper()) { "Playback queue must be changed on the main thread." }
         playbackQueue = emptyList()
         playbackQueueIndex = -1
@@ -147,7 +145,7 @@ class WatchPlaybackService : Service() {
         publishQueueState()
     }
 
-    fun advancePlaybackQueue(step: Int = 1): Boolean {
+    internal fun advancePlaybackQueue(step: Int = 1): Boolean {
         check(Looper.myLooper() == Looper.getMainLooper()) { "Playback queue must be changed on the main thread." }
         if (playbackQueueIndex !in playbackQueue.indices || step == 0) return false
         val next = playbackQueueIndex + step
@@ -158,16 +156,71 @@ class WatchPlaybackService : Service() {
         playbackQueueIndex = next
         queueStartPaused = false
         publishQueueState()
-        dispatchCurrentQueueItem()
+        startCurrentQueueItem()
         return true
     }
 
-    private fun dispatchCurrentQueueItem(target: WatchPlaybackStateListener? = playbackStateListener) {
+    private fun startCurrentQueueItem() {
         val item = playbackQueue.getOrNull(playbackQueueIndex) ?: return
-        val listener = target ?: return
         val startPaused = queueStartPaused
         queueStartPaused = false
-        listener.onQueueItemRequested(item, startPaused)
+        releasePlayback(preserveQueue = true)
+
+        val localDirectory = File(filesDir, "music")
+        val audioFiles = localDirectory.listFiles()?.filter {
+            it.isFile && it.extension.lowercase() in setOf("mp3", "m4a")
+        }.orEmpty()
+        fun normalized(name: String): String = File(name).name.trim()
+            .replace(Regex("[^A-Za-z0-9._ -]"), "_")
+            .lowercase(java.util.Locale.ROOT)
+
+        val localFile = if (item.source == "watch") {
+            audioFiles.firstOrNull { it.name == item.id || it.name == item.name }
+                ?: audioFiles.firstOrNull { normalized(it.name) == normalized(item.id) || normalized(it.name) == normalized(item.name) }
+        } else {
+            audioFiles.firstOrNull { normalized(it.name) == normalized(item.name) }
+        }
+
+        if (localFile != null) {
+            if (!requestAudioFocus()) {
+                playbackStateListener?.onQueueStatus("Impossibile ottenere il controllo audio per ${item.name}.")
+                advancePlaybackQueue()
+                return
+            }
+            playFile(localFile, item.name, startPaused)
+            return
+        }
+
+        if (item.source == "watch") {
+            playbackStateListener?.onQueueStatus("Brano non trovato sul Watch: ${item.name}. Passo al successivo.")
+            advancePlaybackQueue()
+            return
+        }
+
+        val remoteTrack = RemoteMusicTrack(item.id, item.name, item.size)
+        val cachedFile = temporaryCacheRepository.remoteFile(remoteTrack)
+        if (cachedFile.isFile && item.size > 0L && cachedFile.length() == item.size) {
+            val listener = remoteAudioReceiveListener
+            if (listener != null) mainHandler.post {
+                if (remoteAudioReceiveListener === listener) {
+                    listener.onRemoteTrackSelected(null, item.id, item.name, item.size, cachedFile)
+                }
+            }
+            if (!requestAudioFocus()) {
+                playbackStateListener?.onQueueStatus("Impossibile ottenere il controllo audio per ${item.name}.")
+                advancePlaybackQueue()
+                return
+            }
+            playFile(cachedFile, item.name, startPaused)
+            return
+        }
+
+        if (!requestAudioFocus()) {
+            playbackStateListener?.onQueueStatus("Impossibile ottenere il controllo audio per ${item.name}.")
+            advancePlaybackQueue()
+            return
+        }
+        requestRemoteAudio(java.util.UUID.randomUUID().toString(), item.id, item.name, item.size, startPaused)
     }
 
     private fun publishQueueState() {
@@ -379,6 +432,13 @@ class WatchPlaybackService : Service() {
         cancelRemoteAudioRequest()
         activeRemoteRequest = RemoteAudioRequest(requestId, trackId, trackName, expectedSize, startPaused = startPaused)
         activeRemoteRequestId = requestId
+        val listener = remoteAudioReceiveListener
+        if (listener != null) mainHandler.post {
+            if (remoteAudioReceiveListener === listener && activeRemoteRequestId == requestId) {
+                listener.onRemoteTrackSelected(requestId, trackId, trackName, expectedSize, null)
+            }
+        }
+        activeRemoteRequestId = requestId
         remoteRetryCount = 0
         remoteReceivedBytes = 0L
         scheduleRemoteRequestTimeout(requestId)
@@ -396,6 +456,42 @@ class WatchPlaybackService : Service() {
     fun handleRemotePlayFailure(requestId: String, message: String, retryable: Boolean) {
         if (activeRemoteRequestId != requestId) return
         if (retryable) scheduleRemoteRetry(requestId, message) else failRemoteRequest(requestId, message)
+    }
+
+    internal fun receiveRemotePlayReady(data: ByteArray) {
+        try {
+            val response = JSONObject(String(data, Charsets.UTF_8))
+            val id = response.optString("requestId")
+            val request = activeRemoteRequest?.takeIf { it.id == id } ?: return
+            request.expectedSize = response.optLong("size", request.expectedSize).coerceAtLeast(0L)
+            request.durationMs = response.optLong("durationMs", 0L)
+                .coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
+            remoteReceivedBytes = response.optLong("offset", remoteReceivedBytes).coerceAtLeast(0L)
+            scheduleRemoteRequestTimeout(id)
+            postRemoteAudioEvent { it.onProgress(id, remoteReceivedBytes, request.expectedSize) }
+            postRemoteStatus(id, "Ricezione audio: " +
+                (if (request.expectedSize > 0L) (remoteReceivedBytes * 100L / request.expectedSize).toInt() else 0) +
+                "% · " + response.optString("name", request.trackName))
+        } catch (error: Exception) {
+            WristPipeDiagnosticLog.append(this, "REMOTE_PLAY_READY_PARSE_FAILED", error.javaClass.simpleName)
+        }
+    }
+
+    internal fun receiveRemotePlayFailure(data: ByteArray) {
+        try {
+            val response = JSONObject(String(data, Charsets.UTF_8))
+            val id = response.optString("requestId")
+            if (activeRemoteRequestId != id) return
+            handleRemotePlayFailure(
+                id,
+                response.optString("message", "errore dal telefono"),
+                response.optBoolean("retryable", true)
+            )
+        } catch (error: Exception) {
+            val id = activeRemoteRequestId ?: return
+            postRemoteStatus(id, "Il telefono ha segnalato un errore durante la richiesta audio.")
+            WristPipeDiagnosticLog.append(this, "REMOTE_PLAY_FAILURE_PARSE_FAILED", error.javaClass.simpleName)
+        }
     }
 
     fun cancelRemoteAudioRequest() {

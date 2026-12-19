@@ -284,6 +284,20 @@ class MainActivity : ComponentActivity() {
             if (terminal) { pendingRemoteRequestId = null; remoteReconnectInProgress = false }
             else remoteReconnectInProgress = message.startsWith("Collegamento interrotto") || message.startsWith("Ricollegamento")
         }
+        override fun onRemoteTrackSelected(requestId: String?, trackId: String, trackName: String, expectedSize: Long, cachedFile: File?) {
+            if (isDestroyed) return
+            pendingRemoteRequestId = requestId
+            remotePlayingId = trackId
+            remotePlayingName = trackName
+            remoteExpectedSize = expectedSize
+            remoteTempFile = cachedFile
+            remoteReceivedBytes = cachedFile?.length() ?: 0L
+            remoteProgressBytes = remoteReceivedBytes
+            remoteTransferFinalized = cachedFile != null
+            remoteReconnectInProgress = false
+            selectedTrack = null
+            playingName = null
+        }
     }
     private val playbackStateListener = object : WatchPlaybackStateListener {
         override fun onPlaybackStateChanged(snapshot: WatchPlaybackSnapshot) {
@@ -316,9 +330,11 @@ class MainActivity : ComponentActivity() {
             if (isDestroyed) return
             activePlaylistQueue = items
             activePlaylistIndex = index
+            activePlaybackSource = items.getOrNull(index)?.source ?: activePlaybackSource
+            activePhoneTrackId = items.getOrNull(index)?.id?.takeIf { items.getOrNull(index)?.source == "phone" }
         }
-        override fun onQueueItemRequested(item: PlaylistItem, startPaused: Boolean) {
-            if (!isDestroyed) startQueueItem(item, startPaused)
+        override fun onQueueStatus(message: String) {
+            if (!isDestroyed) status = message
         }
         override fun onQueueFinished() {
             if (!isDestroyed) status = "Playlist terminata."
@@ -691,8 +707,8 @@ class MainActivity : ComponentActivity() {
             }
             PLAYLIST_SYNC_PATH -> Handler(Looper.getMainLooper()).postDelayed({ refreshSavedPlaylists() }, 250L)
             REMOTE_LIBRARY_RESPONSE -> receiveRemoteLibrary(event.data)
-            REMOTE_PLAY_READY -> receiveRemotePlayReady(event.data)
-            REMOTE_PLAY_FAILED -> receiveRemotePlayFailure(event.data)
+            REMOTE_PLAY_READY -> playbackService?.receiveRemotePlayReady(event.data)
+            REMOTE_PLAY_FAILED -> playbackService?.receiveRemotePlayFailure(event.data)
             OFFER_PATH -> receiveOffer(event)
         }
     }
@@ -703,7 +719,6 @@ class MainActivity : ComponentActivity() {
                 "path=${channel.path} page=${currentDestination.page} playing=$isPlaying")
             if (channel.path.startsWith(REMOTE_CHANNEL_PREFIX)) {
                 val requestId = channel.path.removePrefix(REMOTE_CHANNEL_PREFIX)
-                if (requestId != pendingRemoteRequestId) { Wearable.getChannelClient(this@MainActivity).close(channel); return }
                 remoteReconnectInProgress = false
                 val service = playbackService
                 if (service == null) {
@@ -1750,23 +1765,6 @@ class MainActivity : ComponentActivity() {
         service.setPlaybackQueue(items, shuffle, startPaused)
     }
 
-    private fun startQueueItem(item: PlaylistItem, startPaused: Boolean) {
-        activePlaybackSource = "playlist"
-        activePhoneTrackId = item.id.takeIf { item.source == "phone" }
-        pauseOnNextPreparedPlayback = startPaused
-        if (item.source == "watch") {
-            val local = tracks.firstOrNull { it.name == item.id || it.name == item.name }
-            if (local == null) {
-                status = "Brano non trovato sul Watch: ${item.name}"
-                playbackService?.advancePlaybackQueue()
-            } else {
-                playTrack(local, fromPlaylist = true, startPaused = startPaused)
-            }
-        } else {
-            playRemoteTrack(RemoteMusicTrack(item.id, item.name, item.size), fromPlaylist = true, startPaused = startPaused)
-        }
-    }
-
     private fun playSelectedTracks() {
         val selected = mutableListOf<PlaylistItem>()
         tracks.forEach { track ->
@@ -2040,30 +2038,6 @@ class MainActivity : ComponentActivity() {
             return
         }
         service.requestRemoteAudio(requestId, track.id, track.name, track.size, pauseOnNextPreparedPlayback).also { pauseOnNextPreparedPlayback = false }
-    }
-
-    private fun receiveRemotePlayReady(data: ByteArray) {
-        try {
-            val response = JSONObject(String(data, Charsets.UTF_8))
-            val id = response.optString("requestId")
-            if (id != pendingRemoteRequestId) return
-            remoteExpectedSize = response.optLong("size", remoteExpectedSize)
-            remoteReceivedBytes = response.optLong("offset", remoteReceivedBytes).coerceAtLeast(0L)
-            remoteProgressBytes = remoteReceivedBytes
-            remoteTrackDurationMs = response.optLong("durationMs", 0L).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
-            if (remoteTrackDurationMs > 0) { playbackDurationMs = remoteTrackDurationMs; playbackPositionMs = 0 }
-            playbackService?.updateRemotePlayReady(id, remoteExpectedSize, remoteReceivedBytes, remoteTrackDurationMs)
-            status = "Ricezione audio: " + (if (remoteExpectedSize > 0) (remoteReceivedBytes * 100 / remoteExpectedSize).toInt() else 0) + "% · " + response.optString("name")
-        } catch (_: Exception) { }
-    }
-
-    private fun receiveRemotePlayFailure(data: ByteArray) {
-        try {
-            val response = JSONObject(String(data, Charsets.UTF_8))
-            val id = response.optString("requestId")
-            if (id != pendingRemoteRequestId) return
-            playbackService?.handleRemotePlayFailure(id, response.optString("message", "errore dal telefono"), response.optBoolean("retryable", true))
-        } catch (_: Exception) { status = "Il telefono ha segnalato un errore durante la richiesta audio." }
     }
 
     private fun startRemoteTempPlayback(file: File) {
