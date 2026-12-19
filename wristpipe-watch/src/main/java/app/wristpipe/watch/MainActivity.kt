@@ -312,6 +312,17 @@ class MainActivity : ComponentActivity() {
                 stopPlaybackService()
             }
         }
+        override fun onQueueChanged(items: List<PlaylistItem>, index: Int) {
+            if (isDestroyed) return
+            activePlaylistQueue = items
+            activePlaylistIndex = index
+        }
+        override fun onQueueItemRequested(item: PlaylistItem, startPaused: Boolean) {
+            if (!isDestroyed) startQueueItem(item, startPaused)
+        }
+        override fun onQueueFinished() {
+            if (!isDestroyed) status = "Playlist terminata."
+        }
     }
 
     private val playbackServiceConnection = object : android.content.ServiceConnection {
@@ -872,11 +883,9 @@ class MainActivity : ComponentActivity() {
                                 status = "Nessun brano disponibile sul Watch."
                             } else {
                                 shuffleEnabled = false
-                                activePlaylistQueue = queue
-                                activePlaylistIndex = 0
                                 status = "Riproduzione di tutti i brani Watch (" + queue.size + ")."
                                 navigateTo(WatchDestination.PlayerAndMenu)
-                                playPlaylistItem(0)
+                                startPlaybackQueue(queue)
                             }
                         }
                     }
@@ -1722,43 +1731,40 @@ class MainActivity : ComponentActivity() {
                 }
             }
             if (queue.isEmpty()) { status = "Questa playlist non contiene brani."; return }
-            if (playlist.optString("mode", "linear") == "shuffle") queue = queue.shuffled()
-            activePlaylistQueue = queue
-            activePlaylistIndex = 0
-            playlistStatus = "Riproduzione: ${playlist.optString("name", "Playlist")}" 
+            val shuffle = playlist.optString("mode", "linear") == "shuffle"
+            playlistStatus = "Riproduzione: ${playlist.optString("name", "Playlist")}"
             navigateTo(WatchDestination.PlayerAndMenu)
-            playPlaylistItem(0)
+            startPlaybackQueue(queue, shuffle = shuffle)
         } catch (error: Exception) {
             status = "Impossibile aprire la playlist: ${error.localizedMessage}"
         }
     }
 
-    private fun playPlaylistItem(index: Int, startPaused: Boolean = false) {
-        val item = activePlaylistQueue.getOrNull(index) ?: return
-        pauseOnNextPreparedPlayback = startPaused
-        activePlaylistIndex = index
+    private fun startPlaybackQueue(items: List<PlaylistItem>, shuffle: Boolean = false, startPaused: Boolean = false) {
+        ensurePlaybackServiceRunning()
+        val service = playbackService
+        if (service == null) {
+            status = "Servizio di riproduzione non disponibile."
+            return
+        }
+        service.setPlaybackQueue(items, shuffle, startPaused)
+    }
+
+    private fun startQueueItem(item: PlaylistItem, startPaused: Boolean) {
         activePlaybackSource = "playlist"
         activePhoneTrackId = item.id.takeIf { item.source == "phone" }
+        pauseOnNextPreparedPlayback = startPaused
         if (item.source == "watch") {
             val local = tracks.firstOrNull { it.name == item.id || it.name == item.name }
             if (local == null) {
                 status = "Brano non trovato sul Watch: ${item.name}"
-                advancePlaylist()
-            } else playTrack(local, fromPlaylist = true)
+                playbackService?.advancePlaybackQueue()
+            } else {
+                playTrack(local, fromPlaylist = true, startPaused = startPaused)
+            }
         } else {
-            playRemoteTrack(RemoteMusicTrack(item.id, item.name, item.size), fromPlaylist = true)
+            playRemoteTrack(RemoteMusicTrack(item.id, item.name, item.size), fromPlaylist = true, startPaused = startPaused)
         }
-    }
-
-    private fun advancePlaylist(step: Int = 1) {
-        if (activePlaylistQueue.isEmpty()) return
-        val next = activePlaylistIndex + step
-        if (next !in activePlaylistQueue.indices) {
-            activePlaylistQueue = emptyList()
-            activePlaylistIndex = -1
-            releasePlayer()
-            status = "Playlist terminata."
-        } else playPlaylistItem(next)
     }
 
     private fun playSelectedTracks() {
@@ -1777,11 +1783,10 @@ class MainActivity : ComponentActivity() {
             playlistStatus = "Seleziona almeno un brano."
             return
         }
-        activePlaylistQueue = if (shuffleEnabled) selected.shuffled() else selected
-        activePlaylistIndex = 0
+        // Queue ordering and shuffle are owned by the playback service.
         playlistStatus = "Riproduzione di \${selected.size} brani selezionati."
-        playPlaylistItem(0)
         navigateTo(WatchDestination.PlayerAndMenu)
+        startPlaybackQueue(selected, shuffle = shuffleEnabled)
     }
 
     private fun beginEditSavedPlaylist(playlist: JSONObject) {
@@ -1955,11 +1960,9 @@ class MainActivity : ComponentActivity() {
                     if (queue.isEmpty()) status = "Nessun brano disponibile sul telefono."
                     else {
                         shuffleEnabled = false
-                        activePlaylistQueue = queue
-                        activePlaylistIndex = 0
                         status = "Riproduzione di tutti i brani Phone (" + queue.size + ")."
                         navigateTo(WatchDestination.PlayerAndMenu)
-                        playPlaylistItem(0)
+                        startPlaybackQueue(queue)
                     }
                 }
                 // Il conteggio viene mostrato nella schermata Musica telefono, non nel messaggio globale.
@@ -1978,23 +1981,26 @@ class MainActivity : ComponentActivity() {
             .replace(Regex("[^A-Za-z0-9._ -]"), "_")
             .lowercase(java.util.Locale.ROOT)
 
-    private fun playRemoteTrack(track: RemoteMusicTrack, fromPlaylist: Boolean = false) {
+    private fun playRemoteTrack(track: RemoteMusicTrack, fromPlaylist: Boolean = false, startPaused: Boolean = false) {
         if (!fromPlaylist) {
             pauseOnNextPreparedPlayback = false
+            playbackService?.clearPlaybackQueue()
             activePlaylistQueue = emptyList()
             activePlaylistIndex = -1
             activePlaybackSource = "phone"
             activePhoneTrackId = track.id
+        } else {
+            pauseOnNextPreparedPlayback = startPaused
         }
         // Prefer the Watch's permanent offline copy before consulting temporary cache or requesting transfer.
         val offlineName = canonicalLibraryName(track.name)
         val offlineMatch = tracks.firstOrNull { canonicalLibraryName(it.name) == offlineName }
         if (offlineMatch != null) {
             status = "Brano già salvato offline sul Watch. Riproduzione locale…"
-            playTrack(offlineMatch, fromPlaylist = fromPlaylist, source = "phone")
+            playTrack(offlineMatch, fromPlaylist = fromPlaylist, source = "phone", startPaused = startPaused)
             return
         }
-        releasePlayer()
+        releasePlayer(preserveQueue = fromPlaylist)
         ensurePlaybackServiceRunning()
         if (!requestAudioFocus()) { stopPlaybackService(); status = "Impossibile ottenere il controllo audio."; return }
         val cached = temporaryCacheRepository.remoteFile(track)
@@ -2624,14 +2630,12 @@ class MainActivity : ComponentActivity() {
         }
 
         shuffleEnabled = false
-        activePlaylistQueue = queue
-        activePlaylistIndex = 0
         status = when (source) {
             "phone" -> "Playlist Phone riportata all'inizio. In pausa."
             "watch" -> "Playlist Watch riportata all'inizio. In pausa."
             else -> "Playlist riportata all'inizio. In pausa."
         }
-        playPlaylistItem(0, startPaused = true)
+        startPlaybackQueue(queue, startPaused = true)
     }
 
     private fun restartCurrentTrack() {
@@ -2641,15 +2645,16 @@ class MainActivity : ComponentActivity() {
         status = "Brano riportato all'inizio. In pausa."
     }
 
-    private fun playTrack(track: MusicTrack, fromPlaylist: Boolean = false, source: String = "watch") {
+    private fun playTrack(track: MusicTrack, fromPlaylist: Boolean = false, source: String = "watch", startPaused: Boolean = false) {
         if (!fromPlaylist) {
             pauseOnNextPreparedPlayback = false
+            playbackService?.clearPlaybackQueue()
             activePlaylistQueue = emptyList()
             activePlaylistIndex = -1
             activePlaybackSource = source
             if (source != "phone") activePhoneTrackId = null
         }
-        releasePlayer()
+        releasePlayer(preserveQueue = fromPlaylist)
         if (!requestAudioFocus()) {
             status = "Impossibile ottenere il controllo audio."
             return
@@ -2663,15 +2668,12 @@ class MainActivity : ComponentActivity() {
         playerPrepared = false
         isPlaying = false
         ensurePlaybackServiceRunning()
-        playbackService?.playFile(track.file, track.name, startPaused = false)
+        playbackService?.playFile(track.file, track.name, startPaused = startPaused)
             ?: run { status = "Servizio di riproduzione non disponibile."; releasePlayer() }
     }
 
     private fun handlePlaybackCompleted(trackName: String?) {
-        if (activePlaylistQueue.isNotEmpty()) {
-            if (shuffleEnabled) playNext() else advancePlaylist()
-            return
-        }
+        if (activePlaylistQueue.isNotEmpty()) return
         if (activePlaybackSource == "phone") {
             playNextPhoneTrackOrFinish()
             return
@@ -2713,10 +2715,7 @@ class MainActivity : ComponentActivity() {
 
     private fun playNext() {
         if (activePlaylistQueue.isNotEmpty()) {
-            if (shuffleEnabled) {
-                val choices = activePlaylistQueue.indices.filter { it != activePlaylistIndex }
-                if (choices.isNotEmpty()) playPlaylistItem(choices.random()) else advancePlaylist()
-            } else advancePlaylist()
+            playbackService?.advancePlaybackQueue()
             return
         }
         if (activePlaybackSource == "phone") {
@@ -2734,7 +2733,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun playPrevious() {
-        if (activePlaylistQueue.isNotEmpty()) { advancePlaylist(-1); return }
+        if (activePlaylistQueue.isNotEmpty()) { playbackService?.advancePlaybackQueue(-1); return }
         if (playerPrepared && playbackPositionMs > 3000) {
             playbackService?.seekTo(0)
             return
@@ -2753,10 +2752,14 @@ class MainActivity : ComponentActivity() {
 
     
 
-    private fun releasePlayer() {
+    private fun releasePlayer(preserveQueue: Boolean = false) {
         WristPipeDiagnosticLog.append(this, "PLAYER_RELEASE",
             "page=${currentDestination.page} playing=$isPlaying prepared=$playerPrepared pos=$playbackPositionMs bytes=$remoteReceivedBytes")
-        playbackService?.releasePlayback()
+        playbackService?.releasePlayback(preserveQueue)
+        if (!preserveQueue) {
+            activePlaylistQueue = emptyList()
+            activePlaylistIndex = -1
+        }
         progressiveAudioSource = null
         resetBufferingState()
         playingName = null

@@ -39,6 +39,9 @@ internal interface WatchPlaybackStateListener {
     fun onPlaybackStateChanged(snapshot: WatchPlaybackSnapshot)
     fun onPlaybackCompleted(trackName: String?)
     fun onPlaybackError(message: String)
+    fun onQueueChanged(items: List<PlaylistItem>, index: Int)
+    fun onQueueItemRequested(item: PlaylistItem, startPaused: Boolean)
+    fun onQueueFinished()
 }
 
 internal interface RemoteAudioReceiveListener {
@@ -67,6 +70,10 @@ class WatchPlaybackService : Service() {
     }
     private lateinit var audioFocusController: WatchAudioFocusController
     private var playbackStateListener: WatchPlaybackStateListener? = null
+    // Canonical playback queue: it survives Activity recreation with the player.
+    private var playbackQueue: List<PlaylistItem> = emptyList()
+    private var playbackQueueIndex = -1
+    private var queueStartPaused = false
     private var mediaPlayer: MediaPlayer? = null
     private var playerPrepared = false
     private var playerPlaying = false
@@ -108,8 +115,76 @@ class WatchPlaybackService : Service() {
 
     internal fun setPlaybackStateListener(listener: WatchPlaybackStateListener?) {
         playbackStateListener = listener
-        listener?.let { target -> mainHandler.post { if (playbackStateListener === target) target.onPlaybackStateChanged(snapshotPlayback()) } }
+        listener?.let { target ->
+            mainHandler.post {
+                if (playbackStateListener !== target) return@post
+                target.onPlaybackStateChanged(snapshotPlayback())
+                target.onQueueChanged(playbackQueue, playbackQueueIndex)
+                if (playbackQueueIndex in playbackQueue.indices && mediaPlayer == null && activeRemoteRequestId == null) {
+                    dispatchCurrentQueueItem(target)
+                }
+            }
+        }
     }
+
+    fun setPlaybackQueue(items: List<PlaylistItem>, shuffle: Boolean = false, startPaused: Boolean = false) {
+        check(Looper.myLooper() == Looper.getMainLooper()) { "Playback queue must be changed on the main thread." }
+        val validItems = items.filter { it.source == "watch" || it.source == "phone" }
+            .filter { it.id.isNotBlank() && it.name.isNotBlank() }
+        playbackQueue = if (shuffle) validItems.shuffled() else validItems.toList()
+        playbackQueueIndex = if (playbackQueue.isEmpty()) -1 else 0
+        queueStartPaused = startPaused
+        publishQueueState()
+        if (playbackQueueIndex >= 0) dispatchCurrentQueueItem()
+        else playbackStateListener?.onQueueFinished()
+    }
+
+    fun clearPlaybackQueue() {
+        check(Looper.myLooper() == Looper.getMainLooper()) { "Playback queue must be changed on the main thread." }
+        playbackQueue = emptyList()
+        playbackQueueIndex = -1
+        queueStartPaused = false
+        publishQueueState()
+    }
+
+    fun advancePlaybackQueue(step: Int = 1): Boolean {
+        check(Looper.myLooper() == Looper.getMainLooper()) { "Playback queue must be changed on the main thread." }
+        if (playbackQueueIndex !in playbackQueue.indices || step == 0) return false
+        val next = playbackQueueIndex + step
+        if (next !in playbackQueue.indices) {
+            finishPlaybackQueue()
+            return true
+        }
+        playbackQueueIndex = next
+        queueStartPaused = false
+        publishQueueState()
+        dispatchCurrentQueueItem()
+        return true
+    }
+
+    private fun dispatchCurrentQueueItem(target: WatchPlaybackStateListener? = playbackStateListener) {
+        val item = playbackQueue.getOrNull(playbackQueueIndex) ?: return
+        val listener = target ?: return
+        val startPaused = queueStartPaused
+        queueStartPaused = false
+        listener.onQueueItemRequested(item, startPaused)
+    }
+
+    private fun publishQueueState() {
+        val items = playbackQueue
+        val index = playbackQueueIndex
+        mainHandler.post { playbackStateListener?.onQueueChanged(items, index) }
+    }
+
+    private fun finishPlaybackQueue() {
+        playbackQueue = emptyList()
+        playbackQueueIndex = -1
+        queueStartPaused = false
+        releasePlayback(preserveQueue = true)
+        publishQueueState()
+        mainHandler.post { playbackStateListener?.onQueueFinished() }
+    }
+
     private fun snapshotPlayback() = WatchPlaybackSnapshot(playerPrepared, playerPlaying, playbackPositionMs, playbackDurationMs, playerBuffering, currentPlaybackName)
     private fun publishPlaybackState() { val state = snapshotPlayback(); mainHandler.post { playbackStateListener?.onPlaybackStateChanged(state) } }
     fun requestAudioFocus(): Boolean = audioFocusController.request()
@@ -163,7 +238,11 @@ class WatchPlaybackService : Service() {
                 playerPrepared = false
                 playbackPositionMs = playbackDurationMs
                 publishPlaybackState()
-                playbackStateListener?.onPlaybackCompleted(currentPlaybackName)
+                if (playbackQueueIndex in playbackQueue.indices) {
+                    advancePlaybackQueue()
+                } else {
+                    playbackStateListener?.onPlaybackCompleted(currentPlaybackName)
+                }
             }
             player.setOnErrorListener { failed, what, extra ->
                 if (mediaPlayer !== failed) return@setOnErrorListener true
@@ -257,10 +336,16 @@ class WatchPlaybackService : Service() {
         playbackPositionMs = if (duration > 0) position.coerceIn(0, duration) else position
         if (duration > 0) playbackDurationMs = duration
     }
-    fun releasePlayback() {
+    fun releasePlayback(preserveQueue: Boolean = false) {
         cancelRemoteAudioRequest()
         releaseCurrentPlayer(true)
         releaseProgressiveAudioDataSource()
+        if (!preserveQueue) {
+            playbackQueue = emptyList()
+            playbackQueueIndex = -1
+            queueStartPaused = false
+            publishQueueState()
+        }
         currentPlaybackName = null
         fallbackDurationMs = 0
         playbackPositionMs = 0
@@ -573,6 +658,9 @@ class WatchPlaybackService : Service() {
         cancelRemoteAudioRequest()
         remoteRequestHandler.removeCallbacksAndMessages(null)
         remoteAudioReceiveListener = null
+        playbackQueue = emptyList()
+        playbackQueueIndex = -1
+        queueStartPaused = false
         playbackIoExecutor.shutdownNow()
         setProgressiveBufferingListener(null)
         releaseProgressiveAudioDataSource()
