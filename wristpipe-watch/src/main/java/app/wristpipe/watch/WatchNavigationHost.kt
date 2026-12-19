@@ -2,7 +2,7 @@ package app.wristpipe.watch
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.ui.NavDisplay
