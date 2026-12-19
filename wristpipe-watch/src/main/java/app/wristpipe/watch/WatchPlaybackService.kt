@@ -117,7 +117,7 @@ class WatchPlaybackService : Service() {
     fun playFile(file: File, displayName: String, startPaused: Boolean = false) {
         preparePlayback(displayName, startPaused, 0) { it.setDataSource(file.absolutePath) }
     }
-    fun playProgressiveAudio(source: ProgressiveAudioDataSource, displayName: String, durationFallbackMs: Int = 0, startPaused: Boolean = false) {
+    internal fun playProgressiveAudio(source: ProgressiveAudioDataSource, displayName: String, durationFallbackMs: Int = 0, startPaused: Boolean = false) {
         preparePlayback(displayName, startPaused, durationFallbackMs) { it.setDataSource(source) }
     }
     private fun preparePlayback(displayName: String, startPaused: Boolean, durationFallbackMs: Int, setDataSource: (MediaPlayer) -> Unit) {

@@ -2134,10 +2134,7 @@ class MainActivity : ComponentActivity() {
         // LaunchedEffect: il Pager non deve ricomporsi ad ogni aggiornamento del progresso.
         LaunchedEffect(pagerState, isActive) {
             snapshotFlow {
-                Triple(
-                    isActive && pagerState.settledPage == 0 && activityResumed && playerPrepared && isPlaying,
-                    playerPrepared
-                )
+                isActive && pagerState.settledPage == 0 && activityResumed && playerPrepared && isPlaying to playerPrepared
             }.collectLatest { (shouldPoll, prepared) ->
                 if (shouldPoll) {
                     while (isActive && pagerState.settledPage == 0 && activityResumed && playerPrepared && isPlaying) {
