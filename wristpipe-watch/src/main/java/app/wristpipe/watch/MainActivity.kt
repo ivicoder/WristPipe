@@ -1483,24 +1483,6 @@ class MainActivity : ComponentActivity() {
             "Eliminati ${deleted} di ${files.size} file temporanei."
         }
     }
-
-    
-
-private fun deleteSavedPlaylist(playlist: JSONObject) {
-        try {
-            val targetId = playlist.optString("id")
-            val snapshot = playlistRepository.delete(targetId)
-            playlistController.refresh()
-            val payload = playlistRepository.payload(snapshot)
-            Wearable.getNodeClient(this).connectedNodes.addOnSuccessListener { nodes ->
-                nodes.forEach { node -> Wearable.getMessageClient(this).sendMessage(node.id, PLAYLIST_SYNC_PATH, payload) }
-            }
-            playlistState.status = "Playlist eliminata e tombstone sincronizzato."
-        } catch (error: Exception) {
-            playlistState.status = "Eliminazione playlist fallita: ${error.localizedMessage}"
-        }
-    }
-
 private fun startPlaybackQueue(
         items: List<PlaylistItem>,
         shuffle: Boolean = false,
@@ -1530,30 +1512,6 @@ private fun startPlaybackQueue(
         }
         status = "Avvio del servizio di riproduzione…"
     }
-
-private fun beginEditSavedPlaylist(playlist: JSONObject) {
-        playlistState.editingId = playlist.optString("id")
-        playlistParentDestination = WatchDestination.PlayerAndMenu
-        playlistState.nameInput = playlist.optString("name", "")
-        playlistState.shuffle = playlist.optString("mode", "linear") == "shuffle"
-        val savedTracks = playlist.optJSONArray("tracks") ?: JSONArray()
-        val restoredSelection = (0 until savedTracks.length()).mapNotNull { index ->
-            val item = savedTracks.optJSONObject(index) ?: return@mapNotNull null
-            val source = item.optString("source")
-            val id = item.optString("id")
-            if (source !in setOf("watch", "phone") || id.isBlank()) return@mapNotNull null
-            val name = item.optString("name", id)
-            val key = playlistSelectionKey(source, id)
-            PlaylistSelectionEntry(key, source, id, name, item.optLong("size"))
-        }
-        playlistState.replaceSelection(restoredSelection)
-        requestRemoteLibrary()
-        playlistState.status = "Playlist caricata: modifica nome, ordine e brani."
-        navigateTo(WatchDestination.PlaylistEditor)
-    }
-
-    
-
 // Match filenames using exactly the same canonicalization used for Watch-local copies.
     // Transfers sanitize unsupported characters to underscores on the Watch; applying
     // that rule to both library names prevents one physical file from appearing distinct
