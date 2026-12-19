@@ -840,14 +840,19 @@ class WatchPlaybackService : Service() {
         postRemoteAudioEvent { it.onFailed(id, reason, received) }
         postRemoteStatus(id, "Collegamento instabile: $reason. Ricevuti $received byte.", true)
 
-        // Queue ownership stays in this service: a terminal remote failure must not
-        // leave the current Phone track selected forever.
+        // A terminal request may advance the queue only if it still belongs to
+        // the currently selected Phone item. A missing/stale request must never
+        // skip an unrelated item that has since become current.
         mainHandler.post {
             val current = playbackQueue.getOrNull(playbackQueueIndex)
             if (failedRequest != null && current?.source == "phone" && current.id == failedRequest.trackId) {
                 handlePlaybackFailure("Impossibile ricevere ${failedRequest.trackName}: $reason.")
-            } else if (failedRequest == null) {
-                handlePlaybackFailure("Trasferimento audio non riuscito: $reason")
+            } else {
+                WristPipeDiagnosticLog.append(
+                    this,
+                    "REMOTE_FAILURE_QUEUE_MISMATCH",
+                    "request=$id requestTrack=${failedRequest?.trackId ?: "none"} currentTrack=${current?.id ?: "none"}"
+                )
             }
         }
     }
