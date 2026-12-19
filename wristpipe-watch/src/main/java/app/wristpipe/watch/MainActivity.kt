@@ -218,7 +218,7 @@ class MainActivity : ComponentActivity() {
         override fun onReceive(context: android.content.Context?, intent: android.content.Intent?) {
             val action = intent?.action ?: return
             WristPipeDiagnosticLog.append(this@MainActivity, "DISPLAY_STATE",
-                "action=$action page=${currentDestination.page} playing=$isPlaying pos=$playbackPositionMs")
+                "action=$action page=${currentDestination} playing=$isPlaying pos=$playbackPositionMs")
         }
     }
     private var screenStateReceiverRegistered = false
@@ -512,7 +512,7 @@ class MainActivity : ComponentActivity() {
             batteryRequestInFlight = false
             batteryRequestGeneration++
             WristPipeDiagnosticLog.append(this, "BATTERY_RESPONSE_TIMEOUT",
-                "attempts=$batteryRequestAttempts generation=$requestGeneration page=${currentDestination.page} resumed=$activityResumed")
+                "attempts=$batteryRequestAttempts generation=$requestGeneration page=${currentDestination} resumed=$activityResumed")
             if (currentDestination == WatchDestination.PlayerAndMenu && menuVisible && activityResumed && batteryRequestAttempts < 2) {
                 requestPhoneBatteryStatus()
             }
@@ -619,26 +619,26 @@ class MainActivity : ComponentActivity() {
         val eventAgeMs = (SystemClock.uptimeMillis() - change.uptimeMillis).coerceAtLeast(0L)
         WristPipeDiagnosticLog.append(
             this, "COMPOSE_POINTER_$layer",
-            "action=$action pointerId=${change.id.value} page=${currentDestination.page} eventAgeMs=$eventAgeMs x=${change.position.x.toInt()} y=${change.position.y.toInt()}"
+            "action=$action pointerId=${change.id.value} page=${currentDestination} eventAgeMs=$eventAgeMs x=${change.position.x.toInt()} y=${change.position.y.toInt()}"
         )
     }
 
     private fun traceFocusChange(layer: String, isFocused: Boolean, hasFocus: Boolean, isCaptured: Boolean) {
         WristPipeDiagnosticLog.append(
             this, "COMPOSE_FOCUS_$layer",
-            "page=${currentDestination.page} isFocused=$isFocused hasFocus=$hasFocus isCaptured=$isCaptured"
+            "page=${currentDestination} isFocused=$isFocused hasFocus=$hasFocus isCaptured=$isCaptured"
         )
     }
 
     private fun tracePlayerControlClick(control: String, action: () -> Unit) {
         val startedAt = SystemClock.elapsedRealtime()
-        WristPipeDiagnosticLog.append(this, "PLAYER_CONTROL_CALLBACK_BEGIN", "control=$control page=${currentDestination.page}")
+        WristPipeDiagnosticLog.append(this, "PLAYER_CONTROL_CALLBACK_BEGIN", "control=$control page=${currentDestination}")
         try {
             action()
         } finally {
             WristPipeDiagnosticLog.append(
                 this, "PLAYER_CONTROL_CALLBACK_END",
-                "control=$control page=${currentDestination.page} elapsedMs=${SystemClock.elapsedRealtime() - startedAt}"
+                "control=$control page=${currentDestination} elapsedMs=${SystemClock.elapsedRealtime() - startedAt}"
             )
         }
     }
@@ -651,7 +651,7 @@ class MainActivity : ComponentActivity() {
         } else {
             WristPipeDiagnosticLog.append(
                 this, "NAVIGATION_DISPATCH_UNAVAILABLE",
-                "destination=$destination currentPage=${currentDestination.page}"
+                "destination=$destination currentPage=${currentDestination}"
             )
         }
     }
@@ -726,7 +726,7 @@ class MainActivity : ComponentActivity() {
         val firstChild = (content as? android.view.ViewGroup)?.let { if (it.childCount > 0) it.getChildAt(0) else null }
         WristPipeDiagnosticLog.append(
             this, "TOUCH_WINDOW_SNAPSHOT",
-            "stage=$stage page=${currentDestination.page} activityWindowFocus=${decor.hasWindowFocus()} decor[${describe(decor)}] content[${describe(content)}] child[${describe(firstChild)}]"
+            "stage=$stage page=${currentDestination} activityWindowFocus=${decor.hasWindowFocus()} decor[${describe(decor)}] content[${describe(content)}] child[${describe(firstChild)}]"
         )
     }
 
@@ -749,7 +749,7 @@ class MainActivity : ComponentActivity() {
                     logTouchViewSnapshot("VIEW_ATTACHED:${v.javaClass.simpleName}")
                 }
                 override fun onViewDetachedFromWindow(v: android.view.View) {
-                    WristPipeDiagnosticLog.append(this@MainActivity, "TOUCH_VIEW_DETACHED", "class=${v.javaClass.simpleName} page=${currentDestination.page}")
+                    WristPipeDiagnosticLog.append(this@MainActivity, "TOUCH_VIEW_DETACHED", "class=${v.javaClass.simpleName} page=${currentDestination}")
                 }
             }
             view.addOnAttachStateChangeListener(attachListener)
@@ -760,7 +760,7 @@ class MainActivity : ComponentActivity() {
                     v.getLocationOnScreen(location)
                     WristPipeDiagnosticLog.append(
                         this@MainActivity, "TOUCH_VIEW_LAYOUT",
-                        "class=${v.javaClass.simpleName} page=${currentDestination.page} size=${right-left}x${bottom-top} bounds=$left,$top,$right,$bottom screen=${location[0]},${location[1]}"
+                        "class=${v.javaClass.simpleName} page=${currentDestination} size=${right-left}x${bottom-top} bounds=$left,$top,$right,$bottom screen=${location[0]},${location[1]}"
                     )
                 }
             }
@@ -786,7 +786,7 @@ class MainActivity : ComponentActivity() {
         val eventTime = event.eventTime
         val x = event.x.toInt()
         val y = event.y.toInt()
-        val pageAtDispatch = currentDestination.page
+        val pageAtDispatch = currentDestination
         val ageAtDispatch = (SystemClock.uptimeMillis() - eventTime).coerceAtLeast(0L)
         val decor = window.decorView
         val content = decor.findViewById<android.view.View>(android.R.id.content)
@@ -803,7 +803,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        WristPipeDiagnosticLog.append(this, "ACTIVITY_WINDOW_FOCUS", "hasFocus=$hasFocus page=${currentDestination.page}")
+        WristPipeDiagnosticLog.append(this, "ACTIVITY_WINDOW_FOCUS", "hasFocus=$hasFocus page=${currentDestination}")
         logTouchViewSnapshot("WINDOW_FOCUS:$hasFocus")
     }
 
@@ -891,27 +891,27 @@ class MainActivity : ComponentActivity() {
                     val rootComposeView = LocalView.current
                     var lastRootGeometry by remember { mutableStateOf("") }
                     DisposableEffect(rootComposeView) {
-                        WristPipeDiagnosticLog.append(this@MainActivity, "ROOT_POINTER_COMPOSE_ENTER", "page=${currentDestination.page} view=${rootComposeView.javaClass.simpleName}")
+                        WristPipeDiagnosticLog.append(this@MainActivity, "ROOT_POINTER_COMPOSE_ENTER", "page=${currentDestination} view=${rootComposeView.javaClass.simpleName}")
                         val attachListener = object : android.view.View.OnAttachStateChangeListener {
                             override fun onViewAttachedToWindow(v: android.view.View) {
-                                WristPipeDiagnosticLog.append(this@MainActivity, "ROOT_POINTER_VIEW_ATTACHED", "page=${currentDestination.page} class=${v.javaClass.simpleName} attached=${v.isAttachedToWindow}")
+                                WristPipeDiagnosticLog.append(this@MainActivity, "ROOT_POINTER_VIEW_ATTACHED", "page=${currentDestination} class=${v.javaClass.simpleName} attached=${v.isAttachedToWindow}")
                                 logTouchViewSnapshot("COMPOSE_VIEW_ATTACHED")
                             }
                             override fun onViewDetachedFromWindow(v: android.view.View) {
-                                WristPipeDiagnosticLog.append(this@MainActivity, "ROOT_POINTER_VIEW_DETACHED", "page=${currentDestination.page} class=${v.javaClass.simpleName}")
+                                WristPipeDiagnosticLog.append(this@MainActivity, "ROOT_POINTER_VIEW_DETACHED", "page=${currentDestination} class=${v.javaClass.simpleName}")
                             }
                         }
                         rootComposeView.addOnAttachStateChangeListener(attachListener)
                         onDispose {
                             rootComposeView.removeOnAttachStateChangeListener(attachListener)
-                            WristPipeDiagnosticLog.append(this@MainActivity, "ROOT_POINTER_COMPOSE_EXIT", "page=${currentDestination.page}")
+                            WristPipeDiagnosticLog.append(this@MainActivity, "ROOT_POINTER_COMPOSE_EXIT", "page=${currentDestination}")
                         }
                     }
                     Box(
                         Modifier.fillMaxSize()
                             .onGloballyPositioned { coordinates ->
                                 val position = coordinates.positionInWindow()
-                                val geometry = "page=${currentDestination.page} size=${coordinates.size.width}x${coordinates.size.height} position=${position.x.toInt()},${position.y.toInt()} attached=${rootComposeView.isAttachedToWindow} shown=${rootComposeView.isShown}"
+                                val geometry = "page=${currentDestination} size=${coordinates.size.width}x${coordinates.size.height} position=${position.x.toInt()},${position.y.toInt()} attached=${rootComposeView.isAttachedToWindow} shown=${rootComposeView.isShown}"
                                 if (geometry != lastRootGeometry) {
                                     lastRootGeometry = geometry
                                     WristPipeDiagnosticLog.append(this@MainActivity, "ROOT_POINTER_GEOMETRY", geometry)
@@ -1353,7 +1353,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         if (intent.getBooleanExtra("app.wristpipe.watch.OPEN_READER", false)) {
-            WristPipeDiagnosticLog.append(this, "ONGOING_ACTIVITY_TAPPED", "playing=$isPlaying pageBefore=${currentDestination.page}")
+            WristPipeDiagnosticLog.append(this, "ONGOING_ACTIVITY_TAPPED", "playing=$isPlaying pageBefore=${currentDestination}")
             navigateTo(WatchDestination.PlayerAndMenu)
         }
     }
@@ -1362,7 +1362,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         activityResumed = true
         if (isPlaying && currentDestination != WatchDestination.PlayerAndMenu) navigateTo(WatchDestination.PlayerAndMenu)
-        WristPipeDiagnosticLog.append(this, "LIFECYCLE_RESUME", "page=${currentDestination.page} playing=$isPlaying pos=$playbackPositionMs")
+        WristPipeDiagnosticLog.append(this, "LIFECYCLE_RESUME", "page=${currentDestination} playing=$isPlaying pos=$playbackPositionMs")
         refreshPhoneConnection()
         if (currentDestination == WatchDestination.PlayerAndMenu && menuVisible) refreshMenuBatteryStatus()
         connectionHandler.removeCallbacks(connectionMonitor)
@@ -1373,7 +1373,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
-        WristPipeDiagnosticLog.append(this, "LIFECYCLE_PAUSE", "page=${currentDestination.page} playing=$isPlaying pos=$playbackPositionMs")
+        WristPipeDiagnosticLog.append(this, "LIFECYCLE_PAUSE", "page=${currentDestination} playing=$isPlaying pos=$playbackPositionMs")
         activityResumed = false
         connectionHandler.removeCallbacks(connectionMonitor)
         super.onPause()
@@ -1393,7 +1393,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        WristPipeDiagnosticLog.append(this, "LIFECYCLE_STOP", "page=${currentDestination.page} playing=$isPlaying pos=$playbackPositionMs")
+        WristPipeDiagnosticLog.append(this, "LIFECYCLE_STOP", "page=${currentDestination} playing=$isPlaying pos=$playbackPositionMs")
         val keepWearableCallbacks = isPlaying || pendingRemoteRequestId != null
         if (listenerRegistered && !keepWearableCallbacks) {
             Wearable.getMessageClient(this).removeListener(messageListener)
@@ -1407,7 +1407,7 @@ class MainActivity : ComponentActivity() {
         touchDiagnosticLayoutListeners.forEach { (view, listener) -> view.removeOnLayoutChangeListener(listener) }
         touchDiagnosticAttachListeners.clear()
         touchDiagnosticLayoutListeners.clear()
-        WristPipeDiagnosticLog.append(this, "LIFECYCLE_DESTROY", "changingConfig=${isChangingConfigurations} finishing=$isFinishing page=${currentDestination.page} playing=$isPlaying pos=$playbackPositionMs")
+        WristPipeDiagnosticLog.append(this, "LIFECYCLE_DESTROY", "changingConfig=${isChangingConfigurations} finishing=$isFinishing page=${currentDestination} playing=$isPlaying pos=$playbackPositionMs")
         if (screenStateReceiverRegistered) {
             try { unregisterReceiver(screenStateReceiver) } catch (_: Exception) { }
             screenStateReceiverRegistered = false
@@ -1878,9 +1878,9 @@ class MainActivity : ComponentActivity() {
         }
 
         DisposableEffect(Unit) {
-            WristPipeDiagnosticLog.append(this@MainActivity, "PLAYER_PAGER_COMPOSE_ENTER", "currentPage=${currentDestination.page}")
+            WristPipeDiagnosticLog.append(this@MainActivity, "PLAYER_PAGER_COMPOSE_ENTER", "currentPage=${currentDestination}")
             onDispose {
-                WristPipeDiagnosticLog.append(this@MainActivity, "PLAYER_PAGER_COMPOSE_EXIT", "currentPage=${currentDestination.page}")
+                WristPipeDiagnosticLog.append(this@MainActivity, "PLAYER_PAGER_COMPOSE_EXIT", "currentPage=${currentDestination}")
             }
         }
 
@@ -1889,14 +1889,14 @@ class MainActivity : ComponentActivity() {
                 menuVisible = false
                 WristPipeDiagnosticLog.append(
                     this@MainActivity, "PLAYER_TAB_INACTIVE",
-                    "pagerPage=${pagerState.settledPage} currentPage=${currentDestination.page}"
+                    "pagerPage=${pagerState.settledPage} currentPage=${currentDestination}"
                 )
                 return@LaunchedEffect
             }
 
             WristPipeDiagnosticLog.append(
                 this@MainActivity, "PLAYER_TAB_ACTIVE",
-                "pagerPage=${pagerState.settledPage} currentPage=${currentDestination.page}"
+                "pagerPage=${pagerState.settledPage} currentPage=${currentDestination}"
             )
             snapshotFlow { pagerState.settledPage }.collect { settledPage ->
                 val menuWasVisible = menuVisible
@@ -1909,7 +1909,7 @@ class MainActivity : ComponentActivity() {
                     WristPipeDiagnosticLog.append(
                         this@MainActivity,
                         "PLAYER_PAGER_SETTLED",
-                        "page=$settledPage currentPage=${currentDestination.page} offset=${pagerState.currentPageOffsetFraction}"
+                        "page=$settledPage currentPage=${currentDestination} offset=${pagerState.currentPageOffsetFraction}"
                     )
                 }
             }
@@ -2080,19 +2080,19 @@ class MainActivity : ComponentActivity() {
                                                                                     WristPipeDiagnosticLog.append(
                                                                                         this@MainActivity,
                                                                                         "PLAYER_PHONE_CLICK_BEGIN",
-                                                                                        "page=${currentDestination.page} playing=$isPlaying "
+                                                                                        "page=${currentDestination} playing=$isPlaying "
                                                                                     )
                                                                                     openMainTab(WatchDestination.PhoneLibrary)
                                                                                     WristPipeDiagnosticLog.append(
                                                                                         this@MainActivity,
                                                                                         "PLAYER_PHONE_TAB_OPENED",
-                                                                                        "page=${currentDestination.page} elapsedMs=${SystemClock.elapsedRealtime() - clickStartedAt}"
+                                                                                        "page=${currentDestination} elapsedMs=${SystemClock.elapsedRealtime() - clickStartedAt}"
                                                                                     )
                                                                                     requestRemoteLibrary(showStatus = false)
                                                                                     WristPipeDiagnosticLog.append(
                                                                                         this@MainActivity,
                                                                                         "PLAYER_PHONE_CLICK_END",
-                                                                                        "page=${currentDestination.page} elapsedMs=${SystemClock.elapsedRealtime() - clickStartedAt}"
+                                                                                        "page=${currentDestination} elapsedMs=${SystemClock.elapsedRealtime() - clickStartedAt}"
                                                                                     )
                                                                                 },
                                                                             contentAlignment = Alignment.Center
@@ -2171,19 +2171,19 @@ class MainActivity : ComponentActivity() {
                                                                                     WristPipeDiagnosticLog.append(
                                                                                         this@MainActivity,
                                                                                         "PLAYER_WATCH_CLICK_BEGIN",
-                                                                                        "page=${currentDestination.page} playing=$isPlaying "
+                                                                                        "page=${currentDestination} playing=$isPlaying "
                                                                                     )
                                                                                     openMainTab(WatchDestination.WatchLibrary)
                                                                                     WristPipeDiagnosticLog.append(
                                                                                         this@MainActivity,
                                                                                         "PLAYER_WATCH_TAB_OPENED",
-                                                                                        "page=${currentDestination.page} elapsedMs=${SystemClock.elapsedRealtime() - clickStartedAt}"
+                                                                                        "page=${currentDestination} elapsedMs=${SystemClock.elapsedRealtime() - clickStartedAt}"
                                                                                     )
                                                                                     refreshLibraryAsync()
                                                                                     WristPipeDiagnosticLog.append(
                                                                                         this@MainActivity,
                                                                                         "PLAYER_WATCH_CLICK_END",
-                                                                                        "page=${currentDestination.page} elapsedMs=${SystemClock.elapsedRealtime() - clickStartedAt}"
+                                                                                        "page=${currentDestination} elapsedMs=${SystemClock.elapsedRealtime() - clickStartedAt}"
                                                                                     )
                                                                                 },
                                                                             contentAlignment = Alignment.Center
@@ -2430,7 +2430,7 @@ class MainActivity : ComponentActivity() {
 
     private fun releasePlayer(preserveQueue: Boolean = false) {
         WristPipeDiagnosticLog.append(this, "PLAYER_RELEASE",
-            "page=${currentDestination.page} playing=$isPlaying prepared=$playerPrepared pos=$playbackPositionMs bytes=$remoteReceivedBytes")
+            "page=${currentDestination} playing=$isPlaying prepared=$playerPrepared pos=$playbackPositionMs bytes=$remoteReceivedBytes")
         playbackService?.releasePlayback(preserveQueue)
         resetBufferingState()
         playingName = null
