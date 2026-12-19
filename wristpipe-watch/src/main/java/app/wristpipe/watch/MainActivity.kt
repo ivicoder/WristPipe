@@ -136,7 +136,7 @@ class MainActivity : ComponentActivity() {
     private var menuVisible by mutableStateOf(false)
     private var offer by mutableStateOf<IncomingOffer?>(null)
     private var remoteTracks by mutableStateOf<List<RemoteMusicTrack>>(emptyList())
-    private val playlistController = WatchPlaylistController(applicationContext)
+    private val playlistController by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { WatchPlaylistController(applicationContext) }
     private val playlistState: WatchPlaylistState get() = playlistController.state
     private val playlistSelection: Set<String>
         get() = playlistState.selection
@@ -786,6 +786,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Initialize Compose-backed playlist state on the main thread before background loading.
+        playlistController
         logAndRequestNotificationPermission()
         val playbackIntent = android.content.Intent(this, WatchPlaybackService::class.java)
         playbackServiceBound = bindService(playbackIntent, playbackServiceConnection, BIND_AUTO_CREATE)
