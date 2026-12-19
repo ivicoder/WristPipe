@@ -12,43 +12,42 @@ import kotlinx.serialization.Serializable
  */
 @Serializable
 sealed interface WatchDestination : NavKey {
-    val page: Int
 
     @Serializable
-    data object PlayerAndMenu : WatchDestination { override val page: Int = 1 }
+    data object PlayerAndMenu : WatchDestination
 
     @Serializable
-    data object HomeMenu : WatchDestination { override val page: Int = 0 }
+    data object HomeMenu : WatchDestination
 
     @Serializable
-    data object WatchLibrary : WatchDestination { override val page: Int = 2 }
+    data object WatchLibrary : WatchDestination
 
     @Serializable
-    data object PhoneLibrary : WatchDestination { override val page: Int = 3 }
+    data object PhoneLibrary : WatchDestination
 
     @Serializable
-    data object WatchTrackPicker : WatchDestination { override val page: Int = 6 }
+    data object WatchTrackPicker : WatchDestination
 
     @Serializable
-    data object PhoneTrackPicker : WatchDestination { override val page: Int = 7 }
+    data object PhoneTrackPicker : WatchDestination
 
     @Serializable
-    data object DownloadBuffer : WatchDestination { override val page: Int = 8 }
+    data object DownloadBuffer : WatchDestination
 
     @Serializable
-    data object PlaylistEditor : WatchDestination { override val page: Int = 9 }
+    data object PlaylistEditor : WatchDestination
 
     @Serializable
-    data object Cache : WatchDestination { override val page: Int = 10 }
+    data object Cache : WatchDestination
 
     @Serializable
-    data object SavedPlaylists : WatchDestination { override val page: Int = 11 }
+    data object SavedPlaylists : WatchDestination
 
     @Serializable
-    data object PlaylistActions : WatchDestination { override val page: Int = 12 }
+    data object PlaylistActions : WatchDestination
 
     @Serializable
-    data object DeleteTrack : WatchDestination { override val page: Int = 13 }
+    data object DeleteTrack : WatchDestination
 
 
 }

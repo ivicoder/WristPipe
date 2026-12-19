@@ -610,23 +610,6 @@ class MainActivity : ComponentActivity() {
         isBuffering = false
     }
 
-    // Le schede principali ricordano se sono state aperte dal lettore o dal menu.
-    private fun parentDestination(destination: WatchDestination): WatchDestination = when (destination) {
-                                                WatchDestination.PlayerAndMenu -> Unit
-        WatchDestination.WatchLibrary,
-        WatchDestination.PhoneLibrary,
-        WatchDestination.DownloadBuffer -> mainTabsParentDestination
-        WatchDestination.WatchTrackPicker,
-        WatchDestination.PhoneTrackPicker -> WatchDestination.PlaylistEditor
-        WatchDestination.PlaylistEditor -> WatchDestination.PlaylistActions
-        WatchDestination.Cache -> cacheParentDestination
-        WatchDestination.SavedPlaylists -> savedPlaylistsParentDestination
-        WatchDestination.PlaylistActions -> playlistParentDestination
-        WatchDestination.DeleteTrack -> WatchDestination.WatchLibrary
-        WatchDestination.HomeMenu -> WatchDestination.PlayerAndMenu
-        else -> WatchDestination.HomeMenu
-    }
-
     private fun traceComposePointer(layer: String, change: androidx.compose.ui.input.pointer.PointerInputChange) {
         val action = when {
             !change.previousPressed && change.pressed -> "DOWN"
@@ -695,7 +678,7 @@ class MainActivity : ComponentActivity() {
             WatchDestination.PlayerAndMenu -> finish()      // Dal lettore, Indietro esce dall'app.
             else -> {
                 val dispatch = backNavigationDispatcher
-                if (dispatch != null) dispatch() else navigateTo(parentDestination(currentDestination))
+                if (dispatch != null) dispatch() else navigateTo(WatchNavigationController.parentDestination(currentDestination, mainTabsParentDestination, cacheParentDestination, savedPlaylistsParentDestination, playlistParentDestination))
             }
         }
     }
@@ -968,7 +951,7 @@ class MainActivity : ComponentActivity() {
                             currentDestination = destination
                             WristPipeDiagnosticLog.append(
                                 this@MainActivity, "NAVIGATION_DESTINATION_CHANGED",
-                                "destination=$destination page=${destination.page} stackSize=${watchBackStack.size}"
+                                "destination=$destination stackSize=${watchBackStack.size}"
                             )
                         }
                     }
