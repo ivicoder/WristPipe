@@ -1151,7 +1151,6 @@ class MainActivity : ComponentActivity() {
                                                     phoneTracks = remoteTracks,
                                                     selectedKeys = playlistSelection,
                                                     isDuplicate = { source, id, name ->
-                                                        val key = "$source:$id"
                                                         playlistController.isDuplicateSelection(source, id, name)
                                                     },
                                                     formatTrackSize = { formatSize(it) },
