@@ -1022,6 +1022,8 @@ class MainActivity : ComponentActivity() {
                                                 )
                                         ) {
                                             when (destination) {
+                                                // Il Pager è già renderizzato dalla sua entry NavDisplay dedicata.
+                                                WatchDestination.PlayerAndMenu -> Unit
                                                 WatchDestination.HomeMenu -> WatchHomeMenu(
                                                     scaffoldPadding = scaffoldPadding,
                                                     listState = wearListStates.homeMenu,
