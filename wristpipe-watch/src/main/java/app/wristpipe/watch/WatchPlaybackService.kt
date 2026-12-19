@@ -25,7 +25,6 @@ import com.google.android.gms.wearable.Wearable
 import org.json.JSONObject
 import java.io.BufferedInputStream
 import java.io.File
-import java.security.MessageDigest
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import androidx.core.app.NotificationCompat
@@ -116,7 +115,7 @@ class WatchPlaybackService : Service() {
     private var remoteChannelWatchdog: Runnable? = null
     private var remoteRetryCount = 0
     @Volatile private var remoteReceivedBytes = 0L
-    private val temporaryCacheRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { WatchTemporaryCacheRepository(applicationContext) }
+    private val cacheController by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { WatchCacheController(applicationContext) }
     private var remoteChannelCallbackRegistered = false
     private var remoteMessageListenerRegistered = false
 
@@ -462,7 +461,7 @@ class WatchPlaybackService : Service() {
         }
 
         val remoteTrack = RemoteMusicTrack(item.id, item.name, item.size)
-        val cachedFile = temporaryCacheRepository.remoteFile(remoteTrack)
+        val cachedFile = cacheController.remoteFile(remoteTrack)
         if (cachedFile.isFile && item.size > 0L && cachedFile.length() == item.size) {
             val listener = remoteAudioReceiveListener
             if (listener != null) mainHandler.post {
@@ -909,12 +908,7 @@ class WatchPlaybackService : Service() {
                 "request=$requestId expected=${request.expectedSize}")
             val channelInput = Tasks.await(Wearable.getChannelClient(applicationContext).getInputStream(channel))
             WristPipeDiagnosticLog.append(this, "AUDIO_CHANNEL_INPUT_OPEN", "request=$requestId")
-            val safeExtension = File(request.trackName).extension.lowercase()
-                .takeIf { it in setOf("mp3", "m4a") } ?: "audio"
-            val cacheKey = MessageDigest.getInstance("SHA-256")
-                .digest(request.trackId.toByteArray(Charsets.UTF_8))
-                .joinToString("") { "%02x".format(it) }
-            temp = File(cacheDir, "wristpipe_remote_" + cacheKey + "." + safeExtension + ".part")
+            temp = cacheController.partialFile(request.trackId, request.trackName)
             val activeSource = synchronized(this) {
                 progressiveAudioDataSource ?: run {
                     if (temp!!.exists()) temp!!.delete()
@@ -961,15 +955,7 @@ class WatchPlaybackService : Service() {
             cancelRemoteChannelWatchdog()
             WristPipeDiagnosticLog.append(this, "AUDIO_CHANNEL_RECEIVE_COMPLETE",
                 "request=$requestId received=$totalReceived expected=${request.expectedSize}")
-            val finalCache = File(cacheDir, "wristpipe_remote_" + cacheKey + "." + safeExtension)
-            if (finalCache.exists()) finalCache.delete()
-            val partial = temp!!
-            if (!partial.renameTo(finalCache)) {
-                partial.copyTo(finalCache, overwrite = true)
-                partial.delete()
-            }
-            runCatching { temporaryCacheRepository.metadataFile(finalCache).writeText(request.trackName, Charsets.UTF_8) }
-            runCatching { temporaryCacheRepository.completionFile(finalCache).writeText(System.currentTimeMillis().toString(), Charsets.UTF_8) }
+            val finalCache = cacheController.finalizePartial(temp!!, request.trackId, request.trackName)
             activeRemoteRequestId = null
             activeRemoteRequest = null
             postRemoteAudioEvent { it.onCompleted(requestId, finalCache, totalReceived) }

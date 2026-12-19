@@ -31,23 +31,19 @@ import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
 import androidx.compose.runtime.Composable
 
-/**
- * Cache UI only. File operations, expiration metadata and confirmation state
- * remain owned by the activity layer and are passed in as values/callbacks.
- */
+/** Cache presentation; lifecycle and file operations are owned by WatchCacheController. */
 @Composable
 internal fun CacheScreen(
     listState: LazyListState,
     contentPadding: PaddingValues,
-    files: List<File>,
+    entries: List<WatchCacheEntry>,
     totalSizeLabel: String,
     transferName: String?,
     transferFinalized: Boolean,
     expectedBytes: Long,
     receivedBytes: Long,
     selectedFile: File?,
-    displayName: (File) -> String,
-    remainingTime: (File) -> String,
+    nowTick: Long,
     sizeLabel: (Long) -> String,
     onToggleFile: (File) -> Unit,
     onSaveFile: (File) -> Unit,
@@ -129,7 +125,7 @@ internal fun CacheScreen(
                 )
             }
         }
-        if (files.isEmpty() && !transferInProgress) {
+        if (entries.isEmpty() && !transferInProgress) {
             item(key = "cache-empty", contentType = "empty") {
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(
@@ -148,16 +144,26 @@ internal fun CacheScreen(
                 }
             }
         } else {
-            items(files, key = { it.name }, contentType = { "cache-file" }) { file ->
+            items(entries, key = { it.file.name }, contentType = { "cache-file" }) { entry ->
+                val file = entry.file
                 val selected = selectedFile == file
+                val remainingMs = (WatchCacheController.CACHE_TTL_MS - (nowTick - entry.completedAt)).coerceAtLeast(0L)
+                val remainingMinutes = (remainingMs + 59_999L) / 60_000L
+                val hours = remainingMinutes / 60L
+                val minutes = remainingMinutes % 60L
+                val remainingLabel = when {
+                    remainingMinutes < 1L -> "meno di 1 min"
+                    hours > 0L -> "${hours} h ${minutes} min"
+                    else -> "${minutes} min"
+                }
                 Card(onClick = { onToggleFile(file) }, modifier = Modifier.fillMaxWidth()) {
                     Column(
                         Modifier.fillMaxWidth().padding(7.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        Text(displayName(file), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text(entry.displayName, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                         Text(
-                            "${sizeLabel(file.length())} · scadenza tra ${remainingTime(file)}",
+                            "${sizeLabel(entry.sizeBytes)} · scadenza tra $remainingLabel",
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
