@@ -139,26 +139,18 @@ class MainActivity : ComponentActivity() {
     private val playlistState = WatchPlaylistState()
     private val playlistSelection: Set<String>
         get() = playlistState.selection
-    private var playlistState.nameInput by mutableStateOf("")
-    private var playlistState.editingId by mutableStateOf<String?>(null)
     private var playlistParentDestination by mutableStateOf<WatchDestination>(WatchDestination.SavedPlaylists)
     private var cacheParentDestination by mutableStateOf<WatchDestination>(WatchDestination.HomeMenu)
     private var mainTabsParentDestination by mutableStateOf<WatchDestination>(WatchDestination.PlayerAndMenu)
     private var savedPlaylistsParentDestination by mutableStateOf<WatchDestination>(WatchDestination.PlayerAndMenu)
-    private var playlistState.pendingDeleteId by mutableStateOf<String?>(null)
-    private var playlistState.expandedPlaylistId by mutableStateOf<String?>(null)
-    private var playlistState.draggingTrackIndex by mutableStateOf<Int?>(null)
     private var returnToPlaylistAfterLibrary by mutableStateOf(false)
     private var playAllPhoneAfterLibrary by mutableStateOf(false)
-    private var playlistState.status by mutableStateOf("Seleziona brani dalle due librerie.")
-    private var playlistState.shuffle by mutableStateOf(false)
     private var shuffleEnabled by mutableStateOf(false)
     private val watchLibraryRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         WatchLibraryRepository(applicationContext)
     }
     private val playlistRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { WatchPlaylistRepository(applicationContext) }
     private val temporaryCacheRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { WatchTemporaryCacheRepository(applicationContext) }
-    private var playlistState.playlists by mutableStateOf<List<JSONObject>>(emptyList())
     private var remotePlayingName by mutableStateOf<String?>(null)
     private var remoteExpectedSize by mutableStateOf(0L)
     @Volatile private var remoteReceivedBytes = 0L
@@ -1017,7 +1009,7 @@ class MainActivity : ComponentActivity() {
                                                     listState = wearListState,
                                                     contentPadding = scaffoldPadding,
                                                     playlists = playlistState.playlists,
-                                                    playlistState.expandedPlaylistId = playlistState.expandedPlaylistId,
+                                                    expandedPlaylistId = playlistState.expandedPlaylistId,
                                                     draggingTrackIndex = playlistState.draggingTrackIndex,
                                                     onCreatePlaylist = menuOnCreatePlaylist,
                                                     onToggleExpanded = { id ->
