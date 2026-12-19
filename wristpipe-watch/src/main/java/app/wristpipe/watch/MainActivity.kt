@@ -1073,6 +1073,10 @@ class MainActivity : ComponentActivity() {
                                                     trackKey = { "watch-library-${it.name}" },
                                                     trackName = { it.name },
                                                     trackSizeLabel = { formatSize(it.size) },
+                                                    totalSizeLabel = formatSize(tracks.sumOf { it.size }),
+                                                    isPlayingTrack = { playingName == it.name && isPlaying },
+                                                    incomingOffer = offer,
+                                                    status = status,
                                                     onRefresh = { refreshLibraryAsync() },
                                                     onPlayAll = menuOnPlayAllWatch,
                                                     onPlaySingle = { track ->
@@ -1082,7 +1086,14 @@ class MainActivity : ComponentActivity() {
                                                     onPlayLoop = { track ->
                                                         playTrack(track, mode = LibraryPlaybackMode.LOOP)
                                                         navigateTo(WatchDestination.PlayerAndMenu)
-                                                    }
+                                                    },
+                                                    onDelete = { track ->
+                                                        selectedTrack = track
+                                                        pendingDelete = track
+                                                        navigateTo(WatchDestination.DeleteTrack)
+                                                    },
+                                                    onAcceptOffer = ::acceptOffer,
+                                                    onRejectOffer = ::rejectOffer
                                                 )
                                                 WatchDestination.SavedPlaylists -> SavedPlaylistsScreen(
                                                     listState = wearListState,
@@ -1273,119 +1284,7 @@ class MainActivity : ComponentActivity() {
                                                         navigateTo(WatchDestination.WatchLibrary)
                                                     }
                                                 )
-                                                else -> LazyColumn(
-                                                    state = wearListState,
-                                                    modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
-                                                    contentPadding = scaffoldPadding,
-                                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                                    verticalArrangement = Arrangement.spacedBy(3.dp)
-                                                ) {
-                                                    item {
-                                            
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    
-                                            ) {
-                         WearPageTitle("BRANI WATCH") 
-                                        }
-                        }
-                                                    item {
-                                                        Row(
-                                                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 5.dp),
-                                                            horizontalArrangement = Arrangement.Center,
-                                                            verticalAlignment = Alignment.CenterVertically
-                                                        ) {
-                                                            WearOutlineIcon("hard-drive", MaterialTheme.colorScheme.primary, Modifier.size(17.dp))
-                                                            Text(formatSize(tracks.sumOf { it.size }), modifier = Modifier.padding(start = 7.dp),
-                                                                fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                                                                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                                                        }
-                                                    }
-                                                    if (tracks.isEmpty()) {
-                                                        item {
-                                            
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    
-                                            ) {
-                        
-                                                            Card(modifier = Modifier.fillMaxWidth()) {
-                                                                Column(Modifier.fillMaxWidth().padding(9.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                                                    WearOutlineIcon("music", MaterialTheme.colorScheme.primary, Modifier.size(25.dp))
-                                                                    Text("Libreria vuota", fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                                                                    Text("Invia un MP3 dal telefono", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                                }
-                                                            }
-                                                        
-                                        }
-                        }
-                                                    } else {
-                                                        items(tracks, key = { it.name }) {
-                                            track ->
-                                             
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    
-                                            ) {
-                         
-                                                            Card(onClick = { playTrack(track); navigateTo(WatchDestination.PlayerAndMenu) }, modifier = Modifier.fillMaxWidth()) {
-                                                                Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
-                                                                    WearOutlineIcon(if (playingName == track.name && isPlaying) "audio-lines" else "music", MaterialTheme.colorScheme.primary, Modifier.size(17.dp), animated = playingName == track.name && isPlaying)
-                                                                    Column(Modifier.weight(1f).padding(start = 7.dp)) {
-                                                                        Text(track.name, modifier = Modifier.fillMaxWidth().basicMarquee(iterations = 2), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Clip)
-                                                                        Text(formatSize(track.size), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                                    }
-                                                                    Box(Modifier.size(34.dp).clip(CircleShape)
-                                                                        .clickable { selectedTrack = track; pendingDelete = track; navigateTo(WatchDestination.DeleteTrack) },
-                                                                        contentAlignment = Alignment.Center) {
-                                                                        WearOutlineIcon("trash-2", MaterialTheme.colorScheme.error, Modifier.size(18.dp))
-                                                                    }
-                                                                }
-                                                            }
-                                                        
-                                        }
-                        }
-                                                    }
-                                                    offer?.let { incoming ->
-                                                        item(key = "incoming-${incoming.id}") {
-                                            
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    
-                                            ) {
-                        
-                                                            Card(modifier = Modifier.fillMaxWidth()) {
-                                                                Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                                    Text("MP3 IN ARRIVO", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                                                                    Text(incoming.name, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                                                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                                                        Button(onClick = { acceptOffer(incoming) }, modifier = Modifier.weight(1f)) { Text("Accetta", fontSize = 13.sp) }
-                                                                        Button(onClick = { rejectOffer(incoming) }, modifier = Modifier.weight(1f)) { Text("Rifiuta", fontSize = 13.sp) }
-                                                                    }
-                                                                }
-                                                            }
-                                                        
-                                        }
-                        }
-                                                    }
-                                                    item {
-                                            
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    
-                                            ) {
-                        
-                                                        Text(status, modifier = Modifier.padding(6.dp), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                            maxLines = 3, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                                                    
-                                        }
-                        }
-                                                }
+                                                
                                             }
                                             if (showClearCacheConfirmation) {
                                                 IconChoiceDialog(
@@ -1456,8 +1355,7 @@ class MainActivity : ComponentActivity() {
                             entry<WatchDestination.SavedPlaylists> { SecondaryScreenContent(WatchDestination.SavedPlaylists) }
                             entry<WatchDestination.PlaylistActions> { SecondaryScreenContent(WatchDestination.PlaylistActions) }
                             entry<WatchDestination.DeleteTrack> { SecondaryScreenContent(WatchDestination.DeleteTrack) }
-                            entry<WatchDestination.OtherPage> { SecondaryScreenContent(it) }
-                        }
+                                                    }
                     )
                     }
                 }
@@ -1947,7 +1845,7 @@ class MainActivity : ComponentActivity() {
                 // Il conteggio viene mostrato nella schermata Musica telefono, non nel messaggio globale.
                 if (returnToPlaylistAfterLibrary) {
                     returnToPlaylistAfterLibrary = false
-                    navigateTo(WatchDestination.OtherPage(4))
+                    navigateTo(WatchDestination.WatchLibrary)
                 }
             }
         } catch (error: Exception) {

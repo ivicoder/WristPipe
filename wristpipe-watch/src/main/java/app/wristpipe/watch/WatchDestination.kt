@@ -50,7 +50,5 @@ sealed interface WatchDestination : NavKey {
     @Serializable
     data object DeleteTrack : WatchDestination { override val page: Int = 13 }
 
-    @Serializable
-    data class OtherPage(override val page: Int) : WatchDestination
 
 }

@@ -7,16 +7,13 @@ import androidx.compose.runtime.Composable
 /**
  * Named, stable scroll states for the watch destinations.
  *
- * The legacy numeric page mapping is isolated in [forPage] while destinations
- * are progressively migrated. Each list keeps its own position across navigation.
+ * Each destination owns a stable scroll state that survives while the app composition remains alive.
  */
 internal class WearListStates(
     val homeMenu: LazyListState,
     val player: LazyListState,
     val watchLibrary: LazyListState,
     val phoneLibrary: LazyListState,
-    val legacyPlaylist: LazyListState,
-    val legacyCache: LazyListState,
     val watchTrackPicker: LazyListState,
     val phoneTrackPicker: LazyListState,
     val downloadBuffer: LazyListState,
@@ -39,26 +36,8 @@ internal class WearListStates(
         WatchDestination.SavedPlaylists -> savedPlaylists
         WatchDestination.PlaylistActions -> playlistActions
         WatchDestination.DeleteTrack -> deleteTrack
-        is WatchDestination.OtherPage -> forPage(destination.page)
     }
 
-    fun forPage(page: Int): LazyListState = when (page) {
-        0 -> homeMenu
-        1 -> player
-        2 -> watchLibrary
-        3 -> phoneLibrary
-        4 -> legacyPlaylist
-        5 -> legacyCache
-        6 -> watchTrackPicker
-        7 -> phoneTrackPicker
-        8 -> downloadBuffer
-        9 -> playlistEditor
-        10 -> cacheDetail
-        11 -> savedPlaylists
-        12 -> playlistActions
-        13 -> deleteTrack
-        else -> player
-    }
 }
 
 @Composable
@@ -67,8 +46,6 @@ internal fun rememberWearListStates() = WearListStates(
     player = rememberLazyListState(),
     watchLibrary = rememberLazyListState(),
     phoneLibrary = rememberLazyListState(),
-    legacyPlaylist = rememberLazyListState(),
-    legacyCache = rememberLazyListState(),
     watchTrackPicker = rememberLazyListState(),
     phoneTrackPicker = rememberLazyListState(),
     downloadBuffer = rememberLazyListState(),
