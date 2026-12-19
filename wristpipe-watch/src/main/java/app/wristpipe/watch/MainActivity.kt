@@ -136,7 +136,7 @@ class MainActivity : ComponentActivity() {
     private var menuVisible by mutableStateOf(false)
     private var offer by mutableStateOf<IncomingOffer?>(null)
     private var remoteTracks by mutableStateOf<List<RemoteMusicTrack>>(emptyList())
-    private val playlistController by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { WatchPlaylistController(applicationContext) }
+    private val playlistController = WatchPlaylistController(applicationContext)
     private val playlistState: WatchPlaylistState get() = playlistController.state
     private val playlistSelection: Set<String>
         get() = playlistState.selection
