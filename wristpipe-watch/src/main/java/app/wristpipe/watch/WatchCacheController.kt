@@ -26,18 +26,37 @@ internal class WatchCacheController(context: Context) {
         File(cacheDirectory, remoteFile(RemoteMusicTrack(trackId, trackName, 0L)).name + ".part")
 
     fun finalizePartial(partial: File, trackId: String, trackName: String): File {
+        require(partial.isFile) { "Il trasferimento temporaneo non è disponibile." }
         val finalFile = remoteFile(RemoteMusicTrack(trackId, trackName, 0L))
-        if (finalFile.exists() && !finalFile.delete()) {
-            throw java.io.IOException("Impossibile sostituire il file temporaneo esistente.")
+        val backupFile = File(cacheDirectory, finalFile.name + BACKUP_SUFFIX)
+        if (backupFile.exists() && !backupFile.delete()) {
+            throw java.io.IOException("Impossibile rimuovere il backup temporaneo precedente.")
         }
-        if (!partial.renameTo(finalFile)) {
-            partial.copyTo(finalFile, overwrite = true)
-            if (partial.exists() && !partial.delete()) {
-                throw java.io.IOException("Impossibile completare il file temporaneo.")
+
+        val hadPreviousFile = finalFile.exists()
+        if (hadPreviousFile && !finalFile.renameTo(backupFile)) {
+            throw java.io.IOException("Impossibile proteggere il file temporaneo esistente.")
+        }
+        try {
+            if (!partial.renameTo(finalFile)) {
+                partial.copyTo(finalFile, overwrite = false)
+                if (!partial.delete()) {
+                    throw java.io.IOException("Impossibile completare il file temporaneo.")
+                }
             }
+        } catch (error: Exception) {
+            runCatching { finalFile.delete() }
+            if (hadPreviousFile && !backupFile.renameTo(finalFile)) {
+                error.addSuppressed(java.io.IOException("Impossibile ripristinare il file temporaneo precedente."))
+            }
+            throw error
         }
+
         runCatching { metadataFile(finalFile).writeText(trackName, Charsets.UTF_8) }
         runCatching { completionFile(finalFile).writeText(System.currentTimeMillis().toString(), Charsets.UTF_8) }
+        if (backupFile.exists() && !backupFile.delete()) {
+            // The new cache file is valid; a stale backup is removed by cache cleanup.
+        }
         return finalFile
     }
 
@@ -64,9 +83,25 @@ internal class WatchCacheController(context: Context) {
 
     fun deleteExpired(protectedFile: File?, protectActivePlayback: Boolean, now: Long = System.currentTimeMillis()): Int {
         var deleted = 0
-        loadEntries().forEach { entry ->
+        val entries = loadEntries()
+        val knownFiles = entries.mapTo(HashSet()) { it.file.absolutePath }
+        entries.forEach { entry ->
             if (!(entry.file.absolutePath == protectedFile?.absolutePath && protectActivePlayback) &&
                 now - entry.completedAt > CACHE_TTL_MS && delete(entry.file)) deleted++
+        }
+        cacheDirectory.listFiles()?.forEach { artifact ->
+            if (!artifact.isFile || !artifact.name.startsWith(CACHE_PREFIX)) return@forEach
+            when {
+                artifact.name.endsWith(PARTIAL_SUFFIX) &&
+                    now - artifact.lastModified() > CACHE_TTL_MS -> runCatching { artifact.delete() }
+                artifact.name.endsWith(METADATA_SUFFIX) || artifact.name.endsWith(COMPLETION_SUFFIX) -> {
+                    val audioName = artifact.name.removeSuffix(METADATA_SUFFIX).removeSuffix(COMPLETION_SUFFIX)
+                    if (File(cacheDirectory, audioName).absolutePath !in knownFiles) {
+                        runCatching { artifact.delete() }
+                    }
+                }
+                artifact.name.endsWith(BACKUP_SUFFIX) -> runCatching { artifact.delete() }
+            }
         }
         return deleted
     }
@@ -92,9 +127,15 @@ internal class WatchCacheController(context: Context) {
     }
 
     fun clearAll(): Pair<Int, Long> {
-        val files = loadEntries().map { it.file }
-        val bytes = files.sumOf { it.length() }
-        return files.count { delete(it) } to bytes
+        val entries = loadEntries()
+        val bytes = entries.sumOf { it.sizeBytes }
+        val deletedEntries = entries.count { delete(it.file) }
+        cacheDirectory.listFiles()?.forEach { artifact ->
+            if (artifact.isFile && artifact.name.startsWith(CACHE_PREFIX)) {
+                runCatching { artifact.delete() }
+            }
+        }
+        return deletedEntries to bytes
     }
 
     private fun metadataFile(file: File) = File(file.parentFile, file.name + METADATA_SUFFIX)
@@ -126,6 +167,8 @@ internal class WatchCacheController(context: Context) {
         private const val CACHE_PREFIX = "wristpipe_remote_"
         private const val METADATA_SUFFIX = ".meta"
         private const val COMPLETION_SUFFIX = ".completed"
+        private const val PARTIAL_SUFFIX = ".part"
+        private const val BACKUP_SUFFIX = ".backup"
         private val AUDIO_EXTENSIONS = setOf("mp3", "m4a", "audio")
     }
 }
