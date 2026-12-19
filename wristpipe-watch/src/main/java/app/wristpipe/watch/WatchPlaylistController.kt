@@ -17,8 +17,10 @@ internal class WatchPlaylistController(context: Context) {
     private val repository = WatchPlaylistRepository(appContext)
     val state = WatchPlaylistState()
 
+    fun load(): List<JSONObject> = repository.load().playlists
+
     fun refresh(): List<JSONObject> {
-        val playlists = repository.load().playlists
+        val playlists = load()
         state.replacePlaylists(playlists)
         return playlists
     }
