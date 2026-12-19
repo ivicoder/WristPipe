@@ -1483,7 +1483,45 @@ class MainActivity : ComponentActivity() {
             rotaryScrollableBehavior = null
         ) { pagerPage ->
             when (pagerPage) {
-                0 -> PlayerMainPage()
+                0 -> WatchPlayerMainScreen(
+                    selectedTrackName = watchLibraryController.state.selectedTrack?.name,
+                    remotePlayingName = remotePlayingName,
+                    artistName = artistName,
+                    albumName = albumName,
+                    isPlaying = isPlaying,
+                    playerPrepared = playerPrepared,
+                    pendingRemoteRequestId = pendingRemoteRequestId,
+                    isBuffering = isBuffering,
+                    remoteReconnectInProgress = remoteReconnectInProgress,
+                    playbackProgressFraction = playbackProgressFraction,
+                    playbackDurationMs = playbackDurationMs,
+                    hasRemoteTracks = remoteTracks.isNotEmpty(),
+                    hasWatchTracks = watchLibraryController.state.tracks.isNotEmpty(),
+                    shuffleEnabled = shuffleEnabled,
+                    volumePercent = volumePercent,
+                    onOpenCache = { openCache() },
+                    onOpenPhoneLibrary = onOpenPhoneLibrary,
+                    onToggleShuffle = {
+                        tracePlayerControlClick("SHUFFLE") {
+                            shuffleEnabled = !shuffleEnabled
+                            playbackService?.setShuffleEnabled(shuffleEnabled)
+                        }
+                    },
+                    onRestartCurrent = { tracePlayerControlClick("RESTART") { restartCurrentTrack() } },
+                    onRestartFromBeginning = { tracePlayerControlClick("RESTART_DOUBLE") { restartPlaybackFromBeginning() } },
+                    onOpenPlaylists = {
+                        tracePlayerControlClick("PLAYLIST") {
+                            openSavedPlaylists()
+                            refreshLibraryAsync()
+                            requestRemoteLibrary()
+                        }
+                    },
+                    onOpenWatchLibrary = onOpenWatchLibrary,
+                    onPrevious = { playPrevious() },
+                    onTogglePlayback = { toggleCurrentPlayback() },
+                    onNext = { playNext() },
+                    onAdjustVolume = { delta -> adjustVolume(delta) }
+                )
                 1 -> ScreenScaffold(
                     scrollState = menuListState,
                     scrollIndicator = { ScrollIndicator(state = menuListState) }

@@ -39,7 +39,6 @@ internal fun WatchPlayerMainScreen(
                                                                                                         .requestFocusOnHierarchyActive()
                                                                 .onRotaryScrollEvent { event ->
                                                                     if (event.verticalScrollPixels == 0f) return@onRotaryScrollEvent false
-                                                                    val direction = if (event.verticalScrollPixels > 0f) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER
                                                                     onAdjustVolume(if (event.verticalScrollPixels > 0f) 1 else -1)
                                                                     true
                                                                 }
