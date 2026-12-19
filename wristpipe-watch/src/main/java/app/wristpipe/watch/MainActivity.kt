@@ -136,7 +136,8 @@ class MainActivity : ComponentActivity() {
     private var menuVisible by mutableStateOf(false)
     private var offer by mutableStateOf<IncomingOffer?>(null)
     private var remoteTracks by mutableStateOf<List<RemoteMusicTrack>>(emptyList())
-    private val playlistState = WatchPlaylistState()
+    private val playlistController by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { WatchPlaylistController(applicationContext) }
+    private val playlistState: WatchPlaylistState get() = playlistController.state
     private val playlistSelection: Set<String>
         get() = playlistState.selection
     private var playlistParentDestination by mutableStateOf<WatchDestination>(WatchDestination.SavedPlaylists)
@@ -149,7 +150,6 @@ class MainActivity : ComponentActivity() {
     private val watchLibraryRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         WatchLibraryRepository(applicationContext)
     }
-    private val playlistRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { WatchPlaylistRepository(applicationContext) }
     private val temporaryCacheRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { WatchTemporaryCacheRepository(applicationContext) }
     private var remotePlayingName by mutableStateOf<String?>(null)
     private var remoteExpectedSize by mutableStateOf(0L)
@@ -410,7 +410,7 @@ class MainActivity : ComponentActivity() {
                 it.absolutePath to temporaryCacheRepository.readDisplayName(it)
             }
 
-            val loadedPlaylists = playlistRepository.load().playlists
+            val loadedPlaylists = playlistController.load()
 
             // La snapshot Phone viene letta in background. Una risposta live già
             // arrivata dal telefono ha sempre la precedenza sulla cache locale.
@@ -686,7 +686,7 @@ class MainActivity : ComponentActivity() {
                     clearBatteryRequestTimeout()
                 }
             }
-            PLAYLIST_SYNC_PATH -> Handler(Looper.getMainLooper()).postDelayed({ refreshSavedPlaylists() }, 250L)
+            PLAYLIST_SYNC_PATH -> Handler(Looper.getMainLooper()).postDelayed({ playlistController.refresh() }, 250L)
             REMOTE_LIBRARY_RESPONSE -> receiveRemoteLibrary(event.data)
         }
     }
@@ -786,6 +786,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Create Compose-backed playlist state on the Activity main thread.
+        playlistController.state
         logAndRequestNotificationPermission()
         val playbackIntent = android.content.Intent(this, WatchPlaybackService::class.java)
         playbackServiceBound = bindService(playbackIntent, playbackServiceConnection, BIND_AUTO_CREATE)
@@ -848,7 +850,7 @@ class MainActivity : ComponentActivity() {
                 }
                 val menuOnCreatePlaylist = remember(this@MainActivity) {
                     {
-                        clearPlaylistSelection()
+                        playlistController.clearSelection()
                         playlistState.nameInput = ""
                         playlistState.editingId = null
                         playlistParentDestination = WatchDestination.PlayerAndMenu
@@ -1016,11 +1018,11 @@ class MainActivity : ComponentActivity() {
                                                         playlistState.expandedPlaylistId = if (playlistState.expandedPlaylistId == id) null else id
                                                     },
                                                     onPlay = { playSavedPlaylist(it) },
-                                                    onEdit = { beginEditSavedPlaylist(it) },
+                                                    onEdit = { editPlaylist(it) },
                                                     onDelete = { playlistState.pendingDeleteId = it },
                                                     onDragIndexChange = { playlistState.draggingTrackIndex = it },
                                                     onMoveTrack = { playlistId, from, to ->
-                                                        moveSavedPlaylistTrack(playlistId, from, to)
+                                                        playlistController.moveTrack(playlistId, from, to)
                                                     }
                                                 )
                                                 WatchDestination.WatchTrackPicker -> TrackPickerScreen(
@@ -1038,12 +1040,11 @@ class MainActivity : ComponentActivity() {
                                                     selectedKeys = playlistSelection,
                                                     source = "watch",
                                                     isDuplicate = { source, id, name ->
-                                                        selectedPlaylistNames(excludingKey = "$source:$id")
-                                                            .contains(normalizedPlaylistName(name))
+                                                        playlistController.isDuplicateSelection(source, id, name)
                                                     },
                                                     showTrackSize = false,
                                                     onSelectionChange = { id, name, size, selected ->
-                                                        setPlaylistTrackSelected("watch", id, name, size, selected)
+                                                        playlistController.setTrackSelected("watch", id, name, size, selected)
                                                     },
                                                     onPlay = { track ->
                                                         playTrack(track)
@@ -1065,12 +1066,11 @@ class MainActivity : ComponentActivity() {
                                                     selectedKeys = playlistSelection,
                                                     source = "phone",
                                                     isDuplicate = { source, id, name ->
-                                                        selectedPlaylistNames(excludingKey = "$source:$id")
-                                                            .contains(normalizedPlaylistName(name))
+                                                        playlistController.isDuplicateSelection(source, id, name)
                                                     },
                                                     showTrackSize = true,
                                                     onSelectionChange = { id, name, size, selected ->
-                                                        setPlaylistTrackSelected("phone", id, name, size, selected)
+                                                        playlistController.setTrackSelected("phone", id, name, size, selected)
                                                     },
                                                     onPlay = { track ->
                                                         playRemoteTrack(track)
@@ -1152,11 +1152,11 @@ class MainActivity : ComponentActivity() {
                                                     selectedKeys = playlistSelection,
                                                     isDuplicate = { source, id, name ->
                                                         val key = "$source:$id"
-                                                        selectedPlaylistNames(excludingKey = key).contains(normalizedPlaylistName(name))
+                                                        playlistController.isDuplicateSelection(source, id, name)
                                                     },
                                                     formatTrackSize = { formatSize(it) },
                                                     onTrackSelectionChange = { source, id, name, size, selected ->
-                                                        setPlaylistTrackSelected(source, id, name, size, selected)
+                                                        playlistController.setTrackSelected(source, id, name, size, selected)
                                                     },
                                                     watchId = { it.name },
                                                     watchName = { it.name },
@@ -1170,10 +1170,10 @@ class MainActivity : ComponentActivity() {
                                                     contentPadding = scaffoldPadding,
                                                     hasSelection = playlistSelection.isNotEmpty(),
                                                     onPlay = { playSelectedTracks() },
-                                                    onSave = { createPlaylist() },
+                                                    onSave = { savePlaylist() },
                                                     onEdit = { navigateTo(WatchDestination.PlaylistEditor) },
                                                     onCancel = {
-                                                        clearPlaylistSelection()
+                                                        playlistController.clearSelection()
                                                         playlistState.nameInput = ""
                                                         playlistState.shuffle = false
                                                         playlistState.editingId = null
@@ -1231,7 +1231,7 @@ class MainActivity : ComponentActivity() {
                                                         title = "ELIMINARE LA PLAYLIST?",
                                                         message = playlist.optString("name", "Playlist"),
                                                         onConfirm = {
-                                                            deleteSavedPlaylist(playlist)
+                                                            playlistController.delete(playlist)
                                                             playlistState.pendingDeleteId = null
                                                         },
                                                         onDismiss = { playlistState.pendingDeleteId = null }
@@ -1488,37 +1488,9 @@ class MainActivity : ComponentActivity() {
 
     
 
-    private fun refreshSavedPlaylists() {
-        playlistState.replacePlaylists(playlistRepository.load().playlists)
-    }
-
-    
-
-    
-
-    private fun deleteSavedPlaylist(playlist: JSONObject) {
-        try {
-            val targetId = playlist.optString("id")
-            val snapshot = playlistRepository.delete(targetId)
-            refreshSavedPlaylists()
-            val payload = playlistRepository.payload(snapshot)
-            Wearable.getNodeClient(this).connectedNodes.addOnSuccessListener { nodes ->
-                nodes.forEach { node -> Wearable.getMessageClient(this).sendMessage(node.id, PLAYLIST_SYNC_PATH, payload) }
-            }
-            playlistState.status = "Playlist eliminata e tombstone sincronizzato."
-        } catch (error: Exception) {
-            playlistState.status = "Eliminazione playlist fallita: ${error.localizedMessage}"
-        }
-    }
-
     private fun playSavedPlaylist(playlist: JSONObject) {
         try {
-            val array = playlist.optJSONArray("tracks") ?: JSONArray()
-            var queue = (0 until array.length()).mapNotNull { index ->
-                array.optJSONObject(index)?.let { item ->
-                    PlaylistItem(item.optString("source"), item.optString("id"), item.optString("name"), item.optLong("size"))
-                }
-            }
+            val queue = playlistController.queueFor(playlist)
             if (queue.isEmpty()) { status = "Questa playlist non contiene brani."; return }
             val shuffle = playlist.optString("mode", "linear") == "shuffle"
             playlistState.status = "Riproduzione: ${playlist.optString("name", "Playlist")}"
@@ -1560,147 +1532,27 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun playSelectedTracks() {
-        val selected = mutableListOf<PlaylistItem>()
-        watchLibraryState.tracks.forEach { track ->
-            if (playlistSelection.contains("watch:" + track.name)) {
-                selected.add(PlaylistItem("watch", track.name, track.name, track.size))
-            }
-        }
-        remoteTracks.forEach { track ->
-            if (playlistSelection.contains("phone:" + track.id)) {
-                selected.add(PlaylistItem("phone", track.id, track.name, track.size))
-            }
-        }
+        val selected = playlistController.selectedTracks(watchLibraryState.tracks, remoteTracks)
         if (selected.isEmpty()) {
             playlistState.status = "Seleziona almeno un brano."
             return
         }
-        // Queue ordering and shuffle are owned by the playback service.
-        playlistState.status = "Riproduzione di \${selected.size} brani selezionati."
+        playlistState.status = "Riproduzione di ${selected.size} brani selezionati."
         navigateTo(WatchDestination.PlayerAndMenu)
         startPlaybackQueue(selected, shuffle = shuffleEnabled)
     }
 
-    private fun beginEditSavedPlaylist(playlist: JSONObject) {
-        playlistState.editingId = playlist.optString("id")
+    private fun editPlaylist(playlist: JSONObject) {
+        playlistController.beginEdit(playlist)
         playlistParentDestination = WatchDestination.PlayerAndMenu
-        playlistState.nameInput = playlist.optString("name", "")
-        playlistState.shuffle = playlist.optString("mode", "linear") == "shuffle"
-        val savedTracks = playlist.optJSONArray("tracks") ?: JSONArray()
-        val restoredSelection = (0 until savedTracks.length()).mapNotNull { index ->
-            val item = savedTracks.optJSONObject(index) ?: return@mapNotNull null
-            val source = item.optString("source")
-            val id = item.optString("id")
-            if (source !in setOf("watch", "phone") || id.isBlank()) return@mapNotNull null
-            val name = item.optString("name", id)
-            val key = playlistSelectionKey(source, id)
-            PlaylistSelectionEntry(key, source, id, name, item.optLong("size"))
-        }
-        playlistState.replaceSelection(restoredSelection)
         requestRemoteLibrary()
-        playlistState.status = "Playlist caricata: modifica nome, ordine e brani."
         navigateTo(WatchDestination.PlaylistEditor)
     }
 
-    
-
-    private fun moveSavedPlaylistTrack(playlistId: String, from: Int, to: Int): Boolean {
-        try {
-            val snapshot = playlistRepository.moveTrack(playlistId, from, to) ?: return false
-            refreshSavedPlaylists()
-            val payload = playlistRepository.payload(snapshot)
-            Wearable.getNodeClient(this).connectedNodes.addOnSuccessListener { nodes ->
-                nodes.forEach { node -> Wearable.getMessageClient(this).sendMessage(node.id, PLAYLIST_SYNC_PATH, payload) }
-            }
-            return true
-        } catch (error: Exception) {
-            playlistState.status = "Riordino non riuscito: ${error.localizedMessage}"
-            return false
-        }
-    }
-
-    // Match filenames using exactly the same canonicalization used for Watch-local copies.
-    // Transfers sanitize unsupported characters to underscores on the Watch; applying
-    // that rule to both library names prevents one physical file from appearing distinct
-    // merely because one source still exposes the original Unicode/special characters.
-    private fun normalizedPlaylistName(name: String): String = canonicalLibraryName(name)
-
-    private fun playlistSelectionKey(source: String, id: String): String = "$source:$id"
-
-    private fun selectedPlaylistNames(excludingKey: String? = null): Set<String> =
-        playlistState.selectionEntries.values.asSequence()
-            .filter { it.key != excludingKey }
-            .map { normalizedPlaylistName(it.name) }
-            .filter { it.isNotBlank() }
-            .toSet()
-
-    private fun clearPlaylistSelection() {
-        playlistState.clearSelection()
-    }
-
-    // All selection attempts pass through this method, which re-checks names at the moment of selection.
-    private fun setPlaylistTrackSelected(source: String, id: String, name: String, size: Long, selected: Boolean) {
-        val key = playlistSelectionKey(source, id)
-        if (selected) {
-            val normalizedName = normalizedPlaylistName(name)
-            val alreadySelected = selectedPlaylistNames(excludingKey = key).contains(normalizedName)
-            if (alreadySelected) {
-                playlistState.status = "Brano non aggiunto: esiste già un file con lo stesso nome nella playlist."
-                return
-            }
-            val entry = PlaylistSelectionEntry(key, source, id, name, size)
-            playlistState.addSelection(entry)
-        } else {
-            playlistState.removeSelection(key)
-        }
-    }
-
-    private fun createPlaylist() {
-        val selected = mutableListOf<PlaylistItem>()
-        watchLibraryState.tracks.forEach { track ->
-            if (playlistSelection.contains("watch:" + track.name)) selected.add(PlaylistItem("watch", track.name, track.name, track.size))
-        }
-        remoteTracks.forEach { track ->
-            if (playlistSelection.contains("phone:" + track.id)) selected.add(PlaylistItem("phone", track.id, track.name, track.size))
-        }
-        if (selected.isEmpty()) { playlistState.status = "Seleziona almeno un brano."; return }
-        val duplicateNames = selected.groupBy { normalizedPlaylistName(it.name) }
-            .filterValues { it.size > 1 }.keys
-        if (duplicateNames.isNotEmpty()) {
-            playlistState.status = "Playlist non salvata: rimuovi i brani con nomi duplicati."
-            return
-        }
-        try {
-            val existing = playlistRepository.load().playlists
-            val entries = JSONArray()
-            selected.forEach { item ->
-                entries.put(JSONObject().put("source", item.source).put("id", item.id).put("name", item.name).put("size", item.size))
-            }
-            val playlistName = playlistState.nameInput.trim().ifBlank { "Playlist " + (existing.size + 1) }
-            val targetId = playlistState.editingId ?: java.util.UUID.randomUUID().toString()
-            val updated = JSONObject().put("id", targetId).put("name", playlistName)
-                .put("createdAt", System.currentTimeMillis()).put("updatedAt", System.currentTimeMillis())
-                .put("mode", if (playlistState.shuffle) "shuffle" else "linear").put("tracks", entries)
-            val snapshot = playlistRepository.upsert(updated)
-            val payload = playlistRepository.payload(snapshot)
-            refreshSavedPlaylists()
-            clearPlaylistSelection()
-            playlistState.nameInput = ""
-            playlistState.shuffle = false
-            playlistState.editingId = null
-            if (currentDestination == WatchDestination.PlaylistEditor || currentDestination == WatchDestination.PlaylistActions) {
-                navigateTo(playlistParentDestination)
-            }
-            Wearable.getNodeClient(this).connectedNodes.addOnSuccessListener { nodes ->
-                if (nodes.isNotEmpty()) nodes.forEach { node ->
-                    Wearable.getMessageClient(this).sendMessage(node.id, PLAYLIST_SYNC_PATH,
-                        payload.toString().toByteArray(Charsets.UTF_8))
-                        .addOnSuccessListener { playlistState.status = "$playlistName salvata e sincronizzata con il telefono." }
-                        .addOnFailureListener { error -> playlistState.status = "$playlistName salvata sul Watch; sincronizzazione fallita: ${error.localizedMessage}" }
-                } else playlistState.status = "$playlistName salvata sul Watch. Telefono non collegato."
-            }.addOnFailureListener { error -> playlistState.status = "$playlistName salvata sul Watch; telefono non raggiungibile: ${error.localizedMessage}" }
-        } catch (error: Exception) {
-            playlistState.status = "Errore nel salvataggio playlist: ${error.localizedMessage}"
+    private fun savePlaylist() {
+        if (playlistController.save(watchLibraryState.tracks, remoteTracks) &&
+            (currentDestination == WatchDestination.PlaylistEditor || currentDestination == WatchDestination.PlaylistActions)) {
+            navigateTo(playlistParentDestination)
         }
     }
 
