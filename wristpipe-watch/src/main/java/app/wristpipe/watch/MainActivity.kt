@@ -410,7 +410,7 @@ class MainActivity : ComponentActivity() {
                 it.absolutePath to temporaryCacheRepository.readDisplayName(it)
             }
 
-            val loadedPlaylists = playlistController.refresh()
+            val loadedPlaylists = playlistController.load()
 
             // La snapshot Phone viene letta in background. Una risposta live già
             // arrivata dal telefono ha sempre la precedenza sulla cache locale.
